@@ -1,0 +1,213 @@
+<?php
+
+namespace App\Http\Controllers\Master;
+
+use App\Enums\BranchStatus;
+use App\Enums\MedicineStatus;
+use App\Enums\StockMovementType;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Stock\StoreStockAdjustmentRequest;
+use App\Http\Requests\Stock\StoreStockOpnameRequest;
+use App\Models\Branch;
+use App\Models\Medicine;
+use App\Models\MedicineStock;
+use App\Models\StockMovement;
+use App\Services\Master\StockService;
+use DateTimeInterface;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
+
+class StockController extends Controller
+{
+    public function index(): View
+    {
+        Gate::authorize('viewAny', MedicineStock::class);
+
+        return view('master.stocks.index', [
+            'branches' => Branch::query()
+                ->where('status', BranchStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
+            'medicines' => Medicine::query()
+                ->where('status', MedicineStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'barcode', 'name', 'minimum_stock']),
+            'movementTypes' => StockMovementType::cases(),
+            'adjustmentTypes' => [
+                StockMovementType::AdjustmentIn,
+                StockMovementType::AdjustmentOut,
+                StockMovementType::Correction,
+            ],
+        ]);
+    }
+
+    public function datatable(Request $request, StockService $stockService): JsonResponse
+    {
+        Gate::authorize('viewAny', MedicineStock::class);
+
+        return DataTables::eloquent($stockService->query(
+            $request->string('branch_id')->toString(),
+            $request->string('medicine_id')->toString(),
+            $request->string('expiry_status')->toString(),
+            $request->string('strategy', 'fefo')->toString()
+        ))
+            ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
+            ->addColumn('medicine_name', fn (MedicineStock $stock): string => $stock->medicine?->name ?? '-')
+            ->addColumn('medicine_barcode', fn (MedicineStock $stock): string => $stock->medicine?->barcode ?? '-')
+            ->addColumn('unit_symbol', fn (MedicineStock $stock): string => $stock->medicine?->unit?->symbol ?? '-')
+            ->addColumn('quantity_label', fn (MedicineStock $stock): string => $this->quantity($stock->quantity))
+            ->addColumn('minimum_stock_label', fn (MedicineStock $stock): string => $this->quantity($stock->medicine?->minimum_stock ?? 0))
+            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => $stock->expired_at?->format('d/m/Y') ?? '-')
+            ->addColumn('received_at_label', fn (MedicineStock $stock): string => $stock->received_at?->format('d/m/Y') ?? '-')
+            ->addColumn('stock_status_label', fn (MedicineStock $stock): string => $this->stockStatusLabel($stock))
+            ->addColumn('expiry_status_label', fn (MedicineStock $stock): string => $this->expiryStatusLabel($stock))
+            ->addColumn('can_opname', fn (MedicineStock $stock): bool => $request->user()->can('opname', $stock))
+            ->toJson();
+    }
+
+    public function movementsDatatable(Request $request, StockService $stockService): JsonResponse
+    {
+        Gate::authorize('viewAny', MedicineStock::class);
+
+        return DataTables::eloquent($stockService->movementQuery(
+            $request->string('branch_id')->toString(),
+            $request->string('medicine_id')->toString(),
+            $request->string('movement_type')->toString()
+        ))
+            ->addColumn('movement_at_label', fn (StockMovement $movement): string => $this->dateTimeValue($movement->movement_at))
+            ->addColumn('branch_name', fn (StockMovement $movement): string => $movement->branch?->name ?? '-')
+            ->addColumn('medicine_name', fn (StockMovement $movement): string => $movement->medicine?->name ?? '-')
+            ->addColumn('medicine_barcode', fn (StockMovement $movement): string => $movement->medicine?->barcode ?? '-')
+            ->addColumn('unit_symbol', fn (StockMovement $movement): string => $movement->medicine?->unit?->symbol ?? '-')
+            ->addColumn('movement_type_label', fn (StockMovement $movement): string => $movement->movement_type->label())
+            ->addColumn('quantity_before_label', fn (StockMovement $movement): string => $this->quantity($movement->quantity_before))
+            ->addColumn('quantity_change_label', fn (StockMovement $movement): string => $this->signedQuantity($movement->quantity_change))
+            ->addColumn('quantity_after_label', fn (StockMovement $movement): string => $this->quantity($movement->quantity_after))
+            ->addColumn('expired_at_label', fn (StockMovement $movement): string => $movement->expired_at?->format('d/m/Y') ?? '-')
+            ->addColumn('created_by_name', fn (StockMovement $movement): string => $movement->creator?->name ?? '-')
+            ->toJson();
+    }
+
+    public function show(MedicineStock $stock): JsonResponse
+    {
+        Gate::authorize('view', $stock);
+
+        return response()->json([
+            'data' => $this->payload($stock->load(['branch', 'medicine.unit'])),
+        ]);
+    }
+
+    public function storeAdjustment(StoreStockAdjustmentRequest $request, StockService $stockService): JsonResponse
+    {
+        Gate::authorize('adjust', MedicineStock::class);
+
+        $stock = $stockService->adjust($request->validated(), $request->user());
+
+        return response()->json([
+            'message' => 'Penyesuaian stok berhasil disimpan.',
+            'data' => $this->payload($stock),
+        ], 201);
+    }
+
+    public function storeOpname(StoreStockOpnameRequest $request, StockService $stockService): JsonResponse
+    {
+        $stock = MedicineStock::query()->findOrFail($request->integer('medicine_stock_id'));
+
+        Gate::authorize('opname', $stock);
+
+        $opname = $stockService->opname($request->validated(), $request->user());
+
+        return response()->json([
+            'message' => 'Stock opname berhasil disimpan.',
+            'data' => [
+                'id' => $opname->id,
+                'opname_number' => $opname->opname_number,
+                'status' => $opname->status->value,
+                'status_label' => $opname->status->label(),
+            ],
+        ], 201);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payload(MedicineStock $stock): array
+    {
+        return [
+            'id' => $stock->id,
+            'branch_id' => $stock->branch_id,
+            'branch_name' => $stock->branch?->name,
+            'branch_code' => $stock->branch?->code,
+            'medicine_id' => $stock->medicine_id,
+            'medicine_name' => $stock->medicine?->name,
+            'medicine_barcode' => $stock->medicine?->barcode,
+            'unit_symbol' => $stock->medicine?->unit?->symbol,
+            'batch_number' => $stock->batch_number,
+            'expired_at' => $stock->expired_at?->toDateString(),
+            'expired_at_label' => $stock->expired_at?->format('d/m/Y'),
+            'received_at' => $stock->received_at?->toDateString(),
+            'received_at_label' => $stock->received_at?->format('d/m/Y'),
+            'quantity' => $stock->quantity,
+            'quantity_label' => $this->quantity($stock->quantity),
+            'minimum_stock' => $stock->medicine?->minimum_stock ?? 0,
+            'minimum_stock_label' => $this->quantity($stock->medicine?->minimum_stock ?? 0),
+            'stock_status_label' => $this->stockStatusLabel($stock),
+            'expiry_status_label' => $this->expiryStatusLabel($stock),
+        ];
+    }
+
+    private function stockStatusLabel(MedicineStock $stock): string
+    {
+        if ((float) $stock->quantity <= 0) {
+            return 'Kosong';
+        }
+
+        if ($stock->isLowStock()) {
+            return 'Menipis';
+        }
+
+        return 'Aman';
+    }
+
+    private function expiryStatusLabel(MedicineStock $stock): string
+    {
+        if ($stock->expired_at === null) {
+            return '-';
+        }
+
+        if ($stock->expired_at->lt(now()->startOfDay())) {
+            return 'Expired';
+        }
+
+        if ($stock->expired_at->lte(now()->addDays(90))) {
+            return 'Mendekati Expired';
+        }
+
+        return 'Aktif';
+    }
+
+    private function quantity(mixed $value): string
+    {
+        return number_format((float) $value, 2, ',', '.');
+    }
+
+    private function signedQuantity(mixed $value): string
+    {
+        $numeric = (float) $value;
+        $prefix = $numeric > 0 ? '+' : '';
+
+        return $prefix.$this->quantity($numeric);
+    }
+
+    private function dateTimeValue(mixed $value): string
+    {
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('d/m/Y H:i');
+        }
+
+        return '-';
+    }
+}

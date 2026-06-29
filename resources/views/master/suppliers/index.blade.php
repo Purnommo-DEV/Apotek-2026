@@ -1,0 +1,255 @@
+@extends('layouts.app')
+
+@section('breadcrumb', 'Master / Supplier')
+@section('page-title', 'Supplier')
+
+@section('content')
+    <script>
+        window.SupplierModule = {
+            datatableUrl: @json(route('suppliers.datatable')),
+            storeUrl: @json(route('suppliers.store')),
+            baseUrl: @json(url('suppliers')),
+        };
+    </script>
+
+    <section class="space-y-4">
+        <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-gray-900">Daftar Supplier</h2>
+                <p class="mt-1 text-sm text-gray-500">Kelola data supplier, PIC, kontak, termin pembayaran, dan status.</p>
+            </div>
+
+            @can('create', App\Models\Supplier::class)
+                <button type="button" data-supplier-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                    Tambah Supplier
+                </button>
+            @endcan
+        </div>
+
+        <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <div class="mb-4 grid gap-3 md:grid-cols-4">
+                <div>
+                    <label for="supplier-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                    <select id="supplier-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($statuses as $status)
+                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="supplier-city-filter" class="mb-1 block text-sm font-medium text-gray-700">Kota</label>
+                    <input id="supplier-city-filter" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table id="suppliers-table" class="w-full min-w-[1160px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                            <th class="px-3 py-3">Kode</th>
+                            <th class="px-3 py-3">Nama</th>
+                            <th class="px-3 py-3">PIC</th>
+                            <th class="px-3 py-3">Telepon</th>
+                            <th class="px-3 py-3">Email</th>
+                            <th class="px-3 py-3">Kota</th>
+                            <th class="px-3 py-3">Termin</th>
+                            <th class="px-3 py-3">Status</th>
+                            <th class="px-3 py-3">Diperbarui</th>
+                            <th class="px-3 py-3">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <div data-supplier-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900" data-supplier-modal-title>Tambah Supplier</h3>
+                <button type="button" data-supplier-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <form method="POST" action="{{ route('suppliers.store') }}" data-supplier-form class="space-y-5 p-5">
+                @csrf
+                <input type="hidden" name="_method" value="POST" data-supplier-method>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <label for="supplier-code" class="mb-1 block text-sm font-medium text-gray-700">Kode Supplier</label>
+                        <input id="supplier-code" name="code" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="code"></p>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label for="supplier-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Supplier</label>
+                        <input id="supplier-name" name="name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="name"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-status" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                        <select id="supplier-status" name="status" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            @foreach ($statuses as $status)
+                                <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="status"></p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <label for="supplier-pic" class="mb-1 block text-sm font-medium text-gray-700">PIC</label>
+                        <input id="supplier-pic" name="pic_name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="pic_name"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-phone" class="mb-1 block text-sm font-medium text-gray-700">Telepon</label>
+                        <input id="supplier-phone" name="phone" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="phone"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-email" class="mb-1 block text-sm font-medium text-gray-700">Email</label>
+                        <input id="supplier-email" name="email" type="email" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="email"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-payment-term" class="mb-1 block text-sm font-medium text-gray-700">Termin Bayar (hari)</label>
+                        <input id="supplier-payment-term" name="payment_term_days" type="number" min="0" max="365" value="0" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="payment_term_days"></p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <label for="supplier-city" class="mb-1 block text-sm font-medium text-gray-700">Kota</label>
+                        <input id="supplier-city" name="city" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="city"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-province" class="mb-1 block text-sm font-medium text-gray-700">Provinsi</label>
+                        <input id="supplier-province" name="province" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="province"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-postal-code" class="mb-1 block text-sm font-medium text-gray-700">Kode Pos</label>
+                        <input id="supplier-postal-code" name="postal_code" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="postal_code"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-tax-number" class="mb-1 block text-sm font-medium text-gray-700">NPWP</label>
+                        <input id="supplier-tax-number" name="tax_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="tax_number"></p>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="supplier-address" class="mb-1 block text-sm font-medium text-gray-700">Alamat</label>
+                    <textarea id="supplier-address" name="address" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="address"></p>
+                </div>
+
+                <div>
+                    <label for="supplier-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
+                    <textarea id="supplier-notes" name="notes" rows="2" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                    <button type="button" data-supplier-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                        Batal
+                    </button>
+                    <button type="submit" data-loading-text="Menyimpan..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">
+                        Simpan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div data-supplier-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Detail Supplier</h3>
+                <button type="button" data-supplier-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <div class="space-y-5 p-5">
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <p class="text-sm text-gray-500">Kode</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-supplier-detail-code>-</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-sm text-gray-500">Nama</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-supplier-detail-name>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Status</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-supplier-detail-status>-</p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <p class="text-sm text-gray-500">PIC</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-pic>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Telepon</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-phone>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Email</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-email>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Termin</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-payment-term>-</p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <p class="text-sm text-gray-500">Kota</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-city>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Provinsi</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-province>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Kode Pos</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-postal-code>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">NPWP</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-tax-number>-</p>
+                    </div>
+                </div>
+
+                <div>
+                    <p class="text-sm text-gray-500">Alamat</p>
+                    <p class="mt-1 text-sm text-gray-800" data-supplier-detail-address>-</p>
+                </div>
+
+                <div>
+                    <p class="text-sm text-gray-500">Catatan</p>
+                    <p class="mt-1 text-sm text-gray-800" data-supplier-detail-notes>-</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ asset('js/modules/supplier.js') }}"></script>
+@endsection

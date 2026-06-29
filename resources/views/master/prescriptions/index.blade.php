@@ -1,0 +1,330 @@
+@extends('layouts.app')
+
+@section('breadcrumb', 'Klinik / Resep')
+@section('page-title', 'Resep')
+
+@section('content')
+    <script>
+        window.PrescriptionModule = {
+            datatableUrl: @json(route('prescriptions.datatable')),
+            storeUrl: @json(route('prescriptions.store')),
+            baseUrl: @json(url('prescriptions')),
+            today: @json(now()->toDateString()),
+        };
+    </script>
+
+    <section class="space-y-4">
+        <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-gray-900">Resep</h2>
+                <p class="mt-1 text-sm text-gray-500">Input resep, dosis, aturan pakai, lama pemakaian, dan verifikasi apoteker.</p>
+            </div>
+
+            @can('create', App\Models\Prescription::class)
+                <button type="button" data-prescription-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                    Buat Resep
+                </button>
+            @endcan
+        </div>
+
+        <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <div class="mb-4 grid gap-3 md:grid-cols-4">
+                <div>
+                    <label for="prescription-branch-filter" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
+                    <select id="prescription-branch-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($branches as $branch)
+                            <option value="{{ $branch->id }}">{{ $branch->code }} - {{ $branch->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="prescription-patient-filter" class="mb-1 block text-sm font-medium text-gray-700">Pasien</label>
+                    <select id="prescription-patient-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($patients as $patient)
+                            <option value="{{ $patient->id }}">{{ $patient->patient_number }} - {{ $patient->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label for="prescription-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                    <select id="prescription-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($statuses as $status)
+                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table id="prescriptions-table" class="w-full min-w-[1280px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                            <th class="px-3 py-3">No. Resep</th>
+                            <th class="px-3 py-3">Tanggal</th>
+                            <th class="px-3 py-3">Cabang</th>
+                            <th class="px-3 py-3">No. RM</th>
+                            <th class="px-3 py-3">Pasien</th>
+                            <th class="px-3 py-3">Dokter</th>
+                            <th class="px-3 py-3">Apoteker</th>
+                            <th class="px-3 py-3">Item</th>
+                            <th class="px-3 py-3">Status</th>
+                            <th class="px-3 py-3">Verifikasi</th>
+                            <th class="px-3 py-3">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <div data-prescription-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900" data-prescription-modal-title>Buat Resep</h3>
+                <button type="button" data-prescription-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <form method="POST" action="{{ route('prescriptions.store') }}" data-prescription-form class="space-y-5 p-5">
+                @csrf
+                <input type="hidden" name="_method" value="POST" data-prescription-method>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <label for="prescription-number" class="mb-1 block text-sm font-medium text-gray-700">No. Resep</label>
+                        <input id="prescription-number" name="prescription_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="prescription_number"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-date" class="mb-1 block text-sm font-medium text-gray-700">Tanggal</label>
+                        <input id="prescription-date" name="prescription_date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="prescription_date"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-status" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                        <select id="prescription-status" name="status" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            @foreach ($statuses as $status)
+                                @if (in_array($status->value, ['draft', 'pending_verification'], true))
+                                    <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                                @endif
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="status"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-branch-id" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
+                        <select id="prescription-branch-id" name="branch_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih cabang</option>
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->code }} - {{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="branch_id"></p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <label for="prescription-patient-id" class="mb-1 block text-sm font-medium text-gray-700">Pasien</label>
+                        <select id="prescription-patient-id" name="patient_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih pasien</option>
+                            @foreach ($patients as $patient)
+                                <option value="{{ $patient->id }}">{{ $patient->patient_number }} - {{ $patient->name }} - {{ $patient->phone ?: '-' }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="patient_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-visit-id" class="mb-1 block text-sm font-medium text-gray-700">Kunjungan</label>
+                        <select id="prescription-visit-id" name="patient_visit_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Tanpa kunjungan</option>
+                            @foreach ($visits as $visit)
+                                <option value="{{ $visit->id }}" data-patient="{{ $visit->patient_id }}" data-branch="{{ $visit->branch_id }}">{{ $visit->visit_number }} - {{ $visit->patient?->name }} - {{ $visit->visit_date?->format('d/m/Y H:i') }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="patient_visit_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-doctor-id" class="mb-1 block text-sm font-medium text-gray-700">Dokter</label>
+                        <select id="prescription-doctor-id" name="doctor_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih dokter</option>
+                            @foreach ($doctors as $doctor)
+                                <option value="{{ $doctor->id }}">{{ $doctor->code }} - {{ $doctor->name }} - {{ $doctor->specialization ?: '-' }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="doctor_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-pharmacist-id" class="mb-1 block text-sm font-medium text-gray-700">Apoteker</label>
+                        <select id="prescription-pharmacist-id" name="pharmacist_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih apoteker</option>
+                            @foreach ($pharmacists as $pharmacist)
+                                <option value="{{ $pharmacist->id }}">{{ $pharmacist->code }} - {{ $pharmacist->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="pharmacist_id"></p>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="mb-2 flex items-center justify-between">
+                        <p class="text-sm font-semibold text-gray-900">Item Resep</p>
+                        <button type="button" data-prescription-add-item class="rounded border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+                            Tambah Item
+                        </button>
+                    </div>
+                    <p class="mb-2 hidden text-sm text-red-600" data-error-for="items"></p>
+                    <div data-prescription-items class="space-y-3"></div>
+                </div>
+
+                <div>
+                    <label for="prescription-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
+                    <textarea id="prescription-notes" name="notes" rows="2" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                    <button type="button" data-prescription-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                        Batal
+                    </button>
+                    <button type="submit" data-loading-text="Menyimpan..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">
+                        Simpan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <template data-prescription-item-template>
+        <div data-prescription-item-row class="rounded border border-gray-200 bg-gray-50 p-3">
+            <div class="grid gap-3 md:grid-cols-6">
+                <div class="md:col-span-2">
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Obat</label>
+                    <select name="items[__INDEX__][medicine_id]" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Pilih obat</option>
+                        @foreach ($medicines as $medicine)
+                            <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }} - {{ $medicine->unit?->symbol }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.medicine_id"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Qty</label>
+                    <input name="items[__INDEX__][quantity]" type="number" min="0.01" step="0.01" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.quantity"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Dosis</label>
+                    <input name="items[__INDEX__][dose]" type="text" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.dose"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Aturan Pakai</label>
+                    <input name="items[__INDEX__][usage_rule]" type="text" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.usage_rule"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Lama</label>
+                    <input name="items[__INDEX__][duration]" type="text" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.duration"></p>
+                </div>
+            </div>
+            <div class="mt-3 grid gap-3 md:grid-cols-[1fr_auto]">
+                <textarea name="items[__INDEX__][notes]" rows="1" placeholder="Catatan item" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                <button type="button" data-prescription-remove-item class="rounded border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">
+                    Hapus
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <div data-prescription-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Detail Resep</h3>
+                <button type="button" data-prescription-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+            <div class="space-y-5 p-5">
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div><p class="text-sm text-gray-500">No. Resep</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-number>-</p></div>
+                    <div><p class="text-sm text-gray-500">Tanggal</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-date>-</p></div>
+                    <div><p class="text-sm text-gray-500">Cabang</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-branch>-</p></div>
+                    <div><p class="text-sm text-gray-500">Status</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-status>-</p></div>
+                </div>
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div><p class="text-sm text-gray-500">Pasien</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-patient>-</p></div>
+                    <div><p class="text-sm text-gray-500">Kunjungan</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-visit>-</p></div>
+                    <div><p class="text-sm text-gray-500">Dokter</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-doctor>-</p></div>
+                    <div><p class="text-sm text-gray-500">Apoteker</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-pharmacist>-</p></div>
+                </div>
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div><p class="text-sm text-gray-500">Dibuat Oleh</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-creator>-</p></div>
+                    <div><p class="text-sm text-gray-500">Diverifikasi Oleh</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-verifier>-</p></div>
+                    <div><p class="text-sm text-gray-500">Waktu Verifikasi</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-verified>-</p></div>
+                    <div><p class="text-sm text-gray-500">Catatan Verifikasi</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-verification-notes>-</p></div>
+                </div>
+                <div><p class="text-sm text-gray-500">Catatan</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-notes>-</p></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[860px] text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Qty</th>
+                                <th class="px-3 py-3">Dosis</th>
+                                <th class="px-3 py-3">Aturan Pakai</th>
+                                <th class="px-3 py-3">Lama</th>
+                                <th class="px-3 py-3">Catatan</th>
+                            </tr>
+                        </thead>
+                        <tbody data-prescription-detail-items></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div data-prescription-verify-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="w-full max-w-xl rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Verifikasi Resep</h3>
+                <button type="button" data-prescription-verify-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+            <form method="POST" data-prescription-verify-form class="space-y-5 p-5">
+                @csrf
+                <p class="text-sm text-gray-600" data-prescription-verify-summary>-</p>
+                <div>
+                    <label for="prescription-verify-pharmacist-id" class="mb-1 block text-sm font-medium text-gray-700">Apoteker</label>
+                    <select id="prescription-verify-pharmacist-id" name="pharmacist_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Gunakan apoteker resep</option>
+                        @foreach ($pharmacists as $pharmacist)
+                            <option value="{{ $pharmacist->id }}">{{ $pharmacist->code }} - {{ $pharmacist->name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="pharmacist_id"></p>
+                </div>
+                <div>
+                    <label for="prescription-verification-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan Verifikasi</label>
+                    <textarea id="prescription-verification-notes" name="verification_notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="verification_notes"></p>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                    <button type="button" data-prescription-verify-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Batal</button>
+                    <button type="submit" data-loading-text="Memproses..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">Verifikasi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="{{ asset('js/modules/prescription.js') }}"></script>
+@endsection

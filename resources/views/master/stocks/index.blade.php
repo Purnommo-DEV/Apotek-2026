@@ -1,0 +1,368 @@
+@extends('layouts.app')
+
+@section('breadcrumb', 'Persediaan / Stok')
+@section('page-title', 'Stok')
+
+@section('content')
+    <script>
+        window.StockModule = {
+            datatableUrl: @json(route('stocks.datatable')),
+            movementDatatableUrl: @json(route('stocks.movements.datatable')),
+            adjustmentStoreUrl: @json(route('stocks.adjustments.store')),
+            opnameStoreUrl: @json(route('stocks.opnames.store')),
+            baseUrl: @json(url('stocks')),
+            today: @json(now()->toDateString()),
+        };
+    </script>
+
+    <section class="space-y-4">
+        <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-gray-900">Manajemen Stok</h2>
+                <p class="mt-1 text-sm text-gray-500">Pantau stok multi cabang berdasarkan batch, expired date, strategi FEFO/FIFO, opname, dan riwayat mutasi.</p>
+            </div>
+
+            @can('permission', 'stocks.edit')
+                <button type="button" data-stock-adjustment-open class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                    Penyesuaian Stok
+                </button>
+            @endcan
+        </div>
+
+        <div class="rounded border border-gray-200 bg-white shadow-sm">
+            <div class="flex flex-wrap gap-2 border-b border-gray-200 px-4 pt-4">
+                <button type="button" data-stock-tab="stocks" class="border-b-2 border-blue-600 px-3 py-2 text-sm font-semibold text-blue-700">
+                    Saldo Stok
+                </button>
+                <button type="button" data-stock-tab="movements" class="border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-gray-600 hover:text-gray-900">
+                    Riwayat Mutasi
+                </button>
+            </div>
+
+            <div data-stock-panel="stocks" class="space-y-4 p-4">
+                <div class="grid gap-3 md:grid-cols-5">
+                    <div>
+                        <label for="stock-branch-filter" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
+                        <select id="stock-branch-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->code }} - {{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="stock-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <select id="stock-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            @foreach ($medicines as $medicine)
+                                <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="stock-expiry-filter" class="mb-1 block text-sm font-medium text-gray-700">Expired</label>
+                        <select id="stock-expiry-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            <option value="available">Aktif</option>
+                            <option value="near_expiry">Mendekati Expired</option>
+                            <option value="expired">Expired</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="stock-strategy-filter" class="mb-1 block text-sm font-medium text-gray-700">Strategi</label>
+                        <select id="stock-strategy-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="fefo">FEFO</option>
+                            <option value="fifo">FIFO</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table id="stocks-table" class="w-full min-w-[1280px] text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                <th class="px-3 py-3">Cabang</th>
+                                <th class="px-3 py-3">Barcode</th>
+                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Batch</th>
+                                <th class="px-3 py-3">Expired</th>
+                                <th class="px-3 py-3">Tanggal Masuk</th>
+                                <th class="px-3 py-3">Qty</th>
+                                <th class="px-3 py-3">Min</th>
+                                <th class="px-3 py-3">Satuan</th>
+                                <th class="px-3 py-3">Stok</th>
+                                <th class="px-3 py-3">Expired</th>
+                                <th class="px-3 py-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div data-stock-panel="movements" class="hidden space-y-4 p-4">
+                <div class="grid gap-3 md:grid-cols-4">
+                    <div>
+                        <label for="movement-branch-filter" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
+                        <select id="movement-branch-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->code }} - {{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="movement-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <select id="movement-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            @foreach ($medicines as $medicine)
+                                <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="movement-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Jenis Mutasi</label>
+                        <select id="movement-type-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Semua</option>
+                            @foreach ($movementTypes as $type)
+                                <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table id="stock-movements-table" class="w-full min-w-[1360px] text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                <th class="px-3 py-3">Waktu</th>
+                                <th class="px-3 py-3">Cabang</th>
+                                <th class="px-3 py-3">Barcode</th>
+                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Batch</th>
+                                <th class="px-3 py-3">Expired</th>
+                                <th class="px-3 py-3">Jenis</th>
+                                <th class="px-3 py-3">Ref</th>
+                                <th class="px-3 py-3">Sebelum</th>
+                                <th class="px-3 py-3">Mutasi</th>
+                                <th class="px-3 py-3">Sesudah</th>
+                                <th class="px-3 py-3">User</th>
+                                <th class="px-3 py-3">Catatan</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div data-stock-adjustment-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Penyesuaian Stok</h3>
+                <button type="button" data-stock-adjustment-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <form method="POST" action="{{ route('stocks.adjustments.store') }}" data-stock-adjustment-form class="space-y-5 p-5">
+                @csrf
+                <div class="grid gap-4 md:grid-cols-3">
+                    <div>
+                        <label for="adjustment-branch-id" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
+                        <select id="adjustment-branch-id" name="branch_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih cabang</option>
+                            @foreach ($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->code }} - {{ $branch->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="branch_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-medicine-id" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <select id="adjustment-medicine-id" name="medicine_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih obat</option>
+                            @foreach ($medicines as $medicine)
+                                <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="medicine_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-movement-type" class="mb-1 block text-sm font-medium text-gray-700">Jenis Penyesuaian</label>
+                        <select id="adjustment-movement-type" name="movement_type" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            @foreach ($adjustmentTypes as $type)
+                                <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="movement_type"></p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-5">
+                    <div>
+                        <label for="adjustment-batch-number" class="mb-1 block text-sm font-medium text-gray-700">Batch</label>
+                        <input id="adjustment-batch-number" name="batch_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="batch_number"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-expired-at" class="mb-1 block text-sm font-medium text-gray-700">Expired Date</label>
+                        <input id="adjustment-expired-at" name="expired_at" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="expired_at"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-received-at" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Masuk</label>
+                        <input id="adjustment-received-at" name="received_at" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="received_at"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-quantity" class="mb-1 block text-sm font-medium text-gray-700">Qty</label>
+                        <input id="adjustment-quantity" name="quantity" type="number" min="0.01" step="0.01" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="quantity"></p>
+                    </div>
+
+                    <div>
+                        <label for="adjustment-reference-number" class="mb-1 block text-sm font-medium text-gray-700">Ref</label>
+                        <input id="adjustment-reference-number" name="reference_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="reference_number"></p>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="adjustment-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
+                    <textarea id="adjustment-notes" name="notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                    <button type="button" data-stock-adjustment-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                        Batal
+                    </button>
+                    <button type="submit" data-loading-text="Menyimpan..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">
+                        Simpan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div data-stock-opname-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="w-full max-w-2xl rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Stock Opname</h3>
+                <button type="button" data-stock-opname-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <form method="POST" action="{{ route('stocks.opnames.store') }}" data-stock-opname-form class="space-y-5 p-5">
+                @csrf
+                <input type="hidden" name="medicine_stock_id">
+                <p class="text-sm text-gray-600" data-stock-opname-summary>-</p>
+
+                <div class="grid gap-4 md:grid-cols-3">
+                    <div>
+                        <label for="opname-date" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Opname</label>
+                        <input id="opname-date" name="opname_date" type="date" value="{{ now()->toDateString() }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="opname_date"></p>
+                    </div>
+
+                    <div>
+                        <p class="mb-1 text-sm font-medium text-gray-700">Stok Sistem</p>
+                        <p class="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-900" data-stock-opname-system>0,00</p>
+                    </div>
+
+                    <div>
+                        <label for="opname-counted-quantity" class="mb-1 block text-sm font-medium text-gray-700">Stok Fisik</label>
+                        <input id="opname-counted-quantity" name="counted_quantity" type="number" min="0" step="0.01" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="counted_quantity"></p>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="opname-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
+                    <textarea id="opname-notes" name="notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                    <button type="button" data-stock-opname-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                        Batal
+                    </button>
+                    <button type="submit" data-loading-text="Menyimpan..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">
+                        Simpan Opname
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div data-stock-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
+        <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
+            <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                <h3 class="text-base font-semibold text-gray-900">Detail Stok</h3>
+                <button type="button" data-stock-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+            </div>
+
+            <div class="space-y-5 p-5">
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <p class="text-sm text-gray-500">Cabang</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-detail-branch>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Obat</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-detail-medicine>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Barcode</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-detail-barcode>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Batch</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-detail-batch>-</p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-4">
+                    <div>
+                        <p class="text-sm text-gray-500">Expired</p>
+                        <p class="mt-1 text-sm text-gray-800" data-stock-detail-expired>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Tanggal Masuk</p>
+                        <p class="mt-1 text-sm text-gray-800" data-stock-detail-received>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Qty</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900" data-stock-detail-quantity>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Minimum</p>
+                        <p class="mt-1 text-sm text-gray-800" data-stock-detail-minimum>-</p>
+                    </div>
+                </div>
+
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div>
+                        <p class="text-sm text-gray-500">Status Stok</p>
+                        <p class="mt-1 text-sm text-gray-800" data-stock-detail-stock-status>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Status Expired</p>
+                        <p class="mt-1 text-sm text-gray-800" data-stock-detail-expiry-status>-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ asset('js/modules/stock.js') }}"></script>
+@endsection
