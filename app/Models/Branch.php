@@ -50,6 +50,30 @@ class Branch extends Model
     }
 
     /**
+     * @return HasMany<PatientQueue, $this>
+     */
+    public function patientQueues(): HasMany
+    {
+        return $this->hasMany(PatientQueue::class);
+    }
+
+    /**
+     * @return HasMany<MedicalExamination, $this>
+     */
+    public function medicalExaminations(): HasMany
+    {
+        return $this->hasMany(MedicalExamination::class);
+    }
+
+    /**
+     * @return HasMany<MedicalRecordAttachment, $this>
+     */
+    public function medicalRecordAttachments(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAttachment::class);
+    }
+
+    /**
      * @return BelongsToMany<User, $this>
      */
     public function users(): BelongsToMany

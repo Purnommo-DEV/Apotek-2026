@@ -53,6 +53,22 @@ class Doctor extends Model
         return $this->hasMany(DoctorSchedule::class);
     }
 
+    /**
+     * @return HasMany<PatientQueue, $this>
+     */
+    public function queues(): HasMany
+    {
+        return $this->hasMany(PatientQueue::class);
+    }
+
+    /**
+     * @return HasMany<MedicalExamination, $this>
+     */
+    public function examinations(): HasMany
+    {
+        return $this->hasMany(MedicalExamination::class);
+    }
+
     public function isActive(): bool
     {
         return $this->status === DoctorStatus::Active;

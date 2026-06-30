@@ -7,33 +7,52 @@ use App\Models\CashSession;
 use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\MedicalExamination;
+use App\Models\MedicalRecordAttachment;
 use App\Models\Patient;
+use App\Models\PatientQueue;
 use App\Models\Permission;
 use App\Models\Pharmacist;
 use App\Models\Prescription;
 use App\Models\PurchaseOrder;
 use App\Models\Role;
+use App\Models\ReturnOrder;
 use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Models\AttendanceRecord;
+use App\Models\AttendanceRequest;
+use App\Models\AuditLog;
 use App\Policies\BranchPolicy;
 use App\Policies\CashSessionPolicy;
 use App\Policies\DoctorPolicy;
 use App\Policies\MedicinePolicy;
 use App\Policies\MedicineStockPolicy;
+use App\Policies\MedicalExaminationPolicy;
+use App\Policies\MedicalRecordAttachmentPolicy;
 use App\Policies\PatientPolicy;
+use App\Policies\PatientQueuePolicy;
 use App\Policies\PermissionPolicy;
 use App\Policies\PharmacistPolicy;
 use App\Policies\PrescriptionPolicy;
 use App\Policies\PurchaseOrderPolicy;
 use App\Policies\RolePolicy;
+use App\Policies\ReturnOrderPolicy;
 use App\Policies\SalePolicy;
 use App\Policies\ShiftPolicy;
 use App\Policies\SupplierPolicy;
 use App\Policies\SystemSettingPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\AttendanceRecordPolicy;
+use App\Policies\AttendanceRequestPolicy;
+use App\Policies\AuditLogPolicy;
+use App\Services\Master\AuditTrailService;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -61,16 +80,71 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Pharmacist::class, PharmacistPolicy::class);
         Gate::policy(Supplier::class, SupplierPolicy::class);
         Gate::policy(Medicine::class, MedicinePolicy::class);
+        Gate::policy(MedicalExamination::class, MedicalExaminationPolicy::class);
+        Gate::policy(MedicalRecordAttachment::class, MedicalRecordAttachmentPolicy::class);
         Gate::policy(Shift::class, ShiftPolicy::class);
         Gate::policy(CashSession::class, CashSessionPolicy::class);
         Gate::policy(MedicineStock::class, MedicineStockPolicy::class);
         Gate::policy(Patient::class, PatientPolicy::class);
+        Gate::policy(PatientQueue::class, PatientQueuePolicy::class);
         Gate::policy(PurchaseOrder::class, PurchaseOrderPolicy::class);
         Gate::policy(Prescription::class, PrescriptionPolicy::class);
         Gate::policy(Sale::class, SalePolicy::class);
+        Gate::policy(ReturnOrder::class, ReturnOrderPolicy::class);
+        Gate::policy(AttendanceRecord::class, AttendanceRecordPolicy::class);
+        Gate::policy(AttendanceRequest::class, AttendanceRequestPolicy::class);
+        Gate::policy(AuditLog::class, AuditLogPolicy::class);
 
         Gate::define('permission', function (User $user, string $permission): bool {
             return $user->hasPermission($permission);
+        });
+
+        Event::listen(Login::class, function (Login $event): void {
+            app(AuditTrailService::class)->record(
+                'auth.login',
+                'login',
+                (int) $event->user->id,
+                'auth',
+                null,
+                null,
+                ['email' => $event->user->email],
+                'User login.'
+            );
+        });
+
+        Event::listen(Logout::class, function (Logout $event): void {
+            if ($event->user === null) {
+                return;
+            }
+
+            app(AuditTrailService::class)->record(
+                'auth.logout',
+                'logout',
+                (int) $event->user->id,
+                'auth',
+                null,
+                null,
+                ['email' => $event->user->email],
+                'User logout.'
+            );
+        });
+
+        Event::listen('eloquent.created: *', function (string $eventName, array $data): void {
+            if (($data[0] ?? null) instanceof Model) {
+                app(AuditTrailService::class)->recordModelEvent($eventName, $data[0]);
+            }
+        });
+
+        Event::listen('eloquent.updated: *', function (string $eventName, array $data): void {
+            if (($data[0] ?? null) instanceof Model) {
+                app(AuditTrailService::class)->recordModelEvent($eventName, $data[0]);
+            }
+        });
+
+        Event::listen('eloquent.deleted: *', function (string $eventName, array $data): void {
+            if (($data[0] ?? null) instanceof Model) {
+                app(AuditTrailService::class)->recordModelEvent($eventName, $data[0]);
+            }
         });
     }
 }

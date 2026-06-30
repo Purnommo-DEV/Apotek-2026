@@ -48,6 +48,11 @@ class DatabaseSeeder extends Seeder
             PurchaseSeeder::class,
             PrescriptionSeeder::class,
             SaleSeeder::class,
+            PatientQueueSeeder::class,
+            MedicalExaminationSeeder::class,
+            MedicalRecordSeeder::class,
+            AttendanceSeeder::class,
+            AuditTrailSeeder::class,
         ]);
     }
 }

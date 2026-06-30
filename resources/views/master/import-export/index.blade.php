@@ -1,0 +1,57 @@
+@extends('layouts.app')
+
+@section('breadcrumb', 'Utilitas / Import Export')
+@section('page-title', 'Import Export')
+
+@section('content')
+    <script>
+        window.ImportExportModule = {
+            importUrl: @json(route('import-export.import')),
+            exportBaseUrl: @json(url('import-export/export')),
+        };
+    </script>
+
+    <section class="grid gap-4 lg:grid-cols-[420px_minmax(0,1fr)]">
+        <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 class="text-base font-semibold text-gray-900">Import CSV</h2>
+            <form data-import-export-form class="mt-4 space-y-4">
+                @csrf
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">Target</label>
+                    <select name="target" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        @foreach ($targets as $key => $label)
+                            <option value="{{ $key }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="target"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">File CSV</label>
+                    <input name="file" type="file" accept=".csv,.txt" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="file"></p>
+                </div>
+                <button type="submit" data-loading-text="Mengimport..." class="w-full rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Import</button>
+            </form>
+
+            <div data-import-result class="mt-4 hidden rounded border border-gray-200 bg-gray-50 p-3 text-sm"></div>
+        </div>
+
+        <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <h2 class="text-base font-semibold text-gray-900">Export</h2>
+            <div class="mt-4 grid gap-3 md:grid-cols-3">
+                @foreach ($targets as $key => $label)
+                    <div class="rounded border border-gray-200 p-3">
+                        <p class="font-semibold text-gray-900">{{ $label }}</p>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <a data-export-link data-target="{{ $key }}" data-format="csv" href="{{ route('import-export.export', [$key, 'csv']) }}" class="rounded border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">CSV</a>
+                            <a data-export-link data-target="{{ $key }}" data-format="excel" href="{{ route('import-export.export', [$key, 'excel']) }}" class="rounded border border-green-200 px-3 py-2 text-sm font-medium text-green-700 hover:bg-green-50">Excel</a>
+                            <a data-export-link data-target="{{ $key }}" data-format="pdf" href="{{ route('import-export.export', [$key, 'pdf']) }}" class="rounded border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50">PDF</a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <script src="{{ asset('js/modules/import-export.js') }}"></script>
+@endsection

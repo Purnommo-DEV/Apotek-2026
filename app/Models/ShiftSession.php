@@ -7,6 +7,7 @@ use Database\Factories\ShiftSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ShiftSession extends Model
@@ -75,6 +76,14 @@ class ShiftSession extends Model
     public function cashSession(): HasOne
     {
         return $this->hasOne(CashSession::class);
+    }
+
+    /**
+     * @return HasMany<PatientQueue, $this>
+     */
+    public function patientQueues(): HasMany
+    {
+        return $this->hasMany(PatientQueue::class);
     }
 
     public function isOpen(): bool

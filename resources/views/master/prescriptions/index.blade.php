@@ -61,7 +61,7 @@
             </div>
 
             <div class="overflow-x-auto">
-                <table id="prescriptions-table" class="w-full min-w-[1280px] text-left text-sm">
+                <table id="prescriptions-table" class="w-full min-w-[1380px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">No. Resep</th>
@@ -69,6 +69,7 @@
                             <th class="px-3 py-3">Cabang</th>
                             <th class="px-3 py-3">No. RM</th>
                             <th class="px-3 py-3">Pasien</th>
+                            <th class="px-3 py-3">Pemeriksaan</th>
                             <th class="px-3 py-3">Dokter</th>
                             <th class="px-3 py-3">Apoteker</th>
                             <th class="px-3 py-3">Item</th>
@@ -131,7 +132,7 @@
                     </div>
                 </div>
 
-                <div class="grid gap-4 md:grid-cols-4">
+                <div class="grid gap-4 md:grid-cols-5">
                     <div>
                         <label for="prescription-patient-id" class="mb-1 block text-sm font-medium text-gray-700">Pasien</label>
                         <select id="prescription-patient-id" name="patient_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -141,6 +142,19 @@
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="patient_id"></p>
+                    </div>
+
+                    <div>
+                        <label for="prescription-examination-id" class="mb-1 block text-sm font-medium text-gray-700">Pemeriksaan</label>
+                        <select id="prescription-examination-id" name="medical_examination_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Tanpa pemeriksaan</option>
+                            @foreach ($examinations as $examination)
+                                <option value="{{ $examination->id }}" data-patient="{{ $examination->patient_id }}" data-branch="{{ $examination->branch_id }}" data-visit="{{ $examination->patient_visit_id }}" data-doctor="{{ $examination->doctor_id }}" data-plan="{{ $examination->plan_medication }}">
+                                    {{ $examination->examination_number }} - {{ $examination->patient?->name }} - {{ $examination->examination_date?->format('d/m/Y H:i') }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="medical_examination_id"></p>
                     </div>
 
                     <div>
@@ -262,8 +276,9 @@
                     <div><p class="text-sm text-gray-500">Cabang</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-branch>-</p></div>
                     <div><p class="text-sm text-gray-500">Status</p><p class="mt-1 font-semibold text-gray-900" data-prescription-detail-status>-</p></div>
                 </div>
-                <div class="grid gap-4 md:grid-cols-4">
+                <div class="grid gap-4 md:grid-cols-5">
                     <div><p class="text-sm text-gray-500">Pasien</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-patient>-</p></div>
+                    <div><p class="text-sm text-gray-500">Pemeriksaan</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-examination>-</p></div>
                     <div><p class="text-sm text-gray-500">Kunjungan</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-visit>-</p></div>
                     <div><p class="text-sm text-gray-500">Dokter</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-doctor>-</p></div>
                     <div><p class="text-sm text-gray-500">Apoteker</p><p class="mt-1 text-sm text-gray-800" data-prescription-detail-pharmacist>-</p></div>

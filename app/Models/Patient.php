@@ -58,4 +58,36 @@ class Patient extends Model
     {
         return $this->hasMany(Prescription::class);
     }
+
+    /**
+     * @return HasMany<PatientQueue, $this>
+     */
+    public function queues(): HasMany
+    {
+        return $this->hasMany(PatientQueue::class);
+    }
+
+    /**
+     * @return HasMany<MedicalExamination, $this>
+     */
+    public function examinations(): HasMany
+    {
+        return $this->hasMany(MedicalExamination::class);
+    }
+
+    /**
+     * @return HasMany<MedicalRecordAttachment, $this>
+     */
+    public function medicalRecordAttachments(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAttachment::class);
+    }
+
+    /**
+     * @return HasMany<MedicalRecordAudit, $this>
+     */
+    public function medicalRecordAudits(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAudit::class);
+    }
 }

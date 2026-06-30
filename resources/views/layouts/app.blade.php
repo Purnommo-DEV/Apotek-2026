@@ -86,6 +86,11 @@
                         Penjualan
                     </a>
                 @endcan
+                @can('permission', 'returns.view')
+                    <a href="{{ route('returns.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('returns.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Retur
+                    </a>
+                @endcan
                 @can('permission', 'shifts.view')
                     <a href="{{ route('shifts.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('shifts.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
                         Shift
@@ -96,14 +101,49 @@
                         Kas
                     </a>
                 @endcan
+                @can('permission', 'attendance.view')
+                    <a href="{{ route('attendance.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('attendance.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Absensi
+                    </a>
+                @endcan
+                @can('permission', 'analytics.view')
+                    <a href="{{ route('analytics.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('analytics.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Analitik
+                    </a>
+                @endcan
                 @can('permission', 'reports.view')
                     <a href="{{ route('reports.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('reports.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
                         Laporan
                     </a>
                 @endcan
+                @can('permission', 'audit-trails.view')
+                    <a href="{{ route('audit-trails.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('audit-trails.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Audit Trail
+                    </a>
+                @endcan
+                @can('permission', 'import-export.view')
+                    <a href="{{ route('import-export.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('import-export.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Import Export
+                    </a>
+                @endcan
                 @can('permission', 'patients.view')
                     <a href="{{ route('patients.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('patients.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
                         Pasien
+                    </a>
+                @endcan
+                @can('permission', 'queues.view')
+                    <a href="{{ route('queues.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('queues.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Antrian
+                    </a>
+                @endcan
+                @can('permission', 'examinations.view')
+                    <a href="{{ route('examinations.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('examinations.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Pemeriksaan
+                    </a>
+                @endcan
+                @can('permission', 'medical-records.view')
+                    <a href="{{ route('medical-records.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('medical-records.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
+                        Rekam Medis
                     </a>
                 @endcan
                 @can('permission', 'roles.view')
@@ -202,6 +242,11 @@
                             Penjualan
                         </a>
                     @endcan
+                    @can('permission', 'returns.view')
+                        <a href="{{ route('returns.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('returns.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Retur
+                        </a>
+                    @endcan
                     @can('permission', 'shifts.view')
                         <a href="{{ route('shifts.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('shifts.*') ? 'text-blue-700' : 'text-gray-700' }}">
                             Shift
@@ -212,14 +257,49 @@
                             Kas
                         </a>
                     @endcan
+                    @can('permission', 'attendance.view')
+                        <a href="{{ route('attendance.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('attendance.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Absensi
+                        </a>
+                    @endcan
+                    @can('permission', 'analytics.view')
+                        <a href="{{ route('analytics.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('analytics.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Analitik
+                        </a>
+                    @endcan
                     @can('permission', 'reports.view')
                         <a href="{{ route('reports.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('reports.*') ? 'text-blue-700' : 'text-gray-700' }}">
                             Laporan
                         </a>
                     @endcan
+                    @can('permission', 'audit-trails.view')
+                        <a href="{{ route('audit-trails.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('audit-trails.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Audit Trail
+                        </a>
+                    @endcan
+                    @can('permission', 'import-export.view')
+                        <a href="{{ route('import-export.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('import-export.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Import Export
+                        </a>
+                    @endcan
                     @can('permission', 'patients.view')
                         <a href="{{ route('patients.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('patients.*') ? 'text-blue-700' : 'text-gray-700' }}">
                             Pasien
+                        </a>
+                    @endcan
+                    @can('permission', 'queues.view')
+                        <a href="{{ route('queues.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('queues.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Antrian
+                        </a>
+                    @endcan
+                    @can('permission', 'examinations.view')
+                        <a href="{{ route('examinations.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('examinations.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Pemeriksaan
+                        </a>
+                    @endcan
+                    @can('permission', 'medical-records.view')
+                        <a href="{{ route('medical-records.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('medical-records.*') ? 'text-blue-700' : 'text-gray-700' }}">
+                            Rekam Medis
                         </a>
                     @endcan
                     @can('permission', 'roles.view')

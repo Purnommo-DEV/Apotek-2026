@@ -143,6 +143,7 @@
                 { data: 'branch_name', name: 'branch.name', orderable: false },
                 { data: 'patient_number', name: 'patient.patient_number', orderable: false },
                 { data: 'patient_name', name: 'patient.name', orderable: false },
+                { data: 'examination_number', name: 'examination.examination_number', orderable: false },
                 { data: 'doctor_name', name: 'doctor.name', orderable: false },
                 { data: 'pharmacist_name', name: 'pharmacist.name', orderable: false },
                 { data: 'items_count', name: 'items_count', searchable: false },
@@ -208,6 +209,7 @@
         $form.find('[name="status"]').val(prescription.status);
         $form.find('[name="branch_id"]').val(prescription.branch_id);
         $form.find('[name="patient_id"]').val(prescription.patient_id);
+        $form.find('[name="medical_examination_id"]').val(prescription.medical_examination_id || '');
         $form.find('[name="patient_visit_id"]').val(prescription.patient_visit_id || '');
         $form.find('[name="doctor_id"]').val(prescription.doctor_id || '');
         $form.find('[name="pharmacist_id"]').val(prescription.pharmacist_id || '');
@@ -250,6 +252,7 @@
         $('[data-prescription-detail-branch]').text([prescription.branch_code, prescription.branch_name].filter(Boolean).join(' - ') || '-');
         $('[data-prescription-detail-status]').text(prescription.status_label || '-');
         $('[data-prescription-detail-patient]').text([prescription.patient_number, prescription.patient_name].filter(Boolean).join(' - ') || '-');
+        $('[data-prescription-detail-examination]').text(prescription.examination_number || '-');
         $('[data-prescription-detail-visit]').text(prescription.visit_number || '-');
         $('[data-prescription-detail-doctor]').text([prescription.doctor_code, prescription.doctor_name].filter(Boolean).join(' - ') || '-');
         $('[data-prescription-detail-pharmacist]').text([prescription.pharmacist_code, prescription.pharmacist_name].filter(Boolean).join(' - ') || '-');
@@ -367,6 +370,24 @@
             }
             if ($option.data('branch')) {
                 $('#prescription-branch-id').val($option.data('branch'));
+            }
+        });
+        $('#prescription-examination-id').on('change', function () {
+            const $option = $(this).find('option:selected');
+            if ($option.data('patient')) {
+                $('#prescription-patient-id').val($option.data('patient'));
+            }
+            if ($option.data('branch')) {
+                $('#prescription-branch-id').val($option.data('branch'));
+            }
+            if ($option.data('visit')) {
+                $('#prescription-visit-id').val($option.data('visit'));
+            }
+            if ($option.data('doctor')) {
+                $('#prescription-doctor-id').val($option.data('doctor'));
+            }
+            if ($option.data('plan') && !$('#prescription-notes').val()) {
+                $('#prescription-notes').val($option.data('plan'));
             }
         });
         $form.on('submit', submitForm);

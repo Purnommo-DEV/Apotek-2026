@@ -2,8 +2,11 @@
 
 namespace App\Services\Master;
 
+use App\Enums\MedicalExaminationStatus;
 use App\Enums\PrescriptionStatus;
+use App\Models\MedicalExamination;
 use App\Models\Prescription;
+use App\Models\PrescriptionItem;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -11,13 +14,17 @@ use Illuminate\Validation\ValidationException;
 
 class PrescriptionService
 {
+    public function __construct(private readonly MedicalRecordAuditService $auditService)
+    {
+    }
+
     /**
      * @return Builder<Prescription>
      */
     public function query(?string $status = null, ?string $branchId = null, ?string $patientId = null): Builder
     {
         return Prescription::query()
-            ->with(['branch:id,code,name', 'patient:id,patient_number,name,phone', 'doctor:id,code,name', 'pharmacist:id,code,name', 'creator:id,name,email', 'verifier:id,name,email'])
+            ->with(['branch:id,code,name', 'patient:id,patient_number,name,phone', 'visit:id,visit_number', 'examination:id,examination_number', 'doctor:id,code,name', 'pharmacist:id,code,name', 'creator:id,name,email', 'verifier:id,name,email'])
             ->withCount('items')
             ->when($status !== null && $status !== '', fn (Builder $query) => $query->where('status', $status))
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
@@ -31,12 +38,16 @@ class PrescriptionService
     public function create(array $data, User $actor): Prescription
     {
         return DB::transaction(function () use ($data, $actor): Prescription {
+            $examination = $this->examination($data['medical_examination_id'] ?? null);
+            $payload = $this->payload($data, $examination);
+
             $prescription = Prescription::query()->create([
-                'branch_id' => $data['branch_id'],
-                'patient_id' => $data['patient_id'],
-                'patient_visit_id' => $data['patient_visit_id'] ?? null,
-                'doctor_id' => $data['doctor_id'] ?? null,
-                'pharmacist_id' => $data['pharmacist_id'] ?? null,
+                'branch_id' => $payload['branch_id'],
+                'patient_id' => $payload['patient_id'],
+                'patient_visit_id' => $payload['patient_visit_id'],
+                'medical_examination_id' => $payload['medical_examination_id'],
+                'doctor_id' => $payload['doctor_id'],
+                'pharmacist_id' => $payload['pharmacist_id'],
                 'created_by' => $actor->id,
                 'prescription_number' => $data['prescription_number'],
                 'prescription_date' => $data['prescription_date'],
@@ -46,14 +57,24 @@ class PrescriptionService
 
             $this->syncItems($prescription, $data['items']);
 
-            return $prescription->load(['branch', 'patient', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
+            $this->auditService->record(
+                (int) $prescription->patient_id,
+                'prescription.created',
+                $actor,
+                $prescription,
+                null,
+                $this->auditPayload($prescription->load('items')),
+                'Resep dibuat.'
+            );
+
+            return $prescription->load(['branch', 'patient', 'visit', 'examination', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
         });
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Prescription $prescription, array $data): Prescription
+    public function update(Prescription $prescription, array $data, ?User $actor = null): Prescription
     {
         if (! $prescription->canBeEdited()) {
             throw ValidationException::withMessages([
@@ -61,13 +82,18 @@ class PrescriptionService
             ]);
         }
 
-        return DB::transaction(function () use ($prescription, $data): Prescription {
+        return DB::transaction(function () use ($prescription, $data, $actor): Prescription {
+            $before = $this->auditPayload($prescription->load('items'));
+            $examination = $this->examination($data['medical_examination_id'] ?? null);
+            $payload = $this->payload($data, $examination);
+
             $prescription->fill([
-                'branch_id' => $data['branch_id'],
-                'patient_id' => $data['patient_id'],
-                'patient_visit_id' => $data['patient_visit_id'] ?? null,
-                'doctor_id' => $data['doctor_id'] ?? null,
-                'pharmacist_id' => $data['pharmacist_id'] ?? null,
+                'branch_id' => $payload['branch_id'],
+                'patient_id' => $payload['patient_id'],
+                'patient_visit_id' => $payload['patient_visit_id'],
+                'medical_examination_id' => $payload['medical_examination_id'],
+                'doctor_id' => $payload['doctor_id'],
+                'pharmacist_id' => $payload['pharmacist_id'],
                 'prescription_number' => $data['prescription_number'],
                 'prescription_date' => $data['prescription_date'],
                 'status' => $data['status'],
@@ -77,8 +103,39 @@ class PrescriptionService
             $prescription->items()->delete();
             $this->syncItems($prescription, $data['items']);
 
-            return $prescription->load(['branch', 'patient', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
+            $this->auditService->record(
+                (int) $prescription->patient_id,
+                'prescription.updated',
+                $actor,
+                $prescription,
+                $before,
+                $this->auditPayload($prescription->load('items')),
+                'Resep diperbarui.'
+            );
+
+            return $prescription->load(['branch', 'patient', 'visit', 'examination', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function generateFromExamination(MedicalExamination $examination, array $data, User $actor): Prescription
+    {
+        if ($examination->status !== MedicalExaminationStatus::Completed) {
+            throw ValidationException::withMessages([
+                'medical_examination_id' => 'Resep hanya bisa dibuat dari pemeriksaan yang sudah selesai.',
+            ]);
+        }
+
+        return $this->create(array_merge($data, [
+            'branch_id' => $examination->branch_id,
+            'patient_id' => $examination->patient_id,
+            'patient_visit_id' => $examination->patient_visit_id,
+            'medical_examination_id' => $examination->id,
+            'doctor_id' => $examination->doctor_id,
+            'notes' => $data['notes'] ?? $examination->plan_medication,
+        ]), $actor);
     }
 
     /**
@@ -100,10 +157,20 @@ class PrescriptionService
             'verification_notes' => $data['verification_notes'] ?? null,
         ])->save();
 
-        return $prescription->load(['branch', 'patient', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
+        $this->auditService->record(
+            (int) $prescription->patient_id,
+            'prescription.verified',
+            $actor,
+            $prescription,
+            null,
+            $this->auditPayload($prescription->load('items')),
+            'Resep diverifikasi apoteker.'
+        );
+
+        return $prescription->load(['branch', 'patient', 'visit', 'examination', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
     }
 
-    public function cancel(Prescription $prescription): void
+    public function cancel(Prescription $prescription, ?User $actor = null): void
     {
         if (! $prescription->canBeEdited()) {
             throw ValidationException::withMessages([
@@ -111,11 +178,56 @@ class PrescriptionService
             ]);
         }
 
+        $before = $this->auditPayload($prescription->load('items'));
+
         $prescription->fill([
             'status' => PrescriptionStatus::Cancelled,
         ])->save();
 
+        $this->auditService->record(
+            (int) $prescription->patient_id,
+            'prescription.cancelled',
+            $actor,
+            $prescription,
+            $before,
+            $this->auditPayload($prescription->load('items')),
+            'Resep dibatalkan.'
+        );
+
         $prescription->delete();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function saleDraft(Prescription $prescription): array
+    {
+        if (! $prescription->canBeSold()) {
+            throw ValidationException::withMessages([
+                'prescription_id' => 'Hanya resep terverifikasi yang bisa ditarik ke penjualan.',
+            ]);
+        }
+
+        $prescription->load(['patient:id,patient_number,name', 'branch:id,code,name', 'items.medicine.unit']);
+
+        return [
+            'branch_id' => $prescription->branch_id,
+            'branch_name' => $prescription->branch?->name,
+            'patient_id' => $prescription->patient_id,
+            'patient_name' => $prescription->patient?->name,
+            'prescription_id' => $prescription->id,
+            'prescription_number' => $prescription->prescription_number,
+            'items' => $prescription->items->map(fn (PrescriptionItem $item): array => [
+                'prescription_item_id' => $item->id,
+                'medicine_id' => $item->medicine_id,
+                'medicine_name' => $item->medicine?->name,
+                'quantity' => $item->quantity,
+                'unit_price' => $item->medicine?->selling_price ?? 0,
+                'discount_percent' => 0,
+                'tax_percent' => $item->medicine?->tax_percent ?? 0,
+                'notes' => trim(collect([$item->dose, $item->usage_rule, $item->duration, $item->notes])->filter()->implode(' | ')),
+            ])->values(),
+        ];
     }
 
     /**
@@ -133,5 +245,46 @@ class PrescriptionService
                 'notes' => $item['notes'] ?? null,
             ]);
         }
+    }
+
+    private function examination(mixed $examinationId): ?MedicalExamination
+    {
+        if ($examinationId === null || $examinationId === '') {
+            return null;
+        }
+
+        return MedicalExamination::query()->findOrFail($examinationId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function payload(array $data, ?MedicalExamination $examination): array
+    {
+        return [
+            'branch_id' => $examination?->branch_id ?? $data['branch_id'],
+            'patient_id' => $examination?->patient_id ?? $data['patient_id'],
+            'patient_visit_id' => $examination?->patient_visit_id ?? ($data['patient_visit_id'] ?? null),
+            'medical_examination_id' => $examination?->id ?? ($data['medical_examination_id'] ?? null),
+            'doctor_id' => $examination?->doctor_id ?? ($data['doctor_id'] ?? null),
+            'pharmacist_id' => $data['pharmacist_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function auditPayload(Prescription $prescription): array
+    {
+        return [
+            'prescription_number' => $prescription->prescription_number,
+            'prescription_date' => $prescription->prescription_date?->toDateString(),
+            'status' => $prescription->status?->value,
+            'medical_examination_id' => $prescription->medical_examination_id,
+            'items_count' => $prescription->items->count(),
+            'notes' => $prescription->notes,
+            'verified_at' => $prescription->verified_at?->toDateTimeString(),
+        ];
     }
 }

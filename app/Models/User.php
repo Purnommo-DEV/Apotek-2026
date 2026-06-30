@@ -69,6 +69,22 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<MedicalRecordAttachment, $this>
+     */
+    public function uploadedMedicalRecordAttachments(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAttachment::class, 'uploaded_by');
+    }
+
+    /**
+     * @return HasMany<MedicalRecordAudit, $this>
+     */
+    public function medicalRecordAudits(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAudit::class, 'actor_id');
+    }
+
+    /**
      * @return BelongsToMany<Branch, $this>
      */
     public function branches(): BelongsToMany

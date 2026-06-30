@@ -153,6 +153,7 @@
         const $row = $(html);
 
         if (item) {
+            $row.find('[name="items[' + itemIndex + '][prescription_item_id]"]').val(item.prescription_item_id || '');
             $row.find('[name="items[' + itemIndex + '][medicine_id]"]').val(item.medicine_id);
             $row.find('[name="items[' + itemIndex + '][quantity]"]').val(item.quantity || '');
             $row.find('[name="items[' + itemIndex + '][unit_price]"]').val(item.unit_price || '');
@@ -164,6 +165,33 @@
         $items.append($row);
         itemIndex += 1;
         calculateSummary();
+    }
+
+    function loadPrescriptionDraft(id) {
+        if (!id) {
+            return;
+        }
+
+        $.ajax({
+            url: config.prescriptionBaseUrl + '/' + id + '/sale-draft',
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            success: function (response) {
+                const draft = response.data || {};
+                $('#sale-branch-id').val(draft.branch_id || '');
+                $('#sale-patient-id').val(draft.patient_id || '');
+                $items.empty();
+                itemIndex = 0;
+                (draft.items || []).forEach(addItem);
+                if (!draft.items || !draft.items.length) {
+                    addItem();
+                }
+                calculateSummary();
+            },
+            error: function (xhr) {
+                notifyError((xhr.responseJSON || {}).message);
+            },
+        });
     }
 
     function calculateSummary() {
@@ -353,6 +381,7 @@
             if ($option.data('branch')) {
                 $('#sale-branch-id').val($option.data('branch'));
             }
+            loadPrescriptionDraft($(this).val());
         });
         $('#sale-cash-session-id').on('change', function () {
             const branch = $(this).find('option:selected').data('branch');

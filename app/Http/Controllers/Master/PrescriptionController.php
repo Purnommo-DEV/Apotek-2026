@@ -9,12 +9,14 @@ use App\Enums\PatientStatus;
 use App\Enums\PharmacistStatus;
 use App\Enums\PrescriptionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Prescription\GeneratePrescriptionFromExaminationRequest;
 use App\Http\Requests\Prescription\StorePrescriptionRequest;
 use App\Http\Requests\Prescription\UpdatePrescriptionRequest;
 use App\Http\Requests\Prescription\VerifyPrescriptionRequest;
 use App\Models\Branch;
 use App\Models\Doctor;
 use App\Models\Medicine;
+use App\Models\MedicalExamination;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\Pharmacist;
@@ -49,6 +51,11 @@ class PrescriptionController extends Controller
                 ->latest('visit_date')
                 ->limit(200)
                 ->get(['id', 'patient_id', 'branch_id', 'visit_number', 'visit_date']),
+            'examinations' => MedicalExamination::query()
+                ->with(['patient:id,patient_number,name', 'branch:id,code,name', 'doctor:id,code,name'])
+                ->latest('examination_date')
+                ->limit(200)
+                ->get(['id', 'branch_id', 'patient_id', 'patient_visit_id', 'doctor_id', 'examination_number', 'examination_date', 'plan_medication']),
             'doctors' => Doctor::query()
                 ->where('status', DoctorStatus::Active)
                 ->orderBy('name')
@@ -78,6 +85,7 @@ class PrescriptionController extends Controller
             ->addColumn('branch_name', fn (Prescription $prescription): string => $prescription->branch?->name ?? '-')
             ->addColumn('patient_number', fn (Prescription $prescription): string => $prescription->patient?->patient_number ?? '-')
             ->addColumn('patient_name', fn (Prescription $prescription): string => $prescription->patient?->name ?? '-')
+            ->addColumn('examination_number', fn (Prescription $prescription): string => $prescription->examination?->examination_number ?? '-')
             ->addColumn('doctor_name', fn (Prescription $prescription): string => $prescription->doctor?->name ?? '-')
             ->addColumn('pharmacist_name', fn (Prescription $prescription): string => $prescription->pharmacist?->name ?? '-')
             ->addColumn('status_label', fn (Prescription $prescription): string => $prescription->status->label())
@@ -103,13 +111,13 @@ class PrescriptionController extends Controller
         Gate::authorize('view', $prescription);
 
         return response()->json([
-            'data' => $this->payload($prescription->load(['branch', 'patient', 'visit', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit'])),
+            'data' => $this->payload($prescription->load(['branch', 'patient', 'visit', 'examination', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit'])),
         ]);
     }
 
     public function update(UpdatePrescriptionRequest $request, Prescription $prescription, PrescriptionService $prescriptionService): JsonResponse
     {
-        $prescription = $prescriptionService->update($prescription, $request->validated());
+        $prescription = $prescriptionService->update($prescription, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Resep berhasil diperbarui.',
@@ -127,11 +135,31 @@ class PrescriptionController extends Controller
         ]);
     }
 
+    public function generateFromExamination(
+        GeneratePrescriptionFromExaminationRequest $request,
+        MedicalExamination $examination,
+        PrescriptionService $prescriptionService
+    ): JsonResponse {
+        $prescription = $prescriptionService->generateFromExamination($examination, $request->validated(), $request->user());
+
+        return response()->json([
+            'message' => 'Resep berhasil dibuat dari pemeriksaan.',
+            'data' => $this->payload($prescription),
+        ], 201);
+    }
+
+    public function saleDraft(Prescription $prescription, PrescriptionService $prescriptionService): JsonResponse
+    {
+        return response()->json([
+            'data' => $prescriptionService->saleDraft($prescription),
+        ]);
+    }
+
     public function destroy(Prescription $prescription, PrescriptionService $prescriptionService): JsonResponse
     {
         Gate::authorize('delete', $prescription);
 
-        $prescriptionService->cancel($prescription);
+        $prescriptionService->cancel($prescription, request()->user());
 
         return response()->json([
             'message' => 'Resep berhasil dibatalkan.',
@@ -154,6 +182,8 @@ class PrescriptionController extends Controller
             'patient_phone' => $prescription->patient?->phone,
             'patient_visit_id' => $prescription->patient_visit_id,
             'visit_number' => $prescription->visit?->visit_number,
+            'medical_examination_id' => $prescription->medical_examination_id,
+            'examination_number' => $prescription->examination?->examination_number,
             'doctor_id' => $prescription->doctor_id,
             'doctor_name' => $prescription->doctor?->name,
             'doctor_code' => $prescription->doctor?->code,

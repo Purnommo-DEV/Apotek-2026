@@ -27,6 +27,7 @@ class PrescriptionFactory extends Factory
             'branch_id' => Branch::factory(),
             'patient_id' => Patient::factory(),
             'patient_visit_id' => null,
+            'medical_examination_id' => null,
             'doctor_id' => Doctor::factory(),
             'pharmacist_id' => Pharmacist::factory(),
             'created_by' => User::factory(),

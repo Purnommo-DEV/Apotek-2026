@@ -9,6 +9,7 @@
             datatableUrl: @json(route('sales.datatable')),
             storeUrl: @json(route('sales.store')),
             baseUrl: @json(url('sales')),
+            prescriptionBaseUrl: @json(url('prescriptions')),
             now: @json(now()->format('Y-m-d\TH:i')),
         };
     </script>
@@ -211,6 +212,7 @@
 
     <template data-sale-item-template>
         <div data-sale-item-row class="rounded border border-gray-200 bg-gray-50 p-3">
+            <input type="hidden" name="items[__INDEX__][prescription_item_id]">
             <div class="grid gap-3 md:grid-cols-7">
                 <div class="md:col-span-2">
                     <label class="mb-1 block text-xs font-medium text-gray-600">Obat</label>

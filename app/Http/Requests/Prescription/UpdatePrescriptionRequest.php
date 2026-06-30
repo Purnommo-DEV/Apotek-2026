@@ -26,6 +26,7 @@ class UpdatePrescriptionRequest extends FormRequest
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->whereNull('deleted_at')],
             'patient_visit_id' => ['nullable', 'integer', Rule::exists('patient_visits', 'id')->whereNull('deleted_at')],
+            'medical_examination_id' => ['nullable', 'integer', Rule::exists('medical_examinations', 'id')->whereNull('deleted_at')],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
             'pharmacist_id' => ['nullable', 'integer', Rule::exists('pharmacists', 'id')->whereNull('deleted_at')],
             'prescription_number' => ['required', 'string', 'max:100', Rule::unique('prescriptions', 'prescription_number')->ignore($prescription->id)],
@@ -47,6 +48,7 @@ class UpdatePrescriptionRequest extends FormRequest
         $this->merge([
             'prescription_number' => $this->input('prescription_number') ? str($this->input('prescription_number'))->upper()->replace(' ', '-')->toString() : null,
             'patient_visit_id' => $this->input('patient_visit_id') ?: null,
+            'medical_examination_id' => $this->input('medical_examination_id') ?: null,
             'doctor_id' => $this->input('doctor_id') ?: null,
             'pharmacist_id' => $this->input('pharmacist_id') ?: null,
             'status' => $this->input('status') ?: PrescriptionStatus::PendingVerification->value,

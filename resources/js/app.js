@@ -8,11 +8,13 @@ import 'select2/dist/css/select2.css';
 import Swal from 'sweetalert2';
 import toastr from 'toastr';
 import 'toastr/build/toastr.min.css';
+import Chart from 'chart.js/auto';
 
 window.$ = window.jQuery = $;
 select2($);
 window.Swal = Swal;
 window.toastr = toastr;
+window.Chart = Chart;
 
 toastr.options = {
     closeButton: true,

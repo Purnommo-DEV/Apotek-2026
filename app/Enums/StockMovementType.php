@@ -10,7 +10,9 @@ enum StockMovementType: string
     case Correction = 'correction';
     case Opname = 'opname';
     case Purchase = 'purchase';
+    case PurchaseReturn = 'purchase_return';
     case Sale = 'sale';
+    case SaleReturn = 'sale_return';
     case SaleVoid = 'sale_void';
     case TransferIn = 'transfer_in';
     case TransferOut = 'transfer_out';
@@ -24,7 +26,9 @@ enum StockMovementType: string
             self::Correction => 'Koreksi Saldo',
             self::Opname => 'Stock Opname',
             self::Purchase => 'Pembelian',
+            self::PurchaseReturn => 'Retur Pembelian',
             self::Sale => 'Penjualan',
+            self::SaleReturn => 'Retur Penjualan',
             self::SaleVoid => 'Void Penjualan',
             self::TransferIn => 'Transfer Masuk',
             self::TransferOut => 'Transfer Keluar',

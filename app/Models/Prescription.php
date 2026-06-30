@@ -19,6 +19,7 @@ class Prescription extends Model
         'branch_id',
         'patient_id',
         'patient_visit_id',
+        'medical_examination_id',
         'doctor_id',
         'pharmacist_id',
         'created_by',
@@ -65,6 +66,14 @@ class Prescription extends Model
     }
 
     /**
+     * @return BelongsTo<MedicalExamination, $this>
+     */
+    public function examination(): BelongsTo
+    {
+        return $this->belongsTo(MedicalExamination::class, 'medical_examination_id');
+    }
+
+    /**
      * @return BelongsTo<Doctor, $this>
      */
     public function doctor(): BelongsTo
@@ -104,6 +113,22 @@ class Prescription extends Model
         return $this->hasMany(PrescriptionItem::class);
     }
 
+    /**
+     * @return HasMany<MedicalRecordAttachment, $this>
+     */
+    public function medicalRecordAttachments(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAttachment::class);
+    }
+
+    /**
+     * @return HasMany<MedicalRecordAudit, $this>
+     */
+    public function medicalRecordAudits(): HasMany
+    {
+        return $this->hasMany(MedicalRecordAudit::class);
+    }
+
     public function canBeEdited(): bool
     {
         return in_array($this->status, [PrescriptionStatus::Draft, PrescriptionStatus::PendingVerification], true);
@@ -112,5 +137,10 @@ class Prescription extends Model
     public function canBeVerified(): bool
     {
         return $this->status === PrescriptionStatus::PendingVerification;
+    }
+
+    public function canBeSold(): bool
+    {
+        return $this->status === PrescriptionStatus::Verified;
     }
 }
