@@ -4,11 +4,16 @@ namespace App\Services\Master;
 
 use App\Models\Doctor;
 use App\Models\DoctorSchedule;
+use App\Services\Foundation\CodeGeneratorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class DoctorService
 {
+    public function __construct(private readonly CodeGeneratorService $codeGenerator)
+    {
+    }
+
     /**
      * @return Builder<Doctor>
      */
@@ -46,7 +51,7 @@ class DoctorService
     public function update(Doctor $doctor, array $data): Doctor
     {
         return DB::transaction(function () use ($doctor, $data): Doctor {
-            $doctor->fill($this->doctorAttributes($data))->save();
+            $doctor->fill($this->doctorAttributes($data, $doctor))->save();
 
             $this->syncSchedules($doctor, $data['schedules']);
 
@@ -82,11 +87,11 @@ class DoctorService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function doctorAttributes(array $data): array
+    private function doctorAttributes(array $data, ?Doctor $doctor = null): array
     {
         return [
             'user_id' => $data['user_id'] ?? null,
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve('doctor', $data['code'] ?? null, 'doctors', 'code', $doctor?->id),
             'name' => $data['name'],
             'specialization' => $data['specialization'] ?? null,
             'sip_number' => $data['sip_number'],

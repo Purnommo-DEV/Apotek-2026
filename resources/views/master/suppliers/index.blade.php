@@ -9,6 +9,7 @@
             datatableUrl: @json(route('suppliers.datatable')),
             storeUrl: @json(route('suppliers.store')),
             baseUrl: @json(url('suppliers')),
+            defaultSupplierIsPkp: @json($defaultSupplierIsPkp),
         };
     </script>
 
@@ -80,13 +81,13 @@
                 <div class="grid gap-4 md:grid-cols-4">
                     <div>
                         <label for="supplier-code" class="mb-1 block text-sm font-medium text-gray-700">Kode Supplier</label>
-                        <input id="supplier-code" name="code" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-code" name="code" type="text" placeholder="Kosongkan untuk kode otomatis" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="code"></p>
                     </div>
 
                     <div class="md:col-span-2">
                         <label for="supplier-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Supplier</label>
-                        <input id="supplier-name" name="name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-name" name="name" type="text" placeholder="Masukkan nama supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="name"></p>
                     </div>
 
@@ -104,25 +105,25 @@
                 <div class="grid gap-4 md:grid-cols-4">
                     <div>
                         <label for="supplier-pic" class="mb-1 block text-sm font-medium text-gray-700">PIC</label>
-                        <input id="supplier-pic" name="pic_name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-pic" name="pic_name" type="text" placeholder="Masukkan nama PIC" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="pic_name"></p>
                     </div>
 
                     <div>
                         <label for="supplier-phone" class="mb-1 block text-sm font-medium text-gray-700">Telepon</label>
-                        <input id="supplier-phone" name="phone" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-phone" name="phone" type="text" placeholder="Masukkan nomor telepon" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="phone"></p>
                     </div>
 
                     <div>
                         <label for="supplier-email" class="mb-1 block text-sm font-medium text-gray-700">Email</label>
-                        <input id="supplier-email" name="email" type="email" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-email" name="email" type="email" placeholder="Masukkan email supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="email"></p>
                     </div>
 
                     <div>
                         <label for="supplier-payment-term" class="mb-1 block text-sm font-medium text-gray-700">Termin Bayar (hari)</label>
-                        <input id="supplier-payment-term" name="payment_term_days" type="number" min="0" max="365" value="0" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-payment-term" name="payment_term_days" type="number" min="0" max="365" value="0" placeholder="0 untuk COD" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="payment_term_days"></p>
                     </div>
                 </div>
@@ -130,38 +131,61 @@
                 <div class="grid gap-4 md:grid-cols-4">
                     <div>
                         <label for="supplier-city" class="mb-1 block text-sm font-medium text-gray-700">Kota</label>
-                        <input id="supplier-city" name="city" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-city" name="city" type="text" placeholder="Masukkan kota supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="city"></p>
                     </div>
 
                     <div>
                         <label for="supplier-province" class="mb-1 block text-sm font-medium text-gray-700">Provinsi</label>
-                        <input id="supplier-province" name="province" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-province" name="province" type="text" placeholder="Masukkan provinsi supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="province"></p>
                     </div>
 
                     <div>
                         <label for="supplier-postal-code" class="mb-1 block text-sm font-medium text-gray-700">Kode Pos</label>
-                        <input id="supplier-postal-code" name="postal_code" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-postal-code" name="postal_code" type="text" placeholder="Masukkan kode pos" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="postal_code"></p>
                     </div>
 
                     <div>
                         <label for="supplier-tax-number" class="mb-1 block text-sm font-medium text-gray-700">NPWP</label>
-                        <input id="supplier-tax-number" name="tax_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <input id="supplier-tax-number" name="tax_number" type="text" placeholder="Masukkan nomor NPWP" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="tax_number"></p>
+                    </div>
+
+                    <div>
+                        <label class="mb-1 block text-sm font-medium text-gray-700">Status Pajak</label>
+                        <input type="hidden" name="is_pkp" value="0">
+                        <label class="flex items-center gap-2 rounded border border-gray-300 px-3 py-2 text-sm text-gray-700">
+                            <input id="supplier-is-pkp" name="is_pkp" type="checkbox" value="1" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500" @checked($defaultSupplierIsPkp)>
+                            PKP
+                        </label>
+                        <p class="mt-1 text-xs text-gray-500">Menentukan apakah supplier merupakan Pengusaha Kena Pajak. Supplier PKP dapat menerbitkan Faktur Pajak sehingga transaksi pembelian dapat dikenakan PPN.</p>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="is_pkp"></p>
+                    </div>
+
+                    <div>
+                        <label for="supplier-default-tax-mode" class="mb-1 block text-sm font-medium text-gray-700">Default Tax Mode</label>
+                        <select id="supplier-default-tax-mode" name="default_tax_mode" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Default System</option>
+                            <option value="include">Include Tax</option>
+                            <option value="exclude">Exclude Tax</option>
+                            <option value="none">Tanpa Pajak</option>
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">Default System mengikuti System Setting. Include Tax berarti harga pada faktur supplier sudah termasuk pajak. Exclude Tax berarti harga pada faktur supplier belum termasuk pajak. Non Tax berarti secara default transaksi supplier ini tidak dikenakan pajak.</p>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="default_tax_mode"></p>
                     </div>
                 </div>
 
                 <div>
                     <label for="supplier-address" class="mb-1 block text-sm font-medium text-gray-700">Alamat</label>
-                    <textarea id="supplier-address" name="address" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <textarea id="supplier-address" name="address" rows="3" placeholder="Masukkan alamat supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="address"></p>
                 </div>
 
                 <div>
                     <label for="supplier-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
-                    <textarea id="supplier-notes" name="notes" rows="2" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <textarea id="supplier-notes" name="notes" rows="2" placeholder="Catatan internal supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
                 </div>
 
@@ -235,6 +259,14 @@
                     <div>
                         <p class="text-sm text-gray-500">NPWP</p>
                         <p class="mt-1 text-sm text-gray-800" data-supplier-detail-tax-number>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">PKP</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-pkp>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Default Tax Mode</p>
+                        <p class="mt-1 text-sm text-gray-800" data-supplier-detail-tax-mode>-</p>
                     </div>
                 </div>
 

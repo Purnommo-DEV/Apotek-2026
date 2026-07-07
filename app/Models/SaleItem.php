@@ -15,15 +15,20 @@ class SaleItem extends Model
     protected $fillable = [
         'sale_id',
         'medicine_id',
+        'unit_id',
         'medicine_stock_id',
         'prescription_item_id',
         'batch_number',
         'expired_at',
         'quantity',
+        'conversion_factor',
+        'base_quantity',
         'unit_price',
         'discount_percent',
         'discount_amount',
+        'tax_base',
         'tax_percent',
+        'tax_mode',
         'tax_amount',
         'line_total',
         'notes',
@@ -34,9 +39,12 @@ class SaleItem extends Model
         return [
             'expired_at' => 'date',
             'quantity' => 'decimal:2',
+            'conversion_factor' => 'decimal:6',
+            'base_quantity' => 'decimal:2',
             'unit_price' => 'decimal:2',
             'discount_percent' => 'decimal:2',
             'discount_amount' => 'decimal:2',
+            'tax_base' => 'decimal:2',
             'tax_percent' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
@@ -73,5 +81,13 @@ class SaleItem extends Model
     public function prescriptionItem(): BelongsTo
     {
         return $this->belongsTo(PrescriptionItem::class);
+    }
+
+    /**
+     * @return BelongsTo<MedicineUnit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(MedicineUnit::class, 'unit_id');
     }
 }

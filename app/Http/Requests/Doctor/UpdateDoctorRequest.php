@@ -24,7 +24,7 @@ class UpdateDoctorRequest extends FormRequest
 
         return [
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('doctors', 'user_id')->ignore($doctor->id)],
-            'code' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('doctors', 'code')->ignore($doctor->id)],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique('doctors', 'code')->ignore($doctor->id)],
             'name' => ['required', 'string', 'max:150'],
             'specialization' => ['nullable', 'string', 'max:100'],
             'sip_number' => ['required', 'string', 'max:100', Rule::unique('doctors', 'sip_number')->ignore($doctor->id)],
@@ -76,7 +76,7 @@ class UpdateDoctorRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
-            'code' => str($this->input('code'))->upper()->replace(' ', '-')->toString(),
+            'code' => $this->input('code') ? str($this->input('code'))->upper()->replace(' ', '-')->toString() : null,
             'sip_number' => str($this->input('sip_number'))->upper()->replace(' ', '-')->toString(),
             'str_number' => str($this->input('str_number'))->upper()->replace(' ', '-')->toString(),
             'user_id' => $this->input('user_id') ?: null,

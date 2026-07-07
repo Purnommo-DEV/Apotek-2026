@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\UserStatus;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -43,6 +46,24 @@ class AuthenticationTest extends TestCase
             'status' => 'success',
         ]);
         $this->assertNotNull($user->fresh()->last_login_at);
+    }
+
+    public function test_cashier_is_redirected_to_pos_after_login(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+
+        $user = User::factory()->create([
+            'password' => Hash::make('password'),
+            'force_password_change' => false,
+        ]);
+        $user->roles()->attach(Role::query()->where('name', 'kasir')->firstOrFail());
+
+        $this->postJson(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ])
+            ->assertOk()
+            ->assertJsonPath('redirect', route('sales.index'));
     }
 
     public function test_inactive_user_cannot_login(): void

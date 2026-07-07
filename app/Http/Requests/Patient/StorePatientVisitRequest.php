@@ -22,7 +22,7 @@ class StorePatientVisitRequest extends FormRequest
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->whereNull('deleted_at')],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'doctor_id' => ['nullable', 'integer', Rule::exists('doctors', 'id')->whereNull('deleted_at')],
-            'visit_number' => ['required', 'string', 'max:100', Rule::unique('patient_visits', 'visit_number')],
+            'visit_number' => ['nullable', 'string', 'max:100', Rule::unique('patient_visits', 'visit_number')],
             'visit_date' => ['required', 'date'],
             'complaint' => ['nullable', 'string', 'max:2000'],
             'diagnosis' => ['nullable', 'string', 'max:2000'],

@@ -7,6 +7,7 @@ use App\Enums\PatientStatus;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -73,6 +74,38 @@ class Patient extends Model
     public function examinations(): HasMany
     {
         return $this->hasMany(MedicalExamination::class);
+    }
+
+    /**
+     * @return HasOne<PatientMembership, $this>
+     */
+    public function membership(): HasOne
+    {
+        return $this->hasOne(PatientMembership::class);
+    }
+
+    /**
+     * @return HasMany<MembershipHistory, $this>
+     */
+    public function membershipHistories(): HasMany
+    {
+        return $this->hasMany(MembershipHistory::class);
+    }
+
+    /**
+     * @return HasMany<LoyaltyPointTransaction, $this>
+     */
+    public function loyaltyPointTransactions(): HasMany
+    {
+        return $this->hasMany(LoyaltyPointTransaction::class);
+    }
+
+    /**
+     * @return HasMany<PatientReceivable, $this>
+     */
+    public function receivables(): HasMany
+    {
+        return $this->hasMany(PatientReceivable::class);
     }
 
     /**

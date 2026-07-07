@@ -37,7 +37,7 @@
 
         <div class="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Penjualan</p><p class="mt-2 text-2xl font-semibold" data-card-sales>0</p></section>
-            <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Pendapatan</p><p class="mt-2 text-2xl font-semibold" data-card-revenue>Rp 0</p></section>
+            <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Pendapatan</p><p class="mt-2 text-2xl font-semibold" data-card-revenue>{{ currency(0) }}</p></section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Pemeriksaan</p><p class="mt-2 text-2xl font-semibold" data-card-examinations>0</p></section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Pasien Baru</p><p class="mt-2 text-2xl font-semibold" data-card-patients>0</p></section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Stok Menipis</p><p class="mt-2 text-2xl font-semibold" data-card-low-stock>0</p></section>
@@ -53,7 +53,7 @@
 
         <div class="grid gap-4 xl:grid-cols-2">
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-                <h2 class="mb-3 text-sm font-semibold text-gray-900">Obat Terlaris</h2>
+                <h2 class="mb-3 text-sm font-semibold text-gray-900">Produk Terlaris</h2>
                 <div data-table-top-medicines class="space-y-2 text-sm"></div>
             </section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm">
@@ -65,7 +65,7 @@
                 <div data-table-low-stocks class="space-y-2 text-sm"></div>
             </section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-                <h2 class="mb-3 text-sm font-semibold text-gray-900">Obat Expired</h2>
+                <h2 class="mb-3 text-sm font-semibold text-gray-900">Produk Expired</h2>
                 <div data-table-expired-stocks class="space-y-2 text-sm"></div>
             </section>
         </div>

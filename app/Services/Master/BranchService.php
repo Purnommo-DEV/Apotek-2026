@@ -3,11 +3,16 @@
 namespace App\Services\Master;
 
 use App\Models\Branch;
+use App\Services\Foundation\CodeGeneratorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class BranchService
 {
+    public function __construct(private readonly CodeGeneratorService $codeGenerator)
+    {
+    }
+
     /**
      * @return Builder<Branch>
      */
@@ -41,7 +46,7 @@ class BranchService
     public function update(Branch $branch, array $data): Branch
     {
         return DB::transaction(function () use ($branch, $data): Branch {
-            $branch->fill($this->branchAttributes($data))->save();
+            $branch->fill($this->branchAttributes($data, $branch))->save();
 
             $this->syncOperatingHours($branch, $data['operating_hours']);
             $this->syncUsers($branch, $data['user_ids'] ?? [], $data['primary_user_id'] ?? null);
@@ -62,10 +67,10 @@ class BranchService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function branchAttributes(array $data): array
+    private function branchAttributes(array $data, ?Branch $branch = null): array
     {
         return [
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve('branch', $data['code'] ?? null, 'branches', 'code', $branch?->id),
             'name' => $data['name'],
             'phone' => $data['phone'] ?? null,
             'address' => $data['address'] ?? null,

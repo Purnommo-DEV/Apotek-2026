@@ -116,17 +116,7 @@
     }
 
     function formatDate(value) {
-        if (!value) {
-            return '-';
-        }
-
-        return new Date(value).toLocaleString('id-ID', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return window.App?.formatDateTime ? window.App.formatDateTime(value) : '-';
     }
 
     function renderStatus(value) {

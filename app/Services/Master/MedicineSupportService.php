@@ -7,12 +7,16 @@ use App\Models\MedicineCategory;
 use App\Models\MedicineGroup;
 use App\Models\MedicineManufacturer;
 use App\Models\MedicineUnit;
+use App\Services\Foundation\CodeGeneratorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class MedicineSupportService
 {
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
+
     /**
      * @return array<string, array<string, string>>
      */
@@ -20,12 +24,12 @@ class MedicineSupportService
     {
         return [
             'categories' => [
-                'label' => 'Kategori Obat',
+                'label' => 'Kategori Produk',
                 'model' => MedicineCategory::class,
                 'table' => 'medicine_categories',
             ],
             'groups' => [
-                'label' => 'Golongan Obat',
+                'label' => 'Golongan Produk',
                 'model' => MedicineGroup::class,
                 'table' => 'medicine_groups',
             ],
@@ -61,6 +65,28 @@ class MedicineSupportService
     }
 
     /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function options(string $type): Collection
+    {
+        /** @var class-string<Model> $model */
+        $model = $this->definition($type)['model'];
+
+        return $model::query()
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Model $row): array => [
+                'id' => $row->getKey(),
+                'code' => $row->getAttribute('code'),
+                'name' => $row->getAttribute('name'),
+                'symbol' => $row->getAttribute('symbol'),
+                'requires_prescription' => (bool) $row->getAttribute('requires_prescription'),
+            ])
+            ->values();
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function create(string $type, array $data): Model
@@ -77,7 +103,7 @@ class MedicineSupportService
     public function update(string $type, int $id, array $data): Model
     {
         $model = $this->find($type, $id);
-        $model->fill($this->attributes($type, $data))->save();
+        $model->fill($this->attributes($type, $data, $model))->save();
 
         return $model;
     }
@@ -115,10 +141,18 @@ class MedicineSupportService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function attributes(string $type, array $data): array
+    private function attributes(string $type, array $data, ?Model $model = null): array
     {
+        $definition = $this->definition($type);
+
         $attributes = [
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve(
+                $this->codeEntity($type),
+                $data['code'] ?? null,
+                $definition['table'],
+                'code',
+                $model?->getKey()
+            ),
             'name' => $data['name'],
             'description' => $data['description'] ?? null,
             'status' => $data['status'],
@@ -130,6 +164,8 @@ class MedicineSupportService
 
         if ($type === 'units') {
             $attributes['symbol'] = $data['symbol'];
+            $attributes['is_smallest'] = $data['is_smallest'] ?? false;
+            $attributes['sort_order'] = $data['sort_order'] ?? 0;
         }
 
         if ($type === 'manufacturers') {
@@ -139,5 +175,17 @@ class MedicineSupportService
         }
 
         return $attributes;
+    }
+
+    private function codeEntity(string $type): string
+    {
+        return match ($type) {
+            'categories' => 'category',
+            'groups' => 'group',
+            'dosage-forms' => 'dosage-form',
+            'units' => 'unit',
+            'manufacturers' => 'manufacturer',
+            default => $type,
+        };
     }
 }

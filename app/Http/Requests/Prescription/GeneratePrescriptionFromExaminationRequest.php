@@ -20,7 +20,7 @@ class GeneratePrescriptionFromExaminationRequest extends FormRequest
     {
         return [
             'pharmacist_id' => ['nullable', 'integer', Rule::exists('pharmacists', 'id')->whereNull('deleted_at')],
-            'prescription_number' => ['required', 'string', 'max:100', Rule::unique('prescriptions', 'prescription_number')],
+            'prescription_number' => ['nullable', 'string', 'max:100', Rule::unique('prescriptions', 'prescription_number')],
             'prescription_date' => ['required', 'date'],
             'status' => ['required', Rule::in([PrescriptionStatus::Draft->value, PrescriptionStatus::PendingVerification->value])],
             'notes' => ['nullable', 'string', 'max:1000'],

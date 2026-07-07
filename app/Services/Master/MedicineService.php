@@ -2,18 +2,38 @@
 
 namespace App\Services\Master;
 
+use App\Enums\ProductType;
 use App\Models\Medicine;
+use App\Services\Foundation\CodeGeneratorService;
+use App\Services\Foundation\PricingEngine;
+use App\Services\Foundation\ProductUnitConversionService;
+use App\Support\ProductGenericSupport;
 use Illuminate\Database\Eloquent\Builder;
 
 class MedicineService
 {
+    public function __construct(
+        private readonly CodeGeneratorService $codeGenerator,
+        private readonly ProductUnitConversionService $unitConversionService,
+        private readonly PricingEngine $pricingEngine
+    ) {}
+
     /**
      * @return Builder<Medicine>
      */
     public function query(?string $status = null, ?string $categoryId = null, ?string $groupId = null): Builder
     {
         return Medicine::query()
-            ->with(['category:id,name', 'group:id,name,requires_prescription', 'dosageForm:id,name', 'unit:id,name,symbol', 'manufacturer:id,name'])
+            ->with([
+                'category:id,name',
+                'group:id,name,requires_prescription',
+                'dosageForm:id,name',
+                'unit:id,name,symbol',
+                'baseUnit:id,name,symbol',
+                'purchaseUnit:id,name,symbol',
+                'sellingUnit:id,name,symbol',
+                'manufacturer:id,name',
+            ])
             ->when($status !== null && $status !== '', fn (Builder $query) => $query->where('status', $status))
             ->when($categoryId !== null && $categoryId !== '', fn (Builder $query) => $query->where('medicine_category_id', $categoryId))
             ->when($groupId !== null && $groupId !== '', fn (Builder $query) => $query->where('medicine_group_id', $groupId))
@@ -25,9 +45,11 @@ class MedicineService
      */
     public function create(array $data): Medicine
     {
-        return Medicine::query()
-            ->create($this->medicineAttributes($data))
-            ->load(['category', 'group', 'dosageForm', 'unit', 'manufacturer']);
+        $medicine = Medicine::query()->create($this->medicineAttributes($data));
+        $this->unitConversionService->sync($medicine, $data['unit_conversions'] ?? []);
+        $this->pricingEngine->syncSellingPriceFromCostReference($medicine->refresh());
+
+        return $medicine->load(['category', 'group', 'dosageForm', 'unit', 'baseUnit', 'purchaseUnit', 'sellingUnit', 'manufacturer', 'unitConversions.unit']);
     }
 
     /**
@@ -35,9 +57,11 @@ class MedicineService
      */
     public function update(Medicine $medicine, array $data): Medicine
     {
-        $medicine->fill($this->medicineAttributes($data))->save();
+        $medicine->fill($this->medicineAttributes($data, $medicine))->save();
+        $this->unitConversionService->sync($medicine->refresh(), $data['unit_conversions'] ?? []);
+        $this->pricingEngine->syncSellingPriceFromCostReference($medicine->refresh());
 
-        return $medicine->load(['category', 'group', 'dosageForm', 'unit', 'manufacturer']);
+        return $medicine->load(['category', 'group', 'dosageForm', 'unit', 'baseUnit', 'purchaseUnit', 'sellingUnit', 'manufacturer', 'unitConversions.unit']);
     }
 
     public function delete(Medicine $medicine): void
@@ -49,23 +73,61 @@ class MedicineService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function medicineAttributes(array $data): array
+    private function medicineAttributes(array $data, ?Medicine $medicine = null): array
     {
+        $code = $this->codeGenerator->resolve('product', $data['code'] ?? null, 'medicines', 'code', $medicine?->id);
+        $internalBarcode = $this->codeGenerator->barcode(
+            'product',
+            $data['internal_barcode'] ?? ($data['barcode'] ?? null),
+            'medicines',
+            'internal_barcode',
+            $medicine?->id
+        );
+        $productType = $data['product_type'] ?? $medicine?->product_type?->value ?? ProductType::Medicine->value;
+        $isMedicine = ProductGenericSupport::isMedicineType($productType);
+        $medicineGroupId = $isMedicine
+            ? $data['medicine_group_id']
+            : (filled($data['medicine_group_id'] ?? null) ? $data['medicine_group_id'] : ProductGenericSupport::defaultGroupId());
+        $dosageFormId = $isMedicine
+            ? $data['dosage_form_id']
+            : (filled($data['dosage_form_id'] ?? null) ? $data['dosage_form_id'] : ProductGenericSupport::defaultDosageFormId());
+
         return [
-            'barcode' => $data['barcode'] ?? null,
+            'code' => $code,
+            'barcode' => $data['barcode'] ?? $internalBarcode,
+            'internal_barcode' => $internalBarcode,
+            'manufacturer_barcode' => $data['manufacturer_barcode'] ?? null,
+            'product_type' => $productType,
             'name' => $data['name'],
-            'generic_name' => $data['generic_name'] ?? null,
+            'generic_name' => $isMedicine ? ($data['generic_name'] ?? null) : null,
+            'brand' => $data['brand'] ?? null,
+            'sub_category' => $data['sub_category'] ?? null,
+            'classification' => $data['classification'] ?? 'produk_lainnya',
+            'photo_path' => $data['photo_path'] ?? null,
+            'description' => $data['description'] ?? null,
             'medicine_category_id' => $data['medicine_category_id'],
-            'medicine_group_id' => $data['medicine_group_id'],
-            'dosage_form_id' => $data['dosage_form_id'],
+            'medicine_group_id' => $medicineGroupId,
+            'dosage_form_id' => $dosageFormId,
             'medicine_unit_id' => $data['medicine_unit_id'],
+            'base_unit_id' => $data['base_unit_id'] ?? $data['medicine_unit_id'],
+            'purchase_unit_id' => $data['purchase_unit_id'] ?? $data['medicine_unit_id'],
+            'selling_unit_id' => $data['selling_unit_id'] ?? $data['medicine_unit_id'],
+            'allow_fraction_sale' => $data['allow_fraction_sale'] ?? true,
             'medicine_manufacturer_id' => $data['medicine_manufacturer_id'] ?? null,
-            'purchase_price' => $data['purchase_price'],
+            'purchase_price' => $medicine?->purchase_price ?? 0,
+            'manual_cost_reference' => $data['manual_cost_reference'] ?? null,
+            'manual_cost_reference_notes' => $data['manual_cost_reference_notes'] ?? null,
             'selling_price' => $data['selling_price'],
             'margin_percent' => $data['margin_percent'],
-            'tax_percent' => $data['tax_percent'],
+            'margin_mode' => $data['margin_mode'] ?? $medicine?->margin_mode ?? 'override',
+            'tax_percent' => 0,
+            'tax_class' => $data['tax_class'] ?? $medicine?->tax_class?->value ?? 'taxable',
             'rack' => $data['rack'] ?? null,
             'minimum_stock' => $data['minimum_stock'],
+            'maximum_stock' => $data['maximum_stock'] ?? null,
+            'uses_batch' => $data['uses_batch'] ?? true,
+            'uses_expiry' => $data['uses_expiry'] ?? true,
+            'requires_prescription' => $isMedicine ? ($data['requires_prescription'] ?? false) : false,
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,
         ];

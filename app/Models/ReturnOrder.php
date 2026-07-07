@@ -19,6 +19,7 @@ class ReturnOrder extends Model
     protected $fillable = [
         'branch_id',
         'sale_id',
+        'exchange_sale_id',
         'purchase_order_id',
         'patient_id',
         'supplier_id',
@@ -53,6 +54,11 @@ class ReturnOrder extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    public function exchangeSale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class, 'exchange_sale_id');
     }
 
     public function purchaseOrder(): BelongsTo

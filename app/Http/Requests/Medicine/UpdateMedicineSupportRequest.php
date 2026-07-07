@@ -24,7 +24,7 @@ class UpdateMedicineSupportRequest extends FormRequest
         $id = (int) $this->route('id');
 
         $rules = [
-            'code' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique($table, 'code')->ignore($id)],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique($table, 'code')->ignore($id)],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::enum(MedicineStatus::class)],
@@ -36,6 +36,8 @@ class UpdateMedicineSupportRequest extends FormRequest
 
         if ($type === 'units') {
             $rules['symbol'] = ['required', 'string', 'max:30'];
+            $rules['is_smallest'] = ['nullable', 'boolean'];
+            $rules['sort_order'] = ['nullable', 'integer', 'min:0', 'max:65535'];
         }
 
         if ($type === 'manufacturers') {
@@ -50,8 +52,9 @@ class UpdateMedicineSupportRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
-            'code' => str($this->input('code'))->upper()->replace(' ', '-')->toString(),
+            'code' => $this->input('code') ? str($this->input('code'))->upper()->replace(' ', '-')->toString() : null,
             'requires_prescription' => $this->boolean('requires_prescription'),
+            'is_smallest' => $this->boolean('is_smallest'),
         ]);
     }
 }

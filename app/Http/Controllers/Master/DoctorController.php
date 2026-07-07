@@ -50,7 +50,7 @@ class DoctorController extends Controller
             $request->string('specialization')->toString()
         ))
             ->addColumn('status_label', fn (Doctor $doctor): string => $doctor->status->label())
-            ->addColumn('service_fee_label', fn (Doctor $doctor): string => number_format((float) $doctor->service_fee, 0, ',', '.'))
+            ->addColumn('service_fee_label', fn (Doctor $doctor): string => currency($doctor->service_fee))
             ->addColumn('branch_names', fn (Doctor $doctor): string => $doctor->schedules
                 ->pluck('branch.name')
                 ->filter()

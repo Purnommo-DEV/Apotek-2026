@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Supplier\StoreSupplierRequest;
 use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Models\Supplier;
+use App\Services\Foundation\PolicyEngine;
 use App\Services\Master\SupplierService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,12 +17,13 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SupplierController extends Controller
 {
-    public function index(): View
+    public function index(PolicyEngine $policyEngine): View
     {
         Gate::authorize('viewAny', Supplier::class);
 
         return view('master.suppliers.index', [
             'statuses' => SupplierStatus::cases(),
+            'defaultSupplierIsPkp' => $policyEngine->defaultSupplierIsPkp(),
         ]);
     }
 
@@ -105,10 +107,24 @@ class SupplierController extends Controller
             'province' => $supplier->province,
             'postal_code' => $supplier->postal_code,
             'tax_number' => $supplier->tax_number,
+            'is_pkp' => (bool) $supplier->is_pkp,
+            'is_pkp_label' => $supplier->is_pkp ? 'PKP' : 'Non PKP',
+            'default_tax_mode' => $supplier->default_tax_mode,
+            'default_tax_mode_label' => $this->taxModeLabel($supplier->default_tax_mode),
             'payment_term_days' => $supplier->payment_term_days,
             'status' => $supplier->status->value,
             'status_label' => $supplier->status->label(),
             'notes' => $supplier->notes,
         ];
+    }
+
+    private function taxModeLabel(?string $mode): string
+    {
+        return match ($mode) {
+            'include' => 'Include Tax',
+            'exclude' => 'Exclude Tax',
+            'none' => 'Tanpa Pajak',
+            default => 'Default System',
+        };
     }
 }

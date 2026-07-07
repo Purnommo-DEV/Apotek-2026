@@ -77,7 +77,7 @@
                     <select id="queue-shift-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Semua</option>
                         @foreach ($shiftSessions as $session)
-                            <option value="{{ $session->id }}" data-branch="{{ $session->branch_id }}">{{ $session->branch?->code }} - {{ $session->shift?->name }} - {{ $session->shift_date?->format('d/m/Y') }}</option>
+                            <option value="{{ $session->id }}" data-branch="{{ $session->branch_id }}">{{ $session->branch?->code }} - {{ $session->shift?->name }} - {{ date_id($session->shift_date) }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -166,7 +166,7 @@
                         <select id="queue-shift-session-id" name="shift_session_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Tanpa shift</option>
                             @foreach ($shiftSessions as $session)
-                                <option value="{{ $session->id }}" data-branch="{{ $session->branch_id }}">{{ $session->branch?->code }} - {{ $session->shift?->name }} - {{ $session->shift_date?->format('d/m/Y') }}</option>
+                                <option value="{{ $session->id }}" data-branch="{{ $session->branch_id }}">{{ $session->branch?->code }} - {{ $session->shift?->name }} - {{ date_id($session->shift_date) }}</option>
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="shift_session_id"></p>

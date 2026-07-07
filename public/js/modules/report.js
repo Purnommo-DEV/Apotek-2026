@@ -22,7 +22,7 @@
     let nearExpiryTable = null;
 
     function money(value) {
-        return 'Rp ' + Math.round(Number(value || 0)).toLocaleString('id-ID');
+        return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
     }
 
     function filters() {
@@ -30,6 +30,15 @@
             date_from: $('#report-date-from').val(),
             date_to: $('#report-date-to').val(),
             branch_id: $('#report-branch-filter').val(),
+            customer_type_id: $('#report-customer-type-filter').val(),
+            medicine_id: $('#report-medicine-filter').val(),
+            product_type: $('#report-product-type-filter').val(),
+            category_id: $('#report-category-filter').val(),
+            brand: $('#report-brand-filter').val(),
+            manufacturer_id: $('#report-manufacturer-filter').val(),
+            unit_id: $('#report-unit-filter').val(),
+            batch_number: $('#report-batch-filter').val(),
+            expired_to: $('#report-expired-to-filter').val(),
         };
     }
 
@@ -63,6 +72,9 @@
                 $('[data-summary-prescription-status]').text((data.prescription_pending || 0) + ' pending / ' + (data.prescription_verified || 0) + ' verified');
                 $('[data-summary-stock-alert]').text((data.low_stock_count || 0) + (data.near_expiry_count || 0));
                 $('[data-summary-stock-detail]').text((data.low_stock_count || 0) + ' rendah / ' + (data.near_expiry_count || 0) + ' dekat expired');
+                $('[data-summary-approval-pending]').text(data.approval_pending_count || 0);
+                $('[data-summary-price-change]').text(data.price_change_count || 0);
+                $('[data-summary-stock-minus]').text((data.stock_minus_count || 0) + ' stock minus');
             },
         });
     }
@@ -83,6 +95,7 @@
                 { data: 'sale_date_label', name: 'sale_date' },
                 { data: 'branch_name', name: 'branch.name', orderable: false },
                 { data: 'patient_name', name: 'patient.name', orderable: false },
+                { data: 'customer_type_name', name: 'customerType.name', orderable: false },
                 { data: 'cashier_name', name: 'cashier.name', orderable: false },
                 { data: 'subtotal_label', name: 'subtotal', searchable: false },
                 { data: 'discount_total_label', name: 'discount_total', searchable: false },
@@ -100,13 +113,16 @@
             ajax: {
                 url: config.lowStocksUrl,
                 data: function (params) {
-                    params.branch_id = $('#report-branch-filter').val();
+                    Object.assign(params, filters());
                 },
             },
-            order: [[3, 'asc']],
+            order: [[6, 'asc']],
             columns: [
                 { data: 'branch_name', name: 'branch.name', orderable: false },
                 { data: 'medicine_name', name: 'medicine.name', orderable: false },
+                { data: 'product_type_label', name: 'medicines.product_type', orderable: false },
+                { data: 'brand', name: 'medicines.brand', orderable: false },
+                { data: 'manufacturer_name', name: 'medicine.manufacturer.name', orderable: false },
                 { data: 'batch_number', name: 'batch_number' },
                 { data: 'quantity', name: 'quantity', searchable: false, render: function (value, _type, row) { return value + ' ' + (row.unit_symbol || ''); } },
                 { data: 'minimum_stock', name: 'minimum_stock', searchable: false },
@@ -123,13 +139,16 @@
             ajax: {
                 url: config.nearExpiryUrl,
                 data: function (params) {
-                    params.branch_id = $('#report-branch-filter').val();
+                    Object.assign(params, filters());
                 },
             },
-            order: [[4, 'asc']],
+            order: [[7, 'asc']],
             columns: [
                 { data: 'branch_name', name: 'branch.name', orderable: false },
                 { data: 'medicine_name', name: 'medicine.name', orderable: false },
+                { data: 'product_type_label', name: 'medicines.product_type', orderable: false },
+                { data: 'brand', name: 'medicines.brand', orderable: false },
+                { data: 'manufacturer_name', name: 'medicine.manufacturer.name', orderable: false },
                 { data: 'batch_number', name: 'batch_number' },
                 { data: 'quantity', name: 'quantity', searchable: false, render: function (value, _type, row) { return value + ' ' + (row.unit_symbol || ''); } },
                 { data: 'expired_at_label', name: 'expired_at', searchable: false },
@@ -159,6 +178,10 @@
         updateExportUrl();
 
         $('[data-report-refresh]').on('click', reloadReports);
-        $('#report-date-from, #report-date-to, #report-branch-filter').on('change', reloadReports);
+        $('#report-date-from, #report-date-to, #report-branch-filter, #report-customer-type-filter, #report-medicine-filter, #report-product-type-filter, #report-category-filter, #report-manufacturer-filter, #report-unit-filter, #report-expired-to-filter').on('change', reloadReports);
+        $('#report-brand-filter, #report-batch-filter').on('input', function () {
+            window.clearTimeout($(this).data('report-timer'));
+            $(this).data('report-timer', window.setTimeout(reloadReports, 350));
+        });
     });
 });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Master;
 
 use App\Enums\BranchStatus;
 use App\Enums\CashSessionStatus;
+use App\Enums\SaleStatus;
 use App\Enums\ShiftSessionStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Cash\ApproveCashSessionRequest;
@@ -52,7 +53,7 @@ class CashController extends Controller
             $request->string('branch_id')->toString(),
             $request->string('cash_date')->toString()
         ))
-            ->addColumn('cash_date_label', fn (CashSession $cashSession): string => $cashSession->cash_date?->format('d/m/Y') ?? '-')
+            ->addColumn('cash_date_label', fn (CashSession $cashSession): string => date_id($cashSession->cash_date))
             ->addColumn('branch_name', fn (CashSession $cashSession): string => $cashSession->branch?->name ?? '-')
             ->addColumn('shift_name', fn (CashSession $cashSession): string => $cashSession->shiftSession?->shift?->name ?? '-')
             ->addColumn('shift_time_label', fn (CashSession $cashSession): string => $this->shiftTimeLabel($cashSession))
@@ -84,7 +85,17 @@ class CashController extends Controller
         Gate::authorize('view', $cashSession);
 
         return response()->json([
-            'data' => $this->payload($cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver'])),
+            'data' => $this->payload($cashSession->load([
+                'branch',
+                'shiftSession.shift',
+                'shiftSession.user',
+                'opener',
+                'closer',
+                'approver',
+                'sales.items.medicine',
+                'sales.items.unit',
+                'sales.payments',
+            ])),
         ]);
     }
 
@@ -138,7 +149,7 @@ class CashController extends Controller
             'shift_time_label' => $this->shiftTimeLabel($cashSession),
             'shift_user_name' => $cashSession->shiftSession?->user?->name,
             'cash_date' => $cashSession->cash_date?->toDateString(),
-            'cash_date_label' => $cashSession->cash_date?->format('d/m/Y'),
+            'cash_date_label' => date_id($cashSession->cash_date),
             'opening_cash' => $cashSession->opening_cash,
             'opening_cash_label' => $this->money($cashSession->opening_cash),
             'expected_cash' => $cashSession->expected_cash,
@@ -159,8 +170,56 @@ class CashController extends Controller
             'opening_notes' => $cashSession->opening_notes,
             'closing_notes' => $cashSession->closing_notes,
             'approval_notes' => $cashSession->approval_notes,
+            'sales_summary' => $this->salesSummary($cashSession),
             'can_close' => $cashSession->isOpen() && auth()->user()?->can('close', $cashSession),
             'can_approve' => $cashSession->isPendingApproval() && auth()->user()?->can('approve', $cashSession),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function salesSummary(CashSession $cashSession): array
+    {
+        $sales = $cashSession->sales
+            ->filter(fn ($sale): bool => $sale->status === SaleStatus::Paid)
+            ->values();
+
+        $products = $sales
+            ->flatMap(fn ($sale) => $sale->items)
+            ->groupBy(fn ($item): string => (string) $item->medicine_id.'|'.(string) $item->unit_id.'|'.number_format((float) $item->unit_price, 2, '.', ''))
+            ->map(function ($items): array {
+                $first = $items->first();
+                $qty = round((float) $items->sum(fn ($item): float => (float) $item->quantity), 2);
+                $subtotal = round((float) $items->sum(fn ($item): float => (float) $item->line_total), 2);
+
+                return [
+                    'medicine_name' => $first?->medicine?->name ?? '-',
+                    'quantity' => number($qty, 2),
+                    'unit_symbol' => $first?->unit?->symbol ?? $first?->medicine?->unit?->symbol ?? 'Unit',
+                    'unit_price_label' => $this->money($first?->unit_price ?? 0),
+                    'subtotal_label' => $this->money($subtotal),
+                ];
+            })
+            ->values();
+
+        $paymentMethods = $sales
+            ->flatMap(fn ($sale) => $sale->payments->isNotEmpty() ? $sale->payments : collect([$sale]))
+            ->groupBy(fn ($payment): string => method_exists($payment->payment_method, 'label') ? $payment->payment_method->label() : (string) $payment->payment_method)
+            ->map(fn ($payments, string $method): array => [
+                'method' => $method ?: '-',
+                'amount_label' => $this->money($payments->sum(fn ($payment): float => (float) ($payment->amount ?? $payment->paid_amount ?? 0))),
+            ])
+            ->values();
+
+        return [
+            'products' => $products,
+            'payment_methods' => $paymentMethods,
+            'total_qty' => number($sales->flatMap(fn ($sale) => $sale->items)->sum(fn ($item): float => (float) $item->quantity), 2),
+            'total_sales_label' => $this->money($sales->sum(fn ($sale): float => (float) $sale->subtotal)),
+            'discount_total_label' => $this->money($sales->sum(fn ($sale): float => (float) $sale->discount_total)),
+            'tax_total_label' => $this->money($sales->sum(fn ($sale): float => (float) $sale->tax_total)),
+            'grand_total_label' => $this->money($sales->sum(fn ($sale): float => (float) $sale->grand_total)),
         ];
     }
 
@@ -184,7 +243,7 @@ class CashController extends Controller
 
     private function money(mixed $value): string
     {
-        return 'Rp '.number_format((float) $value, 0, ',', '.');
+        return currency($value);
     }
 
     private function timeValue(mixed $value): ?string
@@ -203,7 +262,7 @@ class CashController extends Controller
     private function dateTimeValue(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('d/m/Y H:i');
+            return datetime_id($value);
         }
 
         return '-';

@@ -4,23 +4,36 @@ namespace App\Services\Master;
 
 use App\Enums\StockMovementType;
 use App\Enums\StockOpnameStatus;
+use App\Models\ApprovalRequest;
 use App\Models\MedicineStock;
 use App\Models\StockMovement;
 use App\Models\StockOpname;
 use App\Models\User;
+use App\Services\Foundation\ApprovalEngine;
+use App\Services\Foundation\DocumentNumberService;
+use App\Services\Foundation\InventoryEngine;
+use App\Services\Foundation\ProductUnitConversionService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class StockService
 {
+    public function __construct(
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly ProductUnitConversionService $unitConversionService,
+        private readonly InventoryEngine $inventoryEngine,
+        private readonly ApprovalEngine $approvalEngine
+    ) {}
+
     /**
      * @return Builder<MedicineStock>
      */
     public function query(?string $branchId = null, ?string $medicineId = null, ?string $expiryStatus = null, string $strategy = 'fefo'): Builder
     {
         $query = MedicineStock::query()
-            ->with(['branch:id,code,name', 'medicine:id,barcode,name,minimum_stock,medicine_unit_id', 'medicine.unit:id,name,symbol'])
+            ->with(['branch:id,code,name', 'warehouse:id,code,name', 'medicine:id,barcode,name,minimum_stock,medicine_unit_id', 'medicine.unit:id,name,symbol'])
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
             ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('medicine_id', $medicineId))
             ->when($expiryStatus === 'expired', fn (Builder $query) => $query->whereDate('expired_at', '<', now()->toDateString()))
@@ -60,34 +73,106 @@ class StockService
      */
     public function adjust(array $data, User $actor): MedicineStock
     {
-        return DB::transaction(function () use ($data, $actor): MedicineStock {
-            $stock = $this->findOrCreateStock($data);
+        return $this->applyAdjustment($data, $actor);
+    }
 
-            $before = (float) $stock->quantity;
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function requestAdjustment(array $data, User $actor, ?StockOpname $opname = null, ?string $reason = null): ApprovalRequest
+    {
+        return $this->approvalEngine->request(
+            'inventory',
+            'stock-adjustment',
+            $actor,
+            $opname,
+            $data,
+            $reason ?? 'Stock adjustment membutuhkan approval.'
+        );
+    }
+
+    public function canApplyAdjustment(User $actor): bool
+    {
+        return $actor->hasPermission('stocks.approve')
+            || $this->approvalEngine->canApprove($actor, 'inventory', 'stock-adjustment');
+    }
+
+    public function approveAdjustmentRequest(ApprovalRequest $approvalRequest, User $actor, ?string $notes = null): MedicineStock
+    {
+        if ($approvalRequest->module !== 'inventory' || $approvalRequest->action !== 'stock-adjustment') {
+            throw ValidationException::withMessages([
+                'approval_request' => 'Approval request bukan untuk stock adjustment.',
+            ]);
+        }
+
+        if ($approvalRequest->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'approval_request' => 'Approval request sudah diproses.',
+            ]);
+        }
+
+        if (! $this->canApplyAdjustment($actor)) {
+            throw ValidationException::withMessages([
+                'approval_request' => 'User tidak memiliki hak approval stock adjustment.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($approvalRequest, $actor, $notes): MedicineStock {
+            $stock = $this->applyAdjustment((array) $approvalRequest->payload, $actor);
+
+            $approvalRequest->fill([
+                'status' => 'approved',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'approval_notes' => $notes,
+            ])->save();
+
+            if ($approvalRequest->approvable instanceof StockOpname) {
+                $approvalRequest->approvable->fill([
+                    'status' => StockOpnameStatus::Completed,
+                    'completed_at' => now(),
+                ])->save();
+            }
+
+            return $stock;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function applyAdjustment(array $data, User $actor): MedicineStock
+    {
+        return DB::transaction(function () use ($data, $actor): MedicineStock {
+            $stock = $this->inventoryEngine->findOrCreateStock($data);
+            $stock->loadMissing('medicine');
+            $unit = $this->unitConversionService->toBase($stock->medicine, $data['quantity'], $data['unit_id'] ?? null, 'stock');
+
             $movementType = StockMovementType::from($data['movement_type']);
-            $quantity = (float) $data['quantity'];
-            $change = match ($movementType) {
-                StockMovementType::AdjustmentIn => $quantity,
-                StockMovementType::AdjustmentOut => -$quantity,
-                StockMovementType::Correction => $quantity - $before,
+            $quantity = (float) $unit['base_quantity'];
+            $options = [
+                'received_at' => $data['received_at'] ?? null,
+                'reference_number' => $data['reference_number'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'unit_id' => $unit['unit_id'],
+                'unit_quantity' => (float) $data['quantity'],
+                'conversion_factor' => $unit['conversion_factor'],
+            ];
+
+            $stock = match ($movementType) {
+                StockMovementType::AdjustmentIn => $this->inventoryEngine->increase(array_replace($data, [
+                    'quantity' => $quantity,
+                ], $options), $movementType, $actor),
+                StockMovementType::AdjustmentOut => $this->inventoryEngine->decrease(array_replace($data, [
+                    'quantity' => $quantity,
+                ], $options), $movementType, $actor),
+                StockMovementType::Correction => $this->inventoryEngine->correct(array_replace($data, [
+                    'quantity' => $quantity,
+                ], $options), $movementType, $actor),
                 default => throw ValidationException::withMessages([
                     'movement_type' => 'Jenis mutasi tidak valid untuk penyesuaian stok.',
                 ]),
             };
-            $after = $before + $change;
-
-            if ($after < 0) {
-                throw ValidationException::withMessages([
-                    'quantity' => 'Stok tidak mencukupi untuk penyesuaian keluar.',
-                ]);
-            }
-
-            $stock->fill([
-                'received_at' => $data['received_at'] ?? $stock->received_at,
-                'quantity' => $after,
-            ])->save();
-
-            $this->recordMovement($stock, $movementType, $before, $change, $after, $actor, $data['reference_number'] ?? null, $data['notes'] ?? null);
 
             return $stock->load(['branch', 'medicine.unit']);
         });
@@ -105,7 +190,8 @@ class StockService
                 ->findOrFail($data['medicine_stock_id']);
 
             $before = (float) $stock->quantity;
-            $counted = (float) $data['counted_quantity'];
+            $unit = $this->unitConversionService->toBase($stock->medicine, $data['counted_quantity'], $data['unit_id'] ?? null, 'stock');
+            $counted = (float) $unit['base_quantity'];
             $difference = $counted - $before;
 
             $opname = StockOpname::query()->create([
@@ -113,9 +199,9 @@ class StockService
                 'created_by' => $actor->id,
                 'opname_number' => $this->nextOpnameNumber(),
                 'opname_date' => $data['opname_date'],
-                'status' => StockOpnameStatus::Completed,
+                'status' => round($difference, 2) === 0.0 ? StockOpnameStatus::Completed : StockOpnameStatus::PendingApproval,
                 'notes' => $data['notes'] ?? null,
-                'completed_at' => now(),
+                'completed_at' => round($difference, 2) === 0.0 ? now() : null,
             ]);
 
             $opname->items()->create([
@@ -129,75 +215,34 @@ class StockService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $stock->fill(['quantity' => $counted])->save();
-
-            $this->recordMovement($stock, StockMovementType::Opname, $before, $difference, $counted, $actor, $opname->opname_number, $data['notes'] ?? null);
+            if (round($difference, 2) !== 0.0) {
+                $this->requestAdjustment([
+                    'branch_id' => $stock->branch_id,
+                    'medicine_id' => $stock->medicine_id,
+                    'batch_number' => $stock->batch_number,
+                    'expired_at' => $stock->expired_at?->toDateString(),
+                    'received_at' => $stock->received_at?->toDateString(),
+                    'movement_type' => StockMovementType::Correction->value,
+                    'quantity' => $data['counted_quantity'],
+                    'unit_id' => $unit['unit_id'],
+                    'reference_number' => $opname->opname_number,
+                    'notes' => $data['notes'] ?? 'Adjustment dari stock opname.',
+                ], $actor, $opname, "Selisih stock opname {$opname->opname_number}.");
+            }
 
             return $opname->load(['branch', 'creator', 'items.medicine', 'items.stock']);
         });
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function findOrCreateStock(array $data): MedicineStock
-    {
-        $stock = MedicineStock::query()
-            ->where('branch_id', $data['branch_id'])
-            ->where('medicine_id', $data['medicine_id'])
-            ->where('batch_number', $data['batch_number'])
-            ->whereDate('expired_at', $data['expired_at'])
-            ->lockForUpdate()
-            ->first();
-
-        if ($stock !== null) {
-            return $stock;
-        }
-
-        return MedicineStock::query()->create([
-            'branch_id' => $data['branch_id'],
-            'medicine_id' => $data['medicine_id'],
-            'batch_number' => $data['batch_number'],
-            'expired_at' => $data['expired_at'],
-            'received_at' => $data['received_at'] ?? now()->toDateString(),
-            'quantity' => 0,
-        ]);
-    }
-
-    private function recordMovement(
-        MedicineStock $stock,
-        StockMovementType $movementType,
-        float $before,
-        float $change,
-        float $after,
-        User $actor,
-        ?string $referenceNumber = null,
-        ?string $notes = null
-    ): StockMovement {
-        return StockMovement::query()->create([
-            'branch_id' => $stock->branch_id,
-            'medicine_id' => $stock->medicine_id,
-            'medicine_stock_id' => $stock->id,
-            'created_by' => $actor->id,
-            'movement_type' => $movementType,
-            'reference_number' => $referenceNumber,
-            'batch_number' => $stock->batch_number,
-            'expired_at' => $stock->expired_at,
-            'quantity_before' => $before,
-            'quantity_change' => $change,
-            'quantity_after' => $after,
-            'movement_at' => now(),
-            'notes' => $notes,
-        ]);
-    }
-
     private function nextOpnameNumber(): string
     {
-        $prefix = 'OPN-'.now()->format('Ymd').'-';
-        $count = StockOpname::query()
-            ->where('opname_number', 'like', $prefix.'%')
-            ->count() + 1;
-
-        return $prefix.str_pad((string) $count, 4, '0', STR_PAD_LEFT);
+        return $this->documentNumberService->resolve(
+            'stock-opname',
+            null,
+            'stock_opnames',
+            'opname_number',
+            null,
+            Carbon::now()
+        );
     }
 }

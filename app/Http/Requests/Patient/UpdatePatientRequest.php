@@ -24,7 +24,7 @@ class UpdatePatientRequest extends FormRequest
         $patient = $this->route('patient');
 
         return [
-            'patient_number' => ['required', 'string', 'max:100', Rule::unique('patients', 'patient_number')->ignore($patient->id)],
+            'patient_number' => ['nullable', 'string', 'max:100', Rule::unique('patients', 'patient_number')->ignore($patient->id)],
             'name' => ['required', 'string', 'max:180'],
             'gender' => ['required', Rule::enum(PatientGender::class)],
             'birth_date' => ['nullable', 'date', 'before_or_equal:today'],

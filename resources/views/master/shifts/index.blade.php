@@ -180,11 +180,16 @@
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="end_time"></p>
                     </div>
 
-                    <div class="flex items-end">
+                    <div>
+                        <label class="mb-1 flex items-center gap-1 text-sm font-medium text-gray-700">
+                            Lintas Hari
+                            <span title="Aktifkan jika jam selesai berada di tanggal berikutnya." class="inline-flex size-4 items-center justify-center rounded-full bg-gray-200 text-[10px] font-bold text-gray-600">i</span>
+                        </label>
                         <label class="flex items-center gap-2 rounded border border-gray-200 px-3 py-2 text-sm text-gray-700">
                             <input name="is_cross_day" type="checkbox" value="1" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                            Lintas hari
+                            Shift melewati tengah malam
                         </label>
+                        <p class="mt-1 text-xs text-gray-500">Contoh: shift malam 22:00 sampai 06:00. Tanggal shift tetap tanggal mulai, jam selesai dihitung pada hari berikutnya.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="is_cross_day"></p>
                     </div>
                 </div>

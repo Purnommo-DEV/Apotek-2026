@@ -238,7 +238,7 @@ class MedicalExaminationTest extends TestCase
             'plan_education' => 'Istirahat dan cukup minum.',
             'plan_medication' => 'Paracetamol bila demam.',
             'plan_control' => 'Kontrol bila memburuk.',
-            'control_date' => '2026-07-06',
+            'control_date' => now()->addWeek()->toDateString(),
             'notes' => 'Pemeriksaan awal.',
         ], $overrides);
     }

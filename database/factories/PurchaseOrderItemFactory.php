@@ -30,9 +30,11 @@ class PurchaseOrderItemFactory extends Factory
             'unit_price' => 10000,
             'discount_percent' => 0,
             'discount_amount' => 0,
-            'tax_percent' => 11,
-            'tax_amount' => 11000,
-            'line_total' => 111000,
+            'tax_base' => 100000,
+            'tax_percent' => 0,
+            'tax_mode' => 'exclude',
+            'tax_amount' => 0,
+            'line_total' => 100000,
             'notes' => null,
         ];
     }

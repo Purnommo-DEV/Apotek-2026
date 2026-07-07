@@ -5,18 +5,28 @@ namespace App\Services\Master;
 use App\Enums\MedicalExaminationStatus;
 use App\Enums\PrescriptionStatus;
 use App\Models\MedicalExamination;
+use App\Models\Medicine;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\User;
+use App\Services\Foundation\DocumentNumberService;
+use App\Services\Foundation\InventoryEngine;
+use App\Services\Foundation\PolicyEngine;
+use App\Services\Foundation\TaxEngine;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PrescriptionService
 {
-    public function __construct(private readonly MedicalRecordAuditService $auditService)
-    {
-    }
+    public function __construct(
+        private readonly MedicalRecordAuditService $auditService,
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly InventoryEngine $inventoryEngine,
+        private readonly PolicyEngine $policyEngine,
+        private readonly TaxEngine $taxEngine
+    ) {}
 
     /**
      * @return Builder<Prescription>
@@ -49,7 +59,14 @@ class PrescriptionService
                 'doctor_id' => $payload['doctor_id'],
                 'pharmacist_id' => $payload['pharmacist_id'],
                 'created_by' => $actor->id,
-                'prescription_number' => $data['prescription_number'],
+                'prescription_number' => $this->documentNumberService->resolve(
+                    'prescription',
+                    $data['prescription_number'] ?? null,
+                    'prescriptions',
+                    'prescription_number',
+                    null,
+                    Carbon::parse($data['prescription_date'])
+                ),
                 'prescription_date' => $data['prescription_date'],
                 'status' => $data['status'],
                 'notes' => $data['notes'] ?? null,
@@ -94,7 +111,14 @@ class PrescriptionService
                 'medical_examination_id' => $payload['medical_examination_id'],
                 'doctor_id' => $payload['doctor_id'],
                 'pharmacist_id' => $payload['pharmacist_id'],
-                'prescription_number' => $data['prescription_number'],
+                'prescription_number' => $this->documentNumberService->resolve(
+                    'prescription',
+                    $data['prescription_number'] ?? null,
+                    'prescriptions',
+                    'prescription_number',
+                    $prescription->id,
+                    Carbon::parse($data['prescription_date'])
+                ),
                 'prescription_date' => $data['prescription_date'],
                 'status' => $data['status'],
                 'notes' => $data['notes'] ?? null,
@@ -224,7 +248,7 @@ class PrescriptionService
                 'quantity' => $item->quantity,
                 'unit_price' => $item->medicine?->selling_price ?? 0,
                 'discount_percent' => 0,
-                'tax_percent' => $item->medicine?->tax_percent ?? 0,
+                'tax_percent' => $item->medicine ? $this->taxEngine->salesTaxPercentFor($item->medicine) : 0,
                 'notes' => trim(collect([$item->dose, $item->usage_rule, $item->duration, $item->notes])->filter()->implode(' | ')),
             ])->values(),
         ];
@@ -235,7 +259,9 @@ class PrescriptionService
      */
     private function syncItems(Prescription $prescription, array $items): void
     {
-        foreach ($items as $item) {
+        foreach ($items as $index => $item) {
+            $this->validateQuantityPolicy($prescription, $item, $index);
+
             $prescription->items()->create([
                 'medicine_id' => $item['medicine_id'],
                 'quantity' => $item['quantity'],
@@ -245,6 +271,33 @@ class PrescriptionService
                 'notes' => $item['notes'] ?? null,
             ]);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function validateQuantityPolicy(Prescription $prescription, array $item, int $index): void
+    {
+        $medicine = Medicine::query()->findOrFail($item['medicine_id']);
+        $quantity = round((float) $item['quantity'], 2);
+
+        if (! $medicine->allow_fraction_sale && abs($quantity - round($quantity)) > 0.000001) {
+            throw ValidationException::withMessages([
+                "items.{$index}.quantity" => "{$medicine->name} tidak mendukung qty pecahan. Gunakan bilangan bulat.",
+            ]);
+        }
+
+        $shortage = $this->inventoryEngine->shortage((int) $prescription->branch_id, $medicine, $quantity);
+
+        $policy = $this->policyEngine->stockMinusPolicy();
+
+        if ($shortage['shortage'] <= 0 || $policy !== 'deny') {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            "items.{$index}.quantity" => "Qty {$medicine->name} melebihi stok. Tersedia ".number($shortage['available'], 2).', diminta '.number($shortage['requested'], 2).', selisih '.number($shortage['shortage'], 2).'. Stock Policy Deny menolak resep ini.',
+        ]);
     }
 
     private function examination(mixed $examinationId): ?MedicalExamination

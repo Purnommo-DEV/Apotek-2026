@@ -20,7 +20,7 @@ class StoreShiftRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'max:50', Rule::unique('shifts', 'code')],
+            'code' => ['nullable', 'string', 'max:50', Rule::unique('shifts', 'code')],
             'name' => ['required', 'string', 'max:180'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', Rule::when(! $this->boolean('is_cross_day'), ['after:start_time'])],

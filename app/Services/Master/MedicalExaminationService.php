@@ -7,14 +7,18 @@ use App\Enums\PatientQueueStatus;
 use App\Models\MedicalExamination;
 use App\Models\PatientQueue;
 use App\Models\User;
+use App\Services\Foundation\DocumentNumberService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class MedicalExaminationService
 {
-    public function __construct(private readonly MedicalRecordAuditService $auditService)
-    {
+    public function __construct(
+        private readonly MedicalRecordAuditService $auditService,
+        private readonly DocumentNumberService $documentNumberService
+    ) {
     }
 
     /**
@@ -58,7 +62,14 @@ class MedicalExaminationService
             }
 
             $payload['created_by'] = $actor->id;
-            $payload['examination_number'] = $data['examination_number'];
+            $payload['examination_number'] = $this->documentNumberService->resolve(
+                'medical-examination',
+                $data['examination_number'] ?? null,
+                'medical_examinations',
+                'examination_number',
+                null,
+                Carbon::parse($payload['examination_date'])
+            );
             $payload['status'] = $data['status'];
 
             $examination = MedicalExamination::query()->create($payload);
@@ -91,7 +102,14 @@ class MedicalExaminationService
         $before = $this->auditPayload($examination);
 
         $examination->fill(array_merge($this->payload($data), [
-            'examination_number' => $data['examination_number'],
+            'examination_number' => $this->documentNumberService->resolve(
+                'medical-examination',
+                $data['examination_number'] ?? null,
+                'medical_examinations',
+                'examination_number',
+                $examination->id,
+                Carbon::parse($data['examination_date'])
+            ),
             'status' => $data['status'],
         ]))->save();
 

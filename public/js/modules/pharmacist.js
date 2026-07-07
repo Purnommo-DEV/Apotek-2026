@@ -96,17 +96,7 @@
     }
 
     function formatDate(value) {
-        if (!value) {
-            return '-';
-        }
-
-        return new Date(value).toLocaleString('id-ID', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return window.App?.formatDateTime ? window.App.formatDateTime(value) : '-';
     }
 
     function formatSize(bytes) {
@@ -295,7 +285,7 @@
         $.ajax({
             url: $form.attr('action'),
             method: 'POST',
-            data: new FormData($form[0]),
+            data: window.App?.numeric ? window.App.numeric.formData($form[0]) : new FormData($form[0]),
             processData: false,
             contentType: false,
             headers: {

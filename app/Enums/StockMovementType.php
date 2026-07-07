@@ -5,6 +5,7 @@ namespace App\Enums;
 enum StockMovementType: string
 {
     case Initial = 'initial';
+    case OpeningStock = 'opening_stock';
     case AdjustmentIn = 'adjustment_in';
     case AdjustmentOut = 'adjustment_out';
     case Correction = 'correction';
@@ -21,6 +22,7 @@ enum StockMovementType: string
     {
         return match ($this) {
             self::Initial => 'Saldo Awal',
+            self::OpeningStock => 'Opening Stock',
             self::AdjustmentIn => 'Penyesuaian Masuk',
             self::AdjustmentOut => 'Penyesuaian Keluar',
             self::Correction => 'Koreksi Saldo',

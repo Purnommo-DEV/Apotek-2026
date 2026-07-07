@@ -77,6 +77,18 @@
         $button.prop('disabled', false);
     }
 
+    function numericValue($input) {
+        if (window.App?.numeric) {
+            return window.App.numeric.number($input);
+        }
+
+        return Number(String($input.val() || '').replace(/\./g, '').replace(',', '.')) || 0;
+    }
+
+    function formatNumberValue(value) {
+        return window.App?.formatNumber ? window.App.formatNumber(Number(value || 0), 2) : String(value || 0);
+    }
+
     function badge(value, palette) {
         const classes = {
             green: 'bg-green-50 text-green-700 border-green-200',
@@ -237,7 +249,32 @@
         clearErrors($adjustmentForm);
         $adjustmentForm[0].reset();
         $adjustmentForm.find('[name="received_at"]').val(config.today);
+        syncAdjustmentInventoryFields();
         $adjustmentModal.removeClass('hidden').addClass('flex');
+    }
+
+    function selectedAdjustmentFlag(key, fallback) {
+        const value = $adjustmentForm.find('[name="medicine_id"] option:selected').data(key);
+
+        return value === undefined ? fallback : Number(value) === 1;
+    }
+
+    function syncAdjustmentInventoryFields() {
+        const usesBatch = selectedAdjustmentFlag('uses-batch', true);
+        const usesExpiry = selectedAdjustmentFlag('uses-expiry', true);
+
+        $adjustmentForm.find('[data-inventory-batch-field]').toggleClass('hidden', !usesBatch)
+            .find('input, select, textarea').prop('disabled', !usesBatch);
+        $adjustmentForm.find('[data-inventory-expiry-field]').toggleClass('hidden', !usesExpiry)
+            .find('input, select, textarea').prop('disabled', !usesExpiry);
+
+        if (!usesBatch) {
+            $adjustmentForm.find('[name="batch_number"]').val('');
+        }
+
+        if (!usesExpiry) {
+            $adjustmentForm.find('[name="expired_at"]').val('');
+        }
     }
 
     function closeAdjustmentModal() {
@@ -285,10 +322,28 @@
         $opnameForm[0].reset();
         $opnameForm.find('[name="medicine_stock_id"]').val(row.id);
         $opnameForm.find('[name="opname_date"]').val(config.today);
-        $opnameForm.find('[name="counted_quantity"]').val(row.quantity || 0);
+        if (window.App?.numeric) {
+            window.App.numeric.set($opnameForm.find('[name="counted_quantity"]'), row.quantity || 0);
+        } else {
+            $opnameForm.find('[name="counted_quantity"]').val(row.quantity || 0);
+        }
+        $opnameForm.data('system-quantity', Number(row.quantity || 0));
         $('[data-stock-opname-summary]').text(row.branch_name + ' | ' + row.medicine_name + ' | Batch ' + row.batch_number + ' | Exp ' + row.expired_at_label);
         $('[data-stock-opname-system]').text(row.quantity_label + ' ' + (row.unit_symbol || ''));
+        updateOpnamePreview();
         $opnameModal.removeClass('hidden').addClass('flex');
+    }
+
+    function updateOpnamePreview() {
+        const systemQuantity = Number($opnameForm.data('system-quantity') || 0);
+        const countedQuantity = numericValue($opnameForm.find('[name="counted_quantity"]'));
+        const difference = Number((countedQuantity - systemQuantity).toFixed(2));
+        const action = difference > 0
+            ? 'Tambah stok ' + formatNumberValue(difference)
+            : (difference < 0 ? 'Kurangi stok ' + formatNumberValue(Math.abs(difference)) : 'Tidak ada penyesuaian');
+
+        $('[data-stock-opname-difference]').text(formatNumberValue(difference));
+        $('[data-stock-opname-adjustment]').text(action);
     }
 
     function closeOpnameModal() {
@@ -407,7 +462,9 @@
         });
 
         $adjustmentForm.on('submit', submitAdjustmentForm);
+        $adjustmentForm.on('change', '[name="medicine_id"]', syncAdjustmentInventoryFields);
         $opnameForm.on('submit', submitOpnameForm);
+        $opnameForm.on('input change', '[name="counted_quantity"]', updateOpnamePreview);
 
         $('#stocks-table').on('click', '[data-stock-detail]', function () {
             loadStock($(this).data('stock-detail'), showDetail);

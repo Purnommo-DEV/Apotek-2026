@@ -19,7 +19,9 @@ class Sale extends Model
     protected $fillable = [
         'branch_id',
         'patient_id',
+        'customer_type_id',
         'prescription_id',
+        'promotion_id',
         'cash_session_id',
         'cashier_id',
         'voided_by',
@@ -28,6 +30,7 @@ class Sale extends Model
         'payment_method',
         'subtotal',
         'discount_total',
+        'promo_discount_amount',
         'tax_total',
         'grand_total',
         'paid_amount',
@@ -45,6 +48,7 @@ class Sale extends Model
             'payment_method' => SalePaymentMethod::class,
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
+            'promo_discount_amount' => 'decimal:2',
             'tax_total' => 'decimal:2',
             'grand_total' => 'decimal:2',
             'paid_amount' => 'decimal:2',
@@ -71,11 +75,27 @@ class Sale extends Model
     }
 
     /**
+     * @return BelongsTo<CustomerType, $this>
+     */
+    public function customerType(): BelongsTo
+    {
+        return $this->belongsTo(CustomerType::class);
+    }
+
+    /**
      * @return BelongsTo<Prescription, $this>
      */
     public function prescription(): BelongsTo
     {
         return $this->belongsTo(Prescription::class);
+    }
+
+    /**
+     * @return BelongsTo<Promotion, $this>
+     */
+    public function promotion(): BelongsTo
+    {
+        return $this->belongsTo(Promotion::class);
     }
 
     /**
@@ -108,6 +128,30 @@ class Sale extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class);
+    }
+
+    /**
+     * @return HasMany<SalePayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class);
+    }
+
+    /**
+     * @return HasMany<LoyaltyPointTransaction, $this>
+     */
+    public function loyaltyPointTransactions(): HasMany
+    {
+        return $this->hasMany(LoyaltyPointTransaction::class);
+    }
+
+    /**
+     * @return HasMany<PatientReceivable, $this>
+     */
+    public function patientReceivables(): HasMany
+    {
+        return $this->hasMany(PatientReceivable::class);
     }
 
     public function isPaid(): bool

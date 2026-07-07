@@ -73,6 +73,46 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'audit' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/audit.log'),
+            'level' => env('LOG_AUDIT_LEVEL', 'info'),
+            'days' => env('LOG_AUDIT_DAYS', 90),
+            'replace_placeholders' => true,
+        ],
+
+        'api' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/api.log'),
+            'level' => env('LOG_API_LEVEL', 'info'),
+            'days' => env('LOG_API_DAYS', 30),
+            'replace_placeholders' => true,
+        ],
+
+        'printing' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/printing.log'),
+            'level' => env('LOG_PRINTING_LEVEL', 'info'),
+            'days' => env('LOG_PRINTING_DAYS', 90),
+            'replace_placeholders' => true,
+        ],
+
+        'security' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/security.log'),
+            'level' => env('LOG_SECURITY_LEVEL', 'warning'),
+            'days' => env('LOG_SECURITY_DAYS', 180),
+            'replace_placeholders' => true,
+        ],
+
+        'transactions' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/transactions.log'),
+            'level' => env('LOG_TRANSACTION_LEVEL', 'info'),
+            'days' => env('LOG_TRANSACTION_DAYS', 180),
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

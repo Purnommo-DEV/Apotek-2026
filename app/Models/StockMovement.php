@@ -15,7 +15,9 @@ class StockMovement extends Model
 
     protected $fillable = [
         'branch_id',
+        'warehouse_id',
         'medicine_id',
+        'unit_id',
         'medicine_stock_id',
         'created_by',
         'movement_type',
@@ -24,6 +26,8 @@ class StockMovement extends Model
         'expired_at',
         'quantity_before',
         'quantity_change',
+        'unit_quantity',
+        'conversion_factor',
         'quantity_after',
         'movement_at',
         'notes',
@@ -36,6 +40,8 @@ class StockMovement extends Model
             'expired_at' => 'date',
             'quantity_before' => 'decimal:2',
             'quantity_change' => 'decimal:2',
+            'unit_quantity' => 'decimal:2',
+            'conversion_factor' => 'decimal:6',
             'quantity_after' => 'decimal:2',
             'movement_at' => 'datetime',
         ];
@@ -47,6 +53,14 @@ class StockMovement extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /**
+     * @return BelongsTo<Warehouse, $this>
+     */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**
@@ -63,6 +77,14 @@ class StockMovement extends Model
     public function stock(): BelongsTo
     {
         return $this->belongsTo(MedicineStock::class, 'medicine_stock_id');
+    }
+
+    /**
+     * @return BelongsTo<MedicineUnit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(MedicineUnit::class, 'unit_id');
     }
 
     /**

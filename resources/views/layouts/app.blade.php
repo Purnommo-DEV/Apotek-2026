@@ -5,14 +5,154 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ config('app.name', 'Apotek Klinik') }}</title>
+    <title>@yield('page-title', 'Dashboard') - {{ config('app.name', 'Apotek Klinik') }}</title>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-gray-50 font-sans text-gray-900 antialiased">
+<body class="min-h-screen font-sans antialiased">
+    <a href="#app-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-xl focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-sm focus:font-extrabold focus:text-white">
+        Lewati ke konten
+    </a>
+    @php
+        $user = auth()->user();
+        $isSalesPage = request()->routeIs('sales.index');
+        $isCashierPos = $isSalesPage && $user?->hasRole('kasir') && ! $user?->isSuperAdmin();
+        $routeExists = fn (string $route): bool => \Illuminate\Support\Facades\Route::has($route);
+        $canOpen = function (?string $permission) use ($user): bool {
+            if ($permission === null) {
+                return true;
+            }
+
+            return collect(explode('|', $permission))
+                ->filter()
+                ->contains(fn (string $item): bool => $user?->can('permission', $item) ?? false);
+        };
+        $currentBranch = $user?->branches()->wherePivot('is_primary', true)->first() ?? $user?->branches()->first();
+
+        $navigationGroups = [
+            [
+                'key' => 'dashboard',
+                'label' => 'Dashboard',
+                'icon' => 'dashboard',
+                'items' => [
+                    ['label' => 'Dashboard', 'route' => 'dashboard', 'permission' => null, 'icon' => 'dashboard', 'patterns' => ['dashboard']],
+                ],
+            ],
+            [
+                'key' => 'master',
+                'label' => 'Master Data',
+                'icon' => 'database',
+                'items' => [
+                    ['label' => 'Cabang', 'route' => 'branches.index', 'permission' => 'branches.view', 'icon' => 'building', 'patterns' => ['branches.*']],
+                    ['label' => 'User', 'route' => 'users.index', 'permission' => 'users.view', 'icon' => 'users', 'patterns' => ['users.*']],
+                    ['label' => 'Dokter', 'route' => 'doctors.index', 'permission' => 'doctors.view', 'icon' => 'stethoscope', 'patterns' => ['doctors.*']],
+                    ['label' => 'Apoteker', 'route' => 'pharmacists.index', 'permission' => 'pharmacists.view', 'icon' => 'badge', 'patterns' => ['pharmacists.*']],
+                    ['label' => 'Supplier', 'route' => 'suppliers.index', 'permission' => 'suppliers.view', 'icon' => 'truck', 'patterns' => ['suppliers.*']],
+                    ['label' => 'Pasien', 'route' => 'patients.index', 'permission' => 'patients.view', 'icon' => 'users', 'patterns' => ['patients.*']],
+                    ['label' => 'Master Produk', 'route' => 'products.index', 'permission' => 'medicines.view', 'icon' => 'pill', 'patterns' => ['products.*', 'product-supports.*', 'medicines.*', 'medicine-supports.*']],
+                    ['label' => 'Membership', 'route' => 'memberships.index', 'permission' => 'memberships.view', 'icon' => 'badge', 'patterns' => ['memberships.*']],
+                    ['label' => 'Loyalty Point', 'route' => 'loyalty-points.index', 'permission' => 'loyalty-points.view', 'icon' => 'activity', 'patterns' => ['loyalty-points.*']],
+                    ['label' => 'Promo', 'route' => 'promotions.index', 'permission' => 'promotions.view', 'icon' => 'badge-percent', 'patterns' => ['promotions.*']],
+                ],
+            ],
+            [
+                'key' => 'pharmacy',
+                'label' => 'Farmasi',
+                'icon' => 'pill',
+                'items' => [
+                    ['label' => 'Pembelian', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'shopping-cart', 'patterns' => ['purchases.*']],
+                    ['label' => 'Penjualan', 'route' => 'sales.index', 'permission' => 'sales.view', 'icon' => 'receipt', 'patterns' => ['sales.*']],
+                    ['label' => 'Approval', 'route' => 'approvals.index', 'permission' => 'stocks.approve|sales.approve', 'icon' => 'shield', 'patterns' => ['approvals.*']],
+                    ['label' => 'Resep', 'route' => 'prescriptions.index', 'permission' => 'prescriptions.view', 'icon' => 'file-text', 'patterns' => ['prescriptions.*']],
+                    ['label' => 'Persediaan', 'route' => 'stocks.index', 'permission' => 'stocks.view', 'icon' => 'package', 'patterns' => ['stocks.*']],
+                    ['label' => 'Opening Stock', 'route' => 'opening-stocks.index', 'permission' => 'stocks.view', 'icon' => 'archive', 'patterns' => ['opening-stocks.*']],
+                    ['label' => 'Gudang', 'route' => 'warehouses.index', 'permission' => 'warehouses.view', 'icon' => 'boxes', 'patterns' => ['warehouses.*']],
+                    ['label' => 'Transfer Gudang', 'route' => 'warehouse-transfers.index', 'permission' => 'warehouse-transfers.view', 'icon' => 'repeat', 'patterns' => ['warehouse-transfers.*']],
+                    ['label' => 'Retur', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'patterns' => ['returns.*']],
+                ],
+            ],
+            [
+                'key' => 'clinic',
+                'label' => 'Klinik',
+                'icon' => 'heartbeat',
+                'items' => [
+                    ['label' => 'Antrian', 'route' => 'queues.index', 'permission' => 'queues.view', 'icon' => 'users', 'patterns' => ['queues.*']],
+                    ['label' => 'Pemeriksaan', 'route' => 'examinations.index', 'permission' => 'examinations.view', 'icon' => 'stethoscope', 'patterns' => ['examinations.*']],
+                    ['label' => 'Rekam Medis', 'route' => 'medical-records.index', 'permission' => 'medical-records.view', 'icon' => 'file-text', 'patterns' => ['medical-records.*']],
+                    ['label' => 'Master Shift', 'route' => 'shifts.index', 'permission' => 'shifts.view', 'icon' => 'calendar', 'patterns' => ['shifts.*']],
+                    ['label' => 'Absensi', 'route' => 'attendance.index', 'permission' => 'attendance.view', 'icon' => 'activity', 'patterns' => ['attendance.*']],
+                ],
+            ],
+            [
+                'key' => 'finance',
+                'label' => 'Keuangan',
+                'icon' => 'cash',
+                'items' => [
+                    ['label' => 'Kas', 'route' => 'cash.index', 'permission' => 'cash.view', 'icon' => 'cash', 'patterns' => ['cash.*']],
+                    ['label' => 'Pencatatan Keuangan', 'route' => 'financial-records.index', 'permission' => 'financial-records.view', 'icon' => 'activity', 'patterns' => ['financial-records.*']],
+                    ['label' => 'Hutang Supplier', 'route' => 'supplier-debts.index', 'permission' => 'supplier-debts.view', 'icon' => 'receipt', 'patterns' => ['supplier-debts.*']],
+                    ['label' => 'Piutang Pasien', 'route' => 'patient-receivables.index', 'permission' => 'patient-receivables.view', 'icon' => 'receipt', 'patterns' => ['patient-receivables.*']],
+                ],
+            ],
+            [
+                'key' => 'insight',
+                'label' => 'Laporan',
+                'icon' => 'analytics',
+                'items' => [
+                    ['label' => 'Analitik', 'route' => 'analytics.index', 'permission' => 'analytics.view', 'icon' => 'analytics', 'patterns' => ['analytics.*']],
+                    ['label' => 'Laporan', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'file-text', 'patterns' => ['reports.*']],
+                    ['label' => 'Import Export', 'route' => 'import-export.index', 'permission' => 'import-export.view', 'icon' => 'archive', 'patterns' => ['import-export.*']],
+                ],
+            ],
+            [
+                'key' => 'settings',
+                'label' => 'Pengaturan',
+                'icon' => 'settings',
+                'items' => [
+                    ['label' => 'Role', 'route' => 'roles.index', 'permission' => 'roles.view', 'icon' => 'shield', 'patterns' => ['roles.*']],
+                    ['label' => 'Permission', 'route' => 'permissions.index', 'permission' => 'permissions.view', 'icon' => 'shield', 'patterns' => ['permissions.*']],
+                    ['label' => 'System Setting', 'route' => 'settings.index', 'permission' => 'settings.view', 'icon' => 'settings', 'patterns' => ['settings.*']],
+                    ['label' => 'Customer Type', 'route' => 'customer-types.index', 'permission' => 'settings.view', 'icon' => 'users', 'patterns' => ['customer-types.*']],
+                    ['label' => 'Audit Trail', 'route' => 'audit-trails.index', 'permission' => 'audit-trails.view', 'icon' => 'activity', 'patterns' => ['audit-trails.*']],
+                ],
+            ],
+        ];
+
+        $visibleGroups = collect($navigationGroups)->map(function (array $group) use ($routeExists, $canOpen) {
+            $group['items'] = collect($group['items'])
+                ->filter(fn (array $item): bool => $routeExists($item['route']) && $canOpen($item['permission']))
+                ->values()
+                ->all();
+
+            return $group;
+        })->filter(fn (array $group): bool => count($group['items']) > 0)->values();
+
+        $visibleNavItems = $visibleGroups
+            ->flatMap(fn (array $group) => collect($group['items'])->map(fn (array $item) => [
+                'group' => $group['label'],
+                'label' => $item['label'],
+                'url' => route($item['route']),
+            ]))
+            ->values();
+
+        $quickActions = $visibleNavItems
+            ->filter(fn (array $item): bool => in_array($item['label'], ['Penjualan', 'Antrian', 'Pasien', 'Pembelian', 'Kas'], true))
+            ->take(5)
+            ->values();
+
+        $breadcrumb = trim($__env->yieldContent('breadcrumb', 'Dashboard'));
+        $breadcrumbParts = collect(explode('/', $breadcrumb))->map(fn (string $part): string => trim($part))->filter()->values();
+    @endphp
+
     <script>
         window.App = {
+            ...(window.App || {}),
             csrfToken: @json(csrf_token()),
+            navItems: @json($visibleNavItems),
+            formatting: {
+                ...((window.App && window.App.formatting) || {}),
+                ...@json(formatter()->javascriptConfig()),
+            },
             flash: {
                 status: @json(session('status')),
                 errors: @json($errors->all()),
@@ -20,305 +160,201 @@
         };
     </script>
 
-    <div class="min-h-screen lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside class="hidden border-r border-gray-200 bg-white lg:block">
-            <div class="flex h-16 items-center gap-3 border-b border-gray-200 px-5">
-                <div class="flex size-10 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white">
-                    AK
-                </div>
-                <div>
-                    <p class="text-sm font-semibold">{{ config('app.name', 'Apotek Klinik') }}</p>
-                    <p class="text-xs text-gray-500">Multi Cabang</p>
+    <div data-sidebar-backdrop class="app-mobile-backdrop"></div>
+
+    <div class="app-shell {{ $isCashierPos ? 'app-pos-shell' : '' }} lg:grid {{ $isCashierPos ? 'lg:grid-cols-[minmax(0,1fr)]' : 'lg:grid-cols-[292px_minmax(0,1fr)]' }}">
+        @unless ($isCashierPos)
+        <aside data-sidebar class="app-sidebar app-mobile-sidebar flex h-screen flex-col lg:sticky lg:top-0">
+            <div class="flex h-20 items-center justify-between gap-3 border-b border-slate-200 px-5">
+                <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3">
+                    <span class="app-brand-mark">AK</span>
+                    <span class="min-w-0">
+                        <span class="block truncate text-sm font-extrabold tracking-tight text-white">{{ config('app.name', 'Apotek Klinik') }}</span>
+                        <span class="block text-xs font-semibold text-slate-400">Multi Cabang Enterprise</span>
+                    </span>
+                </a>
+
+                <button type="button" data-sidebar-close class="app-icon-button lg:hidden" aria-label="Tutup menu">
+                    <x-ui.icon name="chevron-down" class="size-4 rotate-90" />
+                </button>
+            </div>
+
+            <div class="border-b border-slate-200 px-4 py-3">
+                <div class="app-sidebar-context rounded-2xl border p-3">
+                    <p class="text-xs font-bold uppercase tracking-wide text-emerald-300">Cabang Aktif</p>
+                    <p class="mt-1 truncate text-sm font-extrabold text-white">{{ $currentBranch?->name ?? 'Semua Cabang' }}</p>
+                    <p class="mt-1 text-xs font-semibold text-slate-400">{{ $currentBranch?->code ?? 'Global access' }}</p>
                 </div>
             </div>
 
-            <nav class="space-y-1 px-3 py-4">
-                <a href="{{ route('dashboard') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-blue-700 {{ request()->routeIs('dashboard') ? 'bg-blue-50' : 'hover:bg-gray-50' }}">
-                    Dashboard
-                </a>
-                @can('permission', 'branches.view')
-                    <a href="{{ route('branches.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('branches.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Cabang
-                    </a>
-                @endcan
-                @can('permission', 'users.view')
-                    <a href="{{ route('users.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('users.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        User
-                    </a>
-                @endcan
-                @can('permission', 'doctors.view')
-                    <a href="{{ route('doctors.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('doctors.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Dokter
-                    </a>
-                @endcan
-                @can('permission', 'pharmacists.view')
-                    <a href="{{ route('pharmacists.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('pharmacists.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Apoteker
-                    </a>
-                @endcan
-                @can('permission', 'suppliers.view')
-                    <a href="{{ route('suppliers.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('suppliers.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Supplier
-                    </a>
-                @endcan
-                @can('permission', 'medicines.view')
-                    <a href="{{ route('medicines.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('medicines.*') || request()->routeIs('medicine-supports.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Obat
-                    </a>
-                @endcan
-                @can('permission', 'stocks.view')
-                    <a href="{{ route('stocks.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('stocks.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Stok
-                    </a>
-                @endcan
-                @can('permission', 'purchases.view')
-                    <a href="{{ route('purchases.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('purchases.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Pembelian
-                    </a>
-                @endcan
-                @can('permission', 'prescriptions.view')
-                    <a href="{{ route('prescriptions.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('prescriptions.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Resep
-                    </a>
-                @endcan
-                @can('permission', 'sales.view')
-                    <a href="{{ route('sales.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('sales.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Penjualan
-                    </a>
-                @endcan
-                @can('permission', 'returns.view')
-                    <a href="{{ route('returns.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('returns.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Retur
-                    </a>
-                @endcan
-                @can('permission', 'shifts.view')
-                    <a href="{{ route('shifts.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('shifts.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Shift
-                    </a>
-                @endcan
-                @can('permission', 'cash.view')
-                    <a href="{{ route('cash.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('cash.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Kas
-                    </a>
-                @endcan
-                @can('permission', 'attendance.view')
-                    <a href="{{ route('attendance.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('attendance.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Absensi
-                    </a>
-                @endcan
-                @can('permission', 'analytics.view')
-                    <a href="{{ route('analytics.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('analytics.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Analitik
-                    </a>
-                @endcan
-                @can('permission', 'reports.view')
-                    <a href="{{ route('reports.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('reports.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Laporan
-                    </a>
-                @endcan
-                @can('permission', 'audit-trails.view')
-                    <a href="{{ route('audit-trails.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('audit-trails.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Audit Trail
-                    </a>
-                @endcan
-                @can('permission', 'import-export.view')
-                    <a href="{{ route('import-export.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('import-export.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Import Export
-                    </a>
-                @endcan
-                @can('permission', 'patients.view')
-                    <a href="{{ route('patients.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('patients.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Pasien
-                    </a>
-                @endcan
-                @can('permission', 'queues.view')
-                    <a href="{{ route('queues.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('queues.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Antrian
-                    </a>
-                @endcan
-                @can('permission', 'examinations.view')
-                    <a href="{{ route('examinations.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('examinations.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Pemeriksaan
-                    </a>
-                @endcan
-                @can('permission', 'medical-records.view')
-                    <a href="{{ route('medical-records.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('medical-records.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Rekam Medis
-                    </a>
-                @endcan
-                @can('permission', 'roles.view')
-                    <a href="{{ route('roles.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('roles.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Role
-                    </a>
-                @endcan
-                @can('permission', 'permissions.view')
-                    <a href="{{ route('permissions.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('permissions.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Permission
-                    </a>
-                @endcan
-                @can('permission', 'settings.view')
-                    <a href="{{ route('settings.index') }}" class="flex items-center rounded px-3 py-2 text-sm font-medium text-gray-700 {{ request()->routeIs('settings.*') ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-50' }}">
-                        Pengaturan
-                    </a>
-                @endcan
-            </nav>
-        </aside>
+            <nav class="app-nav-scroll flex-1 overflow-y-auto px-3 py-4">
+                @foreach ($visibleGroups as $group)
+                    @php
+                        $groupActive = collect($group['items'])->contains(fn (array $item): bool => collect($item['patterns'])->contains(fn (string $pattern): bool => request()->routeIs($pattern)));
+                    @endphp
 
-        <div class="min-w-0">
-            <header class="sticky top-0 z-20 border-b border-gray-200 bg-white">
-                <div class="flex h-16 items-center justify-between px-4 sm:px-6">
-                    <div>
-                        <p class="text-xs font-medium text-gray-500">@yield('breadcrumb', 'Dashboard')</p>
-                        <h1 class="text-lg font-semibold text-gray-900">@yield('page-title', 'Dashboard')</h1>
-                    </div>
+                    <div class="app-nav-group {{ $groupActive ? '' : 'is-collapsed' }}" data-nav-group data-nav-group-key="{{ $group['key'] }}">
+                        <button type="button" class="app-nav-group-button" data-nav-group-toggle aria-expanded="{{ $groupActive ? 'true' : 'false' }}">
+                            <span class="flex items-center gap-2">
+                                <x-ui.icon :name="$group['icon']" class="size-4" />
+                                {{ $group['label'] }}
+                            </span>
+                            <x-ui.icon name="chevron-down" class="size-3.5" />
+                        </button>
 
-                    <div class="flex items-center gap-3">
-                        <div class="hidden text-right sm:block">
-                            <p class="text-sm font-medium">{{ auth()->user()->name }}</p>
-                            <p class="text-xs text-gray-500">{{ auth()->user()->email }}</p>
+                        <div class="app-nav-group-items">
+                            @foreach ($group['items'] as $item)
+                                @php
+                                    $isActive = collect($item['patterns'])->contains(fn (string $pattern): bool => request()->routeIs($pattern));
+                                @endphp
+
+                                <a
+                                    href="{{ route($item['route']) }}"
+                                    class="app-sidebar-link {{ $isActive ? 'is-active' : '' }}"
+                                    title="{{ $item['label'] }}"
+                                    data-nav-label="{{ $item['label'] }}"
+                                >
+                                    <span class="app-sidebar-icon">
+                                        <x-ui.icon :name="$item['icon']" class="size-4" />
+                                    </span>
+                                    <span class="truncate">{{ $item['label'] }}</span>
+                                </a>
+                            @endforeach
                         </div>
-                        <form method="POST" action="{{ route('logout') }}" data-logout-form>
-                            @csrf
-                            <button type="submit" class="rounded border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                                Logout
-                            </button>
-                        </form>
+                    </div>
+                @endforeach
+            </nav>
+
+            <div class="border-t border-slate-200 p-4">
+                <div class="app-sidebar-user flex items-center gap-3 rounded-2xl border p-3 shadow-sm">
+                    <div class="flex size-10 items-center justify-center rounded-xl bg-emerald-500 text-sm font-extrabold text-white">
+                        {{ str($user?->name ?? 'U')->substr(0, 1)->upper() }}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-bold text-white">{{ $user?->name }}</p>
+                        <p class="truncate text-xs font-medium text-slate-400">{{ $user?->email }}</p>
                     </div>
                 </div>
+            </div>
+        </aside>
+        @endunless
+
+        <div class="min-w-0">
+            <header class="app-topbar sticky top-0 z-40">
+                <div class="flex {{ $isCashierPos ? 'min-h-14' : 'min-h-20' }} items-center justify-between gap-4 px-4 py-3 sm:px-6 xl:px-8">
+                    <div class="flex min-w-0 items-center gap-3">
+                        @unless ($isCashierPos)
+                        <button type="button" data-sidebar-toggle class="app-icon-button lg:hidden" aria-label="Buka menu">
+                            <x-ui.icon name="menu" class="size-5" />
+                        </button>
+                        @endunless
+
+                        <div class="min-w-0">
+                            @unless ($isCashierPos)
+                            <nav class="flex flex-wrap items-center gap-1 text-xs font-bold text-slate-500" aria-label="Breadcrumb">
+                                @forelse ($breadcrumbParts as $part)
+                                    @if (! $loop->first)
+                                        <span class="text-slate-300">/</span>
+                                    @endif
+                                    <span class="{{ $loop->last ? 'text-emerald-700' : '' }}">{{ $part }}</span>
+                                @empty
+                                    <span class="text-emerald-700">Dashboard</span>
+                                @endforelse
+                            </nav>
+                            @endunless
+                            <h1 class="mt-1 truncate text-xl font-extrabold tracking-tight text-slate-950">@yield('page-title', 'Dashboard')</h1>
+                        </div>
+                    </div>
+
+                    @unless ($isCashierPos)
+                    <div class="hidden flex-1 justify-center lg:flex">
+                        <div class="app-global-search">
+                            <x-ui.icon name="search" class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                            <input data-global-search type="search" placeholder="Cari menu, modul, laporan..." autocomplete="off">
+                            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-400 shadow-sm">Ctrl K</span>
+                            <div data-global-search-panel class="app-search-panel"></div>
+                        </div>
+                    </div>
+                    @endunless
+
+                    <div class="flex items-center gap-2">
+                        <div class="{{ $isCashierPos ? 'flex' : 'hidden xl:flex' }} items-center gap-2">
+                            <span class="app-header-pill">
+                                <x-ui.icon name="building" class="size-4 text-emerald-600" />
+                                {{ $currentBranch?->code ?? 'Global' }}
+                            </span>
+                            <span class="app-header-pill">
+                                <x-ui.icon name="calendar" class="size-4 text-blue-600" />
+                                Shift siap
+                            </span>
+                            <span class="app-header-pill">
+                                <x-ui.icon name="activity" class="size-4 text-amber-600" />
+                                <span data-current-time>{{ datetime_id(now()) }}</span>
+                            </span>
+                        </div>
+
+                        <button type="button" class="app-icon-button" title="Notifikasi">
+                            <x-ui.icon name="bell" class="size-4.5" />
+                        </button>
+
+                        @unless ($isCashierPos)
+                        <details class="relative">
+                            <summary class="app-icon-button cursor-pointer list-none" title="Aksi cepat">
+                                <x-ui.icon name="plus" class="size-4.5" />
+                            </summary>
+                            <div class="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                                <p class="px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-slate-400">Aksi Cepat</p>
+                                @forelse ($quickActions as $action)
+                                    <a href="{{ $action['url'] }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700">
+                                        <span>{{ $action['label'] }}</span>
+                                        <span class="text-xs text-slate-400">{{ $action['group'] }}</span>
+                                    </a>
+                                @empty
+                                    <p class="px-3 py-2 text-sm text-slate-500">Belum ada akses aksi cepat.</p>
+                                @endforelse
+                            </div>
+                        </details>
+                        @endunless
+
+                        <details class="relative">
+                            <summary class="flex cursor-pointer list-none items-center gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 pr-3 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50">
+                                <span class="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-sm font-extrabold text-slate-700">
+                                    {{ str($user?->name ?? 'U')->substr(0, 1)->upper() }}
+                                </span>
+                                <span class="hidden min-w-0 text-left sm:block">
+                                    <span class="block max-w-32 truncate text-sm font-bold text-slate-950">{{ $user?->name }}</span>
+                                    <span class="block max-w-32 truncate text-xs font-medium text-slate-500">{{ $user?->email }}</span>
+                                </span>
+                            </summary>
+                            <div class="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                                <div class="border-b border-slate-100 px-3 py-3">
+                                    <p class="text-sm font-extrabold text-slate-950">{{ $user?->name }}</p>
+                                    <p class="mt-1 truncate text-xs font-medium text-slate-500">{{ $user?->email }}</p>
+                                </div>
+                                <form method="POST" action="{{ route('logout') }}" data-logout-form class="p-2">
+                                    @csrf
+                                    <button type="submit" class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-rose-600 transition hover:bg-rose-50">
+                                        <x-ui.icon name="log-out" class="size-4" />
+                                        Logout
+                                    </button>
+                                </form>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+                @unless ($isCashierPos)
+                <div class="border-t border-slate-100 px-4 py-3 lg:hidden">
+                    <div class="app-global-search">
+                        <x-ui.icon name="search" class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                        <input data-global-search type="search" placeholder="Cari menu..." autocomplete="off" class="w-full">
+                        <div data-global-search-panel class="app-search-panel"></div>
+                    </div>
+                </div>
+                @endunless
             </header>
 
-            <main class="px-4 py-6 sm:px-6">
-                <nav class="mb-4 flex gap-2 overflow-x-auto lg:hidden">
-                    <a href="{{ route('dashboard') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('dashboard') ? 'text-blue-700' : 'text-gray-700' }}">
-                        Dashboard
-                    </a>
-                    @can('permission', 'branches.view')
-                        <a href="{{ route('branches.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('branches.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Cabang
-                        </a>
-                    @endcan
-                    @can('permission', 'users.view')
-                        <a href="{{ route('users.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('users.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            User
-                        </a>
-                    @endcan
-                    @can('permission', 'doctors.view')
-                        <a href="{{ route('doctors.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('doctors.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Dokter
-                        </a>
-                    @endcan
-                    @can('permission', 'pharmacists.view')
-                        <a href="{{ route('pharmacists.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('pharmacists.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Apoteker
-                        </a>
-                    @endcan
-                    @can('permission', 'suppliers.view')
-                        <a href="{{ route('suppliers.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('suppliers.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Supplier
-                        </a>
-                    @endcan
-                    @can('permission', 'medicines.view')
-                        <a href="{{ route('medicines.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('medicines.*') || request()->routeIs('medicine-supports.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Obat
-                        </a>
-                    @endcan
-                    @can('permission', 'stocks.view')
-                        <a href="{{ route('stocks.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('stocks.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Stok
-                        </a>
-                    @endcan
-                    @can('permission', 'purchases.view')
-                        <a href="{{ route('purchases.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('purchases.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Pembelian
-                        </a>
-                    @endcan
-                    @can('permission', 'prescriptions.view')
-                        <a href="{{ route('prescriptions.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('prescriptions.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Resep
-                        </a>
-                    @endcan
-                    @can('permission', 'sales.view')
-                        <a href="{{ route('sales.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('sales.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Penjualan
-                        </a>
-                    @endcan
-                    @can('permission', 'returns.view')
-                        <a href="{{ route('returns.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('returns.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Retur
-                        </a>
-                    @endcan
-                    @can('permission', 'shifts.view')
-                        <a href="{{ route('shifts.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('shifts.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Shift
-                        </a>
-                    @endcan
-                    @can('permission', 'cash.view')
-                        <a href="{{ route('cash.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('cash.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Kas
-                        </a>
-                    @endcan
-                    @can('permission', 'attendance.view')
-                        <a href="{{ route('attendance.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('attendance.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Absensi
-                        </a>
-                    @endcan
-                    @can('permission', 'analytics.view')
-                        <a href="{{ route('analytics.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('analytics.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Analitik
-                        </a>
-                    @endcan
-                    @can('permission', 'reports.view')
-                        <a href="{{ route('reports.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('reports.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Laporan
-                        </a>
-                    @endcan
-                    @can('permission', 'audit-trails.view')
-                        <a href="{{ route('audit-trails.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('audit-trails.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Audit Trail
-                        </a>
-                    @endcan
-                    @can('permission', 'import-export.view')
-                        <a href="{{ route('import-export.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('import-export.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Import Export
-                        </a>
-                    @endcan
-                    @can('permission', 'patients.view')
-                        <a href="{{ route('patients.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('patients.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Pasien
-                        </a>
-                    @endcan
-                    @can('permission', 'queues.view')
-                        <a href="{{ route('queues.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('queues.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Antrian
-                        </a>
-                    @endcan
-                    @can('permission', 'examinations.view')
-                        <a href="{{ route('examinations.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('examinations.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Pemeriksaan
-                        </a>
-                    @endcan
-                    @can('permission', 'medical-records.view')
-                        <a href="{{ route('medical-records.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('medical-records.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Rekam Medis
-                        </a>
-                    @endcan
-                    @can('permission', 'roles.view')
-                        <a href="{{ route('roles.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('roles.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Role
-                        </a>
-                    @endcan
-                    @can('permission', 'permissions.view')
-                        <a href="{{ route('permissions.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('permissions.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Permission
-                        </a>
-                    @endcan
-                    @can('permission', 'settings.view')
-                        <a href="{{ route('settings.index') }}" class="rounded border border-gray-200 bg-white px-3 py-2 text-sm font-medium {{ request()->routeIs('settings.*') ? 'text-blue-700' : 'text-gray-700' }}">
-                            Pengaturan
-                        </a>
-                    @endcan
-                </nav>
-
+            <main id="app-content" class="{{ $isSalesPage ? 'p-0' : 'px-4 py-6 sm:px-6 xl:px-8' }}" tabindex="-1">
                 @yield('content')
             </main>
         </div>

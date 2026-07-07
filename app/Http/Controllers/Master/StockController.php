@@ -8,6 +8,7 @@ use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Stock\StoreStockAdjustmentRequest;
 use App\Http\Requests\Stock\StoreStockOpnameRequest;
+use App\Models\ApprovalRequest;
 use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
@@ -34,7 +35,7 @@ class StockController extends Controller
             'medicines' => Medicine::query()
                 ->where('status', MedicineStatus::Active)
                 ->orderBy('name')
-                ->get(['id', 'barcode', 'name', 'minimum_stock']),
+                ->get(['id', 'barcode', 'name', 'minimum_stock', 'uses_batch', 'uses_expiry']),
             'movementTypes' => StockMovementType::cases(),
             'adjustmentTypes' => [
                 StockMovementType::AdjustmentIn,
@@ -60,8 +61,8 @@ class StockController extends Controller
             ->addColumn('unit_symbol', fn (MedicineStock $stock): string => $stock->medicine?->unit?->symbol ?? '-')
             ->addColumn('quantity_label', fn (MedicineStock $stock): string => $this->quantity($stock->quantity))
             ->addColumn('minimum_stock_label', fn (MedicineStock $stock): string => $this->quantity($stock->medicine?->minimum_stock ?? 0))
-            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => $stock->expired_at?->format('d/m/Y') ?? '-')
-            ->addColumn('received_at_label', fn (MedicineStock $stock): string => $stock->received_at?->format('d/m/Y') ?? '-')
+            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => date_id($stock->expired_at))
+            ->addColumn('received_at_label', fn (MedicineStock $stock): string => date_id($stock->received_at))
             ->addColumn('stock_status_label', fn (MedicineStock $stock): string => $this->stockStatusLabel($stock))
             ->addColumn('expiry_status_label', fn (MedicineStock $stock): string => $this->expiryStatusLabel($stock))
             ->addColumn('can_opname', fn (MedicineStock $stock): bool => $request->user()->can('opname', $stock))
@@ -86,7 +87,7 @@ class StockController extends Controller
             ->addColumn('quantity_before_label', fn (StockMovement $movement): string => $this->quantity($movement->quantity_before))
             ->addColumn('quantity_change_label', fn (StockMovement $movement): string => $this->signedQuantity($movement->quantity_change))
             ->addColumn('quantity_after_label', fn (StockMovement $movement): string => $this->quantity($movement->quantity_after))
-            ->addColumn('expired_at_label', fn (StockMovement $movement): string => $movement->expired_at?->format('d/m/Y') ?? '-')
+            ->addColumn('expired_at_label', fn (StockMovement $movement): string => date_id($movement->expired_at))
             ->addColumn('created_by_name', fn (StockMovement $movement): string => $movement->creator?->name ?? '-')
             ->toJson();
     }
@@ -104,12 +105,37 @@ class StockController extends Controller
     {
         Gate::authorize('adjust', MedicineStock::class);
 
+        if (! $stockService->canApplyAdjustment($request->user())) {
+            $approval = $stockService->requestAdjustment($request->validated(), $request->user());
+
+            return response()->json([
+                'message' => 'Penyesuaian stok menunggu approval.',
+                'data' => $this->approvalPayload($approval),
+            ], 202);
+        }
+
         $stock = $stockService->adjust($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Penyesuaian stok berhasil disimpan.',
             'data' => $this->payload($stock),
         ], 201);
+    }
+
+    public function approveAdjustment(Request $request, ApprovalRequest $approvalRequest, StockService $stockService): JsonResponse
+    {
+        Gate::authorize('permission', 'stocks.approve');
+
+        $validated = $request->validate([
+            'approval_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $stock = $stockService->approveAdjustmentRequest($approvalRequest, $request->user(), $validated['approval_notes'] ?? null);
+
+        return response()->json([
+            'message' => 'Approval penyesuaian stok berhasil diproses.',
+            'data' => $this->payload($stock),
+        ]);
     }
 
     public function storeOpname(StoreStockOpnameRequest $request, StockService $stockService): JsonResponse
@@ -127,6 +153,7 @@ class StockController extends Controller
                 'opname_number' => $opname->opname_number,
                 'status' => $opname->status->value,
                 'status_label' => $opname->status->label(),
+                'approval_status' => $opname->status->value === 'pending_approval' ? 'pending' : 'not_required',
             ],
         ], 201);
     }
@@ -147,15 +174,29 @@ class StockController extends Controller
             'unit_symbol' => $stock->medicine?->unit?->symbol,
             'batch_number' => $stock->batch_number,
             'expired_at' => $stock->expired_at?->toDateString(),
-            'expired_at_label' => $stock->expired_at?->format('d/m/Y'),
+            'expired_at_label' => date_id($stock->expired_at),
             'received_at' => $stock->received_at?->toDateString(),
-            'received_at_label' => $stock->received_at?->format('d/m/Y'),
+            'received_at_label' => date_id($stock->received_at),
             'quantity' => $stock->quantity,
             'quantity_label' => $this->quantity($stock->quantity),
             'minimum_stock' => $stock->medicine?->minimum_stock ?? 0,
             'minimum_stock_label' => $this->quantity($stock->medicine?->minimum_stock ?? 0),
             'stock_status_label' => $this->stockStatusLabel($stock),
             'expiry_status_label' => $this->expiryStatusLabel($stock),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function approvalPayload(ApprovalRequest $approval): array
+    {
+        return [
+            'id' => $approval->id,
+            'module' => $approval->module,
+            'action' => $approval->action,
+            'status' => $approval->status,
+            'reason' => $approval->reason,
         ];
     }
 
@@ -191,7 +232,7 @@ class StockController extends Controller
 
     private function quantity(mixed $value): string
     {
-        return number_format((float) $value, 2, ',', '.');
+        return number($value, 2);
     }
 
     private function signedQuantity(mixed $value): string
@@ -205,7 +246,7 @@ class StockController extends Controller
     private function dateTimeValue(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('d/m/Y H:i');
+            return datetime_id($value);
         }
 
         return '-';

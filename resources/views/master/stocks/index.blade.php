@@ -40,6 +40,11 @@
             </div>
 
             <div data-stock-panel="stocks" class="space-y-4 p-4">
+                <div class="rounded border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
+                    <p class="font-semibold">Stok dipisahkan berdasarkan Batch dan Expired Date</p>
+                    <p class="mt-1 text-blue-800">Produk yang sama dapat muncul beberapa baris apabila batch atau expired berbeda. Pemisahan ini dipertahankan untuk FEFO, penelusuran histori, retur, dan kontrol produk expired.</p>
+                </div>
+
                 <div class="grid gap-3 md:grid-cols-5">
                     <div>
                         <label for="stock-branch-filter" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
@@ -52,7 +57,7 @@
                     </div>
 
                     <div>
-                        <label for="stock-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <label for="stock-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
                         <select id="stock-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Semua</option>
                             @foreach ($medicines as $medicine)
@@ -69,6 +74,7 @@
                             <option value="near_expiry">Mendekati Expired</option>
                             <option value="expired">Expired</option>
                         </select>
+                        <p class="mt-1 text-xs text-gray-500">Expired tetap tampil untuk histori inventory, tetapi tidak dipakai sebagai stok jual.</p>
                     </div>
 
                     <div>
@@ -86,7 +92,7 @@
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Cabang</th>
                                 <th class="px-3 py-3">Barcode</th>
-                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Produk</th>
                                 <th class="px-3 py-3">Batch</th>
                                 <th class="px-3 py-3">Expired</th>
                                 <th class="px-3 py-3">Tanggal Masuk</th>
@@ -116,7 +122,7 @@
                     </div>
 
                     <div>
-                        <label for="movement-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <label for="movement-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
                         <select id="movement-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Semua</option>
                             @foreach ($medicines as $medicine)
@@ -143,7 +149,7 @@
                                 <th class="px-3 py-3">Waktu</th>
                                 <th class="px-3 py-3">Cabang</th>
                                 <th class="px-3 py-3">Barcode</th>
-                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Produk</th>
                                 <th class="px-3 py-3">Batch</th>
                                 <th class="px-3 py-3">Expired</th>
                                 <th class="px-3 py-3">Jenis</th>
@@ -184,11 +190,15 @@
                     </div>
 
                     <div>
-                        <label for="adjustment-medicine-id" class="mb-1 block text-sm font-medium text-gray-700">Obat</label>
+                        <label for="adjustment-medicine-id" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
                         <select id="adjustment-medicine-id" name="medicine_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            <option value="">Pilih obat</option>
+                            <option value="">Pilih produk</option>
                             @foreach ($medicines as $medicine)
-                                <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }}</option>
+                                <option value="{{ $medicine->id }}"
+                                    data-uses-batch="{{ $medicine->uses_batch ? 1 : 0 }}"
+                                    data-uses-expiry="{{ $medicine->uses_expiry ? 1 : 0 }}">
+                                    {{ $medicine->barcode ?: '-' }} - {{ $medicine->name }}
+                                </option>
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="medicine_id"></p>
@@ -206,13 +216,13 @@
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-5">
-                    <div>
+                    <div data-inventory-batch-field>
                         <label for="adjustment-batch-number" class="mb-1 block text-sm font-medium text-gray-700">Batch</label>
                         <input id="adjustment-batch-number" name="batch_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="batch_number"></p>
                     </div>
 
-                    <div>
+                    <div data-inventory-expiry-field>
                         <label for="adjustment-expired-at" class="mb-1 block text-sm font-medium text-gray-700">Expired Date</label>
                         <input id="adjustment-expired-at" name="expired_at" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="expired_at"></p>
@@ -266,23 +276,42 @@
                 @csrf
                 <input type="hidden" name="medicine_stock_id">
                 <p class="text-sm text-gray-600" data-stock-opname-summary>-</p>
+                <p class="rounded border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">
+                    Opname mencocokkan stok sistem dengan stok fisik pada batch yang dipilih. Selisih akan dicatat sebagai penyesuaian stok dan tetap meninggalkan histori mutasi.
+                </p>
 
                 <div class="grid gap-4 md:grid-cols-3">
                     <div>
                         <label for="opname-date" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Opname</label>
                         <input id="opname-date" name="opname_date" type="date" value="{{ now()->toDateString() }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 text-xs text-gray-500">Tanggal saat stok fisik dihitung.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="opname_date"></p>
                     </div>
 
                     <div>
                         <p class="mb-1 text-sm font-medium text-gray-700">Stok Sistem</p>
                         <p class="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-900" data-stock-opname-system>0,00</p>
+                        <p class="mt-1 text-xs text-gray-500">Saldo stok yang tercatat di sistem untuk batch ini.</p>
                     </div>
 
                     <div>
                         <label for="opname-counted-quantity" class="mb-1 block text-sm font-medium text-gray-700">Stok Fisik</label>
                         <input id="opname-counted-quantity" name="counted_quantity" type="number" min="0" step="0.01" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 text-xs text-gray-500">Jumlah nyata hasil hitung fisik di rak/gudang.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="counted_quantity"></p>
+                    </div>
+                </div>
+
+                <div class="grid gap-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm md:grid-cols-2">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Selisih</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-opname-difference>0</p>
+                        <p class="mt-1 text-xs text-gray-500">Stok fisik dikurangi stok sistem.</p>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Penyesuaian</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-opname-adjustment>Tidak ada penyesuaian</p>
+                        <p class="mt-1 text-xs text-gray-500">Sistem akan membuat mutasi koreksi sesuai selisih.</p>
                     </div>
                 </div>
 
@@ -318,7 +347,7 @@
                         <p class="mt-1 font-semibold text-gray-900" data-stock-detail-branch>-</p>
                     </div>
                     <div>
-                        <p class="text-sm text-gray-500">Obat</p>
+                        <p class="text-sm text-gray-500">Produk</p>
                         <p class="mt-1 font-semibold text-gray-900" data-stock-detail-medicine>-</p>
                     </div>
                     <div>

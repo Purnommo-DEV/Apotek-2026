@@ -79,11 +79,20 @@
     }
 
     function money(value) {
-        const numeric = Number(value || 0);
+        return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
+    }
 
-        return 'Rp ' + numeric.toLocaleString('id-ID', {
-            maximumFractionDigits: 0,
-        });
+    function numericValue($input) {
+        return window.App?.numeric ? window.App.numeric.number($input) : Number($input.val() || 0);
+    }
+
+    function setNumericValue($input, value) {
+        if (window.App?.numeric) {
+            window.App.numeric.set($input, value);
+            return;
+        }
+
+        $input.val(value);
     }
 
     function renderStatus(value) {
@@ -179,7 +188,7 @@
     function openOpeningModal() {
         clearErrors($openForm);
         $openForm[0].reset();
-        $openForm.find('[name="opening_cash"]').val('0');
+        setNumericValue($openForm.find('[name="opening_cash"]'), 0);
         $openModal.removeClass('hidden').addClass('flex');
     }
 
@@ -228,8 +237,8 @@
     }
 
     function updateVariancePreview() {
-        const expected = Number($closeForm.find('[name="expected_cash"]').val() || 0);
-        const actual = Number($closeForm.find('[name="actual_cash"]').val() || 0);
+        const expected = numericValue($closeForm.find('[name="expected_cash"]'));
+        const actual = numericValue($closeForm.find('[name="actual_cash"]'));
         const variance = actual - expected;
         const $preview = $('[data-cash-variance-preview]');
 
@@ -242,8 +251,8 @@
         clearErrors($closeForm);
         $closeForm[0].reset();
         $closeForm.attr('action', cashUrl(row.id) + '/close');
-        $closeForm.find('[name="expected_cash"]').val(row.opening_cash || 0);
-        $closeForm.find('[name="actual_cash"]').val(row.opening_cash || 0);
+        setNumericValue($closeForm.find('[name="expected_cash"]'), row.opening_cash || 0);
+        setNumericValue($closeForm.find('[name="actual_cash"]'), row.opening_cash || 0);
         $('[data-cash-close-summary]').text(row.cash_date_label + ' | ' + row.branch_name + ' | ' + row.shift_name + ' | Opening ' + row.opening_cash_label);
         updateVariancePreview();
         $closeModal.removeClass('hidden').addClass('flex');
@@ -370,6 +379,31 @@
         $('[data-cash-detail-opening-notes]').text(cash.opening_notes || '-');
         $('[data-cash-detail-closing-notes]').text(cash.closing_notes || '-');
         $('[data-cash-detail-approval-notes]').text(cash.approval_notes || '-');
+
+        const summary = cash.sales_summary || {};
+        $('[data-cash-sales-total-qty]').text(summary.total_qty || '0');
+        $('[data-cash-sales-total]').text(summary.total_sales_label || '-');
+        $('[data-cash-sales-discount]').text(summary.discount_total_label || '-');
+        $('[data-cash-sales-tax]').text(summary.tax_total_label || '-');
+        $('[data-cash-sales-grand-total]').text(summary.grand_total_label || '-');
+
+        const productRows = (summary.products || []).map(function (item) {
+            return '<tr class="border-b border-emerald-50">' +
+                '<td class="px-3 py-2">' + (item.medicine_name || '-') + '</td>' +
+                '<td class="px-3 py-2">' + (item.quantity || '0') + ' ' + (item.unit_symbol || '') + '</td>' +
+                '<td class="px-3 py-2">' + (item.unit_price_label || '-') + '</td>' +
+                '<td class="px-3 py-2 font-semibold">' + (item.subtotal_label || '-') + '</td>' +
+                '</tr>';
+        });
+        $('[data-cash-sales-products]').html(productRows.join('') || '<tr><td colspan="4" class="px-3 py-3 text-gray-500">Belum ada penjualan pada sesi kas ini.</td></tr>');
+
+        const paymentRows = (summary.payment_methods || []).map(function (payment) {
+            return '<div class="flex items-center justify-between gap-3 rounded border border-emerald-50 bg-emerald-50/50 px-3 py-2">' +
+                '<span class="text-gray-600">' + (payment.method || '-') + '</span>' +
+                '<strong class="text-gray-900">' + (payment.amount_label || '-') + '</strong>' +
+                '</div>';
+        });
+        $('[data-cash-sales-payments]').html(paymentRows.join('') || '<p class="text-gray-500">Belum ada pembayaran.</p>');
 
         $detailModal.removeClass('hidden').addClass('flex');
     }

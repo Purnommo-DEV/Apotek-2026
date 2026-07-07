@@ -1,20 +1,27 @@
 <?php
 
-use App\Http\Controllers\Master\BranchController;
-use App\Http\Controllers\Master\AttendanceController;
 use App\Http\Controllers\Master\AnalyticsController;
+use App\Http\Controllers\Master\ApprovalController;
+use App\Http\Controllers\Master\AttendanceController;
 use App\Http\Controllers\Master\AuditTrailController;
+use App\Http\Controllers\Master\BranchController;
 use App\Http\Controllers\Master\CashController;
 use App\Http\Controllers\Master\DoctorController;
+use App\Http\Controllers\Master\FinancialRecordController;
 use App\Http\Controllers\Master\ImportExportController;
-use App\Http\Controllers\Master\MedicineController;
-use App\Http\Controllers\Master\MedicineSupportController;
+use App\Http\Controllers\Master\LoyaltyPointController;
 use App\Http\Controllers\Master\MedicalExaminationController;
 use App\Http\Controllers\Master\MedicalRecordController;
+use App\Http\Controllers\Master\MedicineController;
+use App\Http\Controllers\Master\MedicineSupportController;
+use App\Http\Controllers\Master\MembershipController;
 use App\Http\Controllers\Master\PatientController;
 use App\Http\Controllers\Master\PatientQueueController;
+use App\Http\Controllers\Master\PatientReceivableController;
 use App\Http\Controllers\Master\PharmacistController;
 use App\Http\Controllers\Master\PrescriptionController;
+use App\Http\Controllers\Master\OpeningStockController;
+use App\Http\Controllers\Master\PromotionController;
 use App\Http\Controllers\Master\PurchaseController;
 use App\Http\Controllers\Master\ReportController;
 use App\Http\Controllers\Master\ReturnOrderController;
@@ -22,10 +29,25 @@ use App\Http\Controllers\Master\SaleController;
 use App\Http\Controllers\Master\ShiftController;
 use App\Http\Controllers\Master\StockController;
 use App\Http\Controllers\Master\SupplierController;
+use App\Http\Controllers\Master\SupplierDebtController;
 use App\Http\Controllers\Master\UserController;
+use App\Http\Controllers\Master\WarehouseController;
+use App\Http\Controllers\Master\WarehouseTransferController;
+use App\Http\Controllers\Printing\PrintController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed'])->group(function (): void {
+    Route::prefix('prints')->name('prints.')->group(function (): void {
+        Route::get('config', [PrintController::class, 'config'])->name('config');
+        Route::get('status', [PrintController::class, 'status'])->name('status');
+        Route::get('{type}/{id}/preview', [PrintController::class, 'preview'])->name('preview');
+        Route::get('{type}/{id}/html', [PrintController::class, 'html'])->name('html');
+        Route::get('{type}/{id}/pdf', [PrintController::class, 'pdf'])->name('pdf');
+        Route::post('{type}/{id}/activity', [PrintController::class, 'activity'])->name('activity');
+        Route::post('{type}/{id}/network', [PrintController::class, 'network'])->name('network');
+        Route::post('{type}/{id}/reprint', [PrintController::class, 'reprint'])->name('reprint');
+    });
+
     Route::get('users', [UserController::class, 'index'])
         ->middleware('permission:users.view')
         ->name('users.index');
@@ -136,6 +158,56 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         ->middleware('permission:suppliers.delete')
         ->name('suppliers.destroy');
 
+    Route::get('supplier-debts', [SupplierDebtController::class, 'index'])
+        ->middleware('permission:supplier-debts.view')
+        ->name('supplier-debts.index');
+    Route::get('supplier-debts/datatable', [SupplierDebtController::class, 'datatable'])
+        ->middleware('permission:supplier-debts.view')
+        ->name('supplier-debts.datatable');
+    Route::get('supplier-debts/payments/datatable', [SupplierDebtController::class, 'paymentsDatatable'])
+        ->middleware('permission:supplier-debts.view')
+        ->name('supplier-debts.payments.datatable');
+    Route::post('supplier-debts', [SupplierDebtController::class, 'store'])
+        ->middleware('permission:supplier-debts.create')
+        ->name('supplier-debts.store');
+    Route::get('supplier-debts/{debt}', [SupplierDebtController::class, 'show'])
+        ->middleware('permission:supplier-debts.view')
+        ->name('supplier-debts.show');
+    Route::put('supplier-debts/{debt}', [SupplierDebtController::class, 'update'])
+        ->middleware('permission:supplier-debts.edit')
+        ->name('supplier-debts.update');
+    Route::delete('supplier-debts/{debt}', [SupplierDebtController::class, 'destroy'])
+        ->middleware('permission:supplier-debts.delete')
+        ->name('supplier-debts.destroy');
+    Route::post('supplier-debts/{debt}/payments', [SupplierDebtController::class, 'pay'])
+        ->middleware('permission:supplier-debts.edit')
+        ->name('supplier-debts.payments.store');
+
+    Route::get('products', [MedicineController::class, 'index'])
+        ->middleware('permission:medicines.view')
+        ->name('products.index');
+    Route::get('products/datatable', [MedicineController::class, 'datatable'])
+        ->middleware('permission:medicines.view')
+        ->name('products.datatable');
+    Route::post('products', [MedicineController::class, 'store'])
+        ->middleware('permission:medicines.create')
+        ->name('products.store');
+    Route::post('products/pricing-simulation', [MedicineController::class, 'simulatePricing'])
+        ->middleware('permission:medicines.view')
+        ->name('products.pricing-simulation');
+    Route::get('products/{medicine}/purchase-history', [MedicineController::class, 'purchaseHistory'])
+        ->middleware('permission:medicines.view')
+        ->name('products.purchase-history');
+    Route::get('products/{medicine}', [MedicineController::class, 'show'])
+        ->middleware('permission:medicines.view')
+        ->name('products.show');
+    Route::put('products/{medicine}', [MedicineController::class, 'update'])
+        ->middleware('permission:medicines.edit')
+        ->name('products.update');
+    Route::delete('products/{medicine}', [MedicineController::class, 'destroy'])
+        ->middleware('permission:medicines.delete')
+        ->name('products.destroy');
+
     Route::get('medicines', [MedicineController::class, 'index'])
         ->middleware('permission:medicines.view')
         ->name('medicines.index');
@@ -145,6 +217,12 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('medicines', [MedicineController::class, 'store'])
         ->middleware('permission:medicines.create')
         ->name('medicines.store');
+    Route::post('medicines/pricing-simulation', [MedicineController::class, 'simulatePricing'])
+        ->middleware('permission:medicines.view')
+        ->name('medicines.pricing-simulation');
+    Route::get('medicines/{medicine}/purchase-history', [MedicineController::class, 'purchaseHistory'])
+        ->middleware('permission:medicines.view')
+        ->name('medicines.purchase-history');
     Route::get('medicines/{medicine}', [MedicineController::class, 'show'])
         ->middleware('permission:medicines.view')
         ->name('medicines.show');
@@ -155,9 +233,31 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         ->middleware('permission:medicines.delete')
         ->name('medicines.destroy');
 
+    Route::get('product-supports/{type}/datatable', [MedicineSupportController::class, 'datatable'])
+        ->middleware('permission:medicines.view')
+        ->name('product-supports.datatable');
+    Route::get('product-supports/{type}/options', [MedicineSupportController::class, 'options'])
+        ->middleware('permission:medicines.view')
+        ->name('product-supports.options');
+    Route::post('product-supports/{type}', [MedicineSupportController::class, 'store'])
+        ->middleware('permission:medicines.create')
+        ->name('product-supports.store');
+    Route::get('product-supports/{type}/{id}', [MedicineSupportController::class, 'show'])
+        ->middleware('permission:medicines.view')
+        ->name('product-supports.show');
+    Route::put('product-supports/{type}/{id}', [MedicineSupportController::class, 'update'])
+        ->middleware('permission:medicines.edit')
+        ->name('product-supports.update');
+    Route::delete('product-supports/{type}/{id}', [MedicineSupportController::class, 'destroy'])
+        ->middleware('permission:medicines.delete')
+        ->name('product-supports.destroy');
+
     Route::get('medicine-supports/{type}/datatable', [MedicineSupportController::class, 'datatable'])
         ->middleware('permission:medicines.view')
         ->name('medicine-supports.datatable');
+    Route::get('medicine-supports/{type}/options', [MedicineSupportController::class, 'options'])
+        ->middleware('permission:medicines.view')
+        ->name('medicine-supports.options');
     Route::post('medicine-supports/{type}', [MedicineSupportController::class, 'store'])
         ->middleware('permission:medicines.create')
         ->name('medicine-supports.store');
@@ -224,6 +324,32 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         ->middleware('permission:cash.approve')
         ->name('cash.reject');
 
+    Route::get('financial-records', [FinancialRecordController::class, 'index'])
+        ->middleware('permission:financial-records.view')
+        ->name('financial-records.index');
+    Route::get('financial-records/datatable', [FinancialRecordController::class, 'datatable'])
+        ->middleware('permission:financial-records.view')
+        ->name('financial-records.datatable');
+    Route::post('financial-records/operational-expenses', [FinancialRecordController::class, 'storeOperationalExpense'])
+        ->middleware('permission:financial-records.create')
+        ->name('financial-records.operational-expenses.store');
+
+    Route::get('approvals', [ApprovalController::class, 'index'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('approvals.index');
+    Route::get('approvals/datatable', [ApprovalController::class, 'datatable'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('approvals.datatable');
+    Route::get('approvals/{approvalRequest}', [ApprovalController::class, 'show'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('approvals.show');
+    Route::post('approvals/{approvalRequest}/approve', [ApprovalController::class, 'approve'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('approvals.approve');
+    Route::post('approvals/{approvalRequest}/reject', [ApprovalController::class, 'reject'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('approvals.reject');
+
     Route::get('stocks', [StockController::class, 'index'])
         ->middleware('permission:stocks.view')
         ->name('stocks.index');
@@ -233,15 +359,86 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('stocks/movements/datatable', [StockController::class, 'movementsDatatable'])
         ->middleware('permission:stocks.view')
         ->name('stocks.movements.datatable');
+    Route::get('opening-stocks', [OpeningStockController::class, 'index'])
+        ->middleware('permission:stocks.view')
+        ->name('opening-stocks.index');
+    Route::get('opening-stocks/datatable', [OpeningStockController::class, 'datatable'])
+        ->middleware('permission:stocks.view')
+        ->name('opening-stocks.datatable');
+    Route::post('opening-stocks', [OpeningStockController::class, 'store'])
+        ->middleware('permission:stocks.edit')
+        ->name('opening-stocks.store');
     Route::post('stocks/adjustments', [StockController::class, 'storeAdjustment'])
         ->middleware('permission:stocks.edit')
         ->name('stocks.adjustments.store');
+    Route::post('stocks/adjustments/{approvalRequest}/approve', [StockController::class, 'approveAdjustment'])
+        ->middleware('permission:stocks.approve')
+        ->name('stocks.adjustments.approve');
     Route::post('stocks/opnames', [StockController::class, 'storeOpname'])
         ->middleware('permission:stocks.edit')
         ->name('stocks.opnames.store');
     Route::get('stocks/{stock}', [StockController::class, 'show'])
         ->middleware('permission:stocks.view')
         ->name('stocks.show');
+
+    Route::get('warehouses', [WarehouseController::class, 'index'])
+        ->middleware('permission:warehouses.view')
+        ->name('warehouses.index');
+    Route::get('warehouses/datatable', [WarehouseController::class, 'datatable'])
+        ->middleware('permission:warehouses.view')
+        ->name('warehouses.datatable');
+    Route::get('warehouses/mappings/datatable', [WarehouseController::class, 'mappingsDatatable'])
+        ->middleware('permission:warehouses.view')
+        ->name('warehouses.mappings.datatable');
+    Route::post('warehouses/mappings', [WarehouseController::class, 'storeMapping'])
+        ->middleware('permission:warehouses.create')
+        ->name('warehouses.mappings.store');
+    Route::get('warehouses/mappings/{mapping}', [WarehouseController::class, 'showMapping'])
+        ->middleware('permission:warehouses.view')
+        ->name('warehouses.mappings.show');
+    Route::put('warehouses/mappings/{mapping}', [WarehouseController::class, 'updateMapping'])
+        ->middleware('permission:warehouses.edit')
+        ->name('warehouses.mappings.update');
+    Route::delete('warehouses/mappings/{mapping}', [WarehouseController::class, 'destroyMapping'])
+        ->middleware('permission:warehouses.delete')
+        ->name('warehouses.mappings.destroy');
+    Route::post('warehouses', [WarehouseController::class, 'store'])
+        ->middleware('permission:warehouses.create')
+        ->name('warehouses.store');
+    Route::get('warehouses/{warehouse}', [WarehouseController::class, 'show'])
+        ->middleware('permission:warehouses.view')
+        ->name('warehouses.show');
+    Route::put('warehouses/{warehouse}', [WarehouseController::class, 'update'])
+        ->middleware('permission:warehouses.edit')
+        ->name('warehouses.update');
+    Route::delete('warehouses/{warehouse}', [WarehouseController::class, 'destroy'])
+        ->middleware('permission:warehouses.delete')
+        ->name('warehouses.destroy');
+
+    Route::get('warehouse-transfers', [WarehouseTransferController::class, 'index'])
+        ->middleware('permission:warehouse-transfers.view')
+        ->name('warehouse-transfers.index');
+    Route::get('warehouse-transfers/datatable', [WarehouseTransferController::class, 'datatable'])
+        ->middleware('permission:warehouse-transfers.view')
+        ->name('warehouse-transfers.datatable');
+    Route::post('warehouse-transfers', [WarehouseTransferController::class, 'store'])
+        ->middleware('permission:warehouse-transfers.create')
+        ->name('warehouse-transfers.store');
+    Route::get('warehouse-transfers/{transfer}', [WarehouseTransferController::class, 'show'])
+        ->middleware('permission:warehouse-transfers.view')
+        ->name('warehouse-transfers.show');
+    Route::post('warehouse-transfers/{transfer}/approve', [WarehouseTransferController::class, 'approve'])
+        ->middleware('permission:warehouse-transfers.approve')
+        ->name('warehouse-transfers.approve');
+    Route::post('warehouse-transfers/{transfer}/reject', [WarehouseTransferController::class, 'reject'])
+        ->middleware('permission:warehouse-transfers.approve')
+        ->name('warehouse-transfers.reject');
+    Route::post('warehouse-transfers/{transfer}/ship', [WarehouseTransferController::class, 'ship'])
+        ->middleware('permission:warehouse-transfers.edit')
+        ->name('warehouse-transfers.ship');
+    Route::post('warehouse-transfers/{transfer}/receive', [WarehouseTransferController::class, 'receive'])
+        ->middleware('permission:warehouse-transfers.edit')
+        ->name('warehouse-transfers.receive');
 
     Route::get('patients', [PatientController::class, 'index'])
         ->middleware('permission:patients.view')
@@ -270,6 +467,75 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::delete('patients/{patient}', [PatientController::class, 'destroy'])
         ->middleware('permission:patients.delete')
         ->name('patients.destroy');
+
+    Route::get('memberships', [MembershipController::class, 'index'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.index');
+    Route::get('memberships/levels/datatable', [MembershipController::class, 'levelsDatatable'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.levels.datatable');
+    Route::post('memberships/levels', [MembershipController::class, 'storeLevel'])
+        ->middleware('permission:memberships.create')
+        ->name('memberships.levels.store');
+    Route::get('memberships/levels/{level}', [MembershipController::class, 'showLevel'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.levels.show');
+    Route::put('memberships/levels/{level}', [MembershipController::class, 'updateLevel'])
+        ->middleware('permission:memberships.edit')
+        ->name('memberships.levels.update');
+    Route::delete('memberships/levels/{level}', [MembershipController::class, 'destroyLevel'])
+        ->middleware('permission:memberships.delete')
+        ->name('memberships.levels.destroy');
+    Route::get('memberships/datatable', [MembershipController::class, 'datatable'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.datatable');
+    Route::get('memberships/histories/datatable', [MembershipController::class, 'historiesDatatable'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.histories.datatable');
+    Route::post('memberships', [MembershipController::class, 'store'])
+        ->middleware('permission:memberships.create')
+        ->name('memberships.store');
+    Route::get('memberships/{membership}', [MembershipController::class, 'show'])
+        ->middleware('permission:memberships.view')
+        ->name('memberships.show');
+    Route::put('memberships/{membership}', [MembershipController::class, 'update'])
+        ->middleware('permission:memberships.edit')
+        ->name('memberships.update');
+    Route::delete('memberships/{membership}', [MembershipController::class, 'destroy'])
+        ->middleware('permission:memberships.delete')
+        ->name('memberships.destroy');
+
+    Route::get('loyalty-points', [LoyaltyPointController::class, 'index'])
+        ->middleware('permission:loyalty-points.view')
+        ->name('loyalty-points.index');
+    Route::get('loyalty-points/datatable', [LoyaltyPointController::class, 'datatable'])
+        ->middleware('permission:loyalty-points.view')
+        ->name('loyalty-points.datatable');
+    Route::post('loyalty-points', [LoyaltyPointController::class, 'store'])
+        ->middleware('permission:loyalty-points.create')
+        ->name('loyalty-points.store');
+    Route::post('loyalty-points/expire', [LoyaltyPointController::class, 'expire'])
+        ->middleware('permission:loyalty-points.create')
+        ->name('loyalty-points.expire');
+
+    Route::get('promotions', [PromotionController::class, 'index'])
+        ->middleware('permission:promotions.view')
+        ->name('promotions.index');
+    Route::get('promotions/datatable', [PromotionController::class, 'datatable'])
+        ->middleware('permission:promotions.view')
+        ->name('promotions.datatable');
+    Route::post('promotions', [PromotionController::class, 'store'])
+        ->middleware('permission:promotions.create')
+        ->name('promotions.store');
+    Route::get('promotions/{promotion}', [PromotionController::class, 'show'])
+        ->middleware('permission:promotions.view')
+        ->name('promotions.show');
+    Route::put('promotions/{promotion}', [PromotionController::class, 'update'])
+        ->middleware('permission:promotions.edit')
+        ->name('promotions.update');
+    Route::delete('promotions/{promotion}', [PromotionController::class, 'destroy'])
+        ->middleware('permission:promotions.delete')
+        ->name('promotions.destroy');
 
     Route::get('queues', [PatientQueueController::class, 'index'])
         ->middleware('permission:queues.view')
@@ -367,6 +633,15 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('purchases/datatable', [PurchaseController::class, 'datatable'])
         ->middleware('permission:purchases.view')
         ->name('purchases.datatable');
+    Route::get('purchases/products/{medicine}/supplier-comparison', [PurchaseController::class, 'supplierComparison'])
+        ->middleware('permission:purchases.view')
+        ->name('purchases.products.supplier-comparison');
+    Route::get('purchases/products/{medicine}/price-history', [PurchaseController::class, 'priceHistory'])
+        ->middleware('permission:purchases.view')
+        ->name('purchases.products.price-history');
+    Route::post('purchases/tax-preview', [PurchaseController::class, 'taxPreview'])
+        ->middleware('permission:purchases.view')
+        ->name('purchases.tax-preview');
     Route::post('purchases', [PurchaseController::class, 'store'])
         ->middleware('permission:purchases.create')
         ->name('purchases.store');
@@ -414,15 +689,46 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('sales/datatable', [SaleController::class, 'datatable'])
         ->middleware('permission:sales.view')
         ->name('sales.datatable');
+    Route::post('sales/tax-preview', [SaleController::class, 'taxPreview'])
+        ->middleware('permission:sales.view')
+        ->name('sales.tax-preview');
     Route::post('sales', [SaleController::class, 'store'])
         ->middleware('permission:sales.create')
         ->name('sales.store');
+    Route::post('sales/approvals/{approvalRequest}/approve', [SaleController::class, 'approvePendingSale'])
+        ->middleware('permission:stocks.approve|sales.approve')
+        ->name('sales.approvals.approve');
     Route::get('sales/{sale}', [SaleController::class, 'show'])
         ->middleware('permission:sales.view')
         ->name('sales.show');
     Route::delete('sales/{sale}', [SaleController::class, 'destroy'])
         ->middleware('permission:sales.delete')
         ->name('sales.destroy');
+
+    Route::get('patient-receivables', [PatientReceivableController::class, 'index'])
+        ->middleware('permission:patient-receivables.view')
+        ->name('patient-receivables.index');
+    Route::get('patient-receivables/datatable', [PatientReceivableController::class, 'datatable'])
+        ->middleware('permission:patient-receivables.view')
+        ->name('patient-receivables.datatable');
+    Route::get('patient-receivables/payments/datatable', [PatientReceivableController::class, 'paymentsDatatable'])
+        ->middleware('permission:patient-receivables.view')
+        ->name('patient-receivables.payments.datatable');
+    Route::post('patient-receivables', [PatientReceivableController::class, 'store'])
+        ->middleware('permission:patient-receivables.create')
+        ->name('patient-receivables.store');
+    Route::get('patient-receivables/{receivable}', [PatientReceivableController::class, 'show'])
+        ->middleware('permission:patient-receivables.view')
+        ->name('patient-receivables.show');
+    Route::put('patient-receivables/{receivable}', [PatientReceivableController::class, 'update'])
+        ->middleware('permission:patient-receivables.edit')
+        ->name('patient-receivables.update');
+    Route::delete('patient-receivables/{receivable}', [PatientReceivableController::class, 'destroy'])
+        ->middleware('permission:patient-receivables.delete')
+        ->name('patient-receivables.destroy');
+    Route::post('patient-receivables/{receivable}/payments', [PatientReceivableController::class, 'pay'])
+        ->middleware('permission:patient-receivables.edit')
+        ->name('patient-receivables.payments.store');
 
     Route::get('analytics', [AnalyticsController::class, 'index'])
         ->middleware('permission:analytics.view')

@@ -18,6 +18,8 @@ class MedicineUnit extends Model
         'code',
         'name',
         'symbol',
+        'is_smallest',
+        'sort_order',
         'description',
         'status',
     ];
@@ -25,6 +27,8 @@ class MedicineUnit extends Model
     protected function casts(): array
     {
         return [
+            'is_smallest' => 'boolean',
+            'sort_order' => 'integer',
             'status' => MedicineStatus::class,
         ];
     }
@@ -35,5 +39,13 @@ class MedicineUnit extends Model
     public function medicines(): HasMany
     {
         return $this->hasMany(Medicine::class);
+    }
+
+    /**
+     * @return HasMany<MedicineUnitConversion, $this>
+     */
+    public function conversions(): HasMany
+    {
+        return $this->hasMany(MedicineUnitConversion::class, 'unit_id');
     }
 }

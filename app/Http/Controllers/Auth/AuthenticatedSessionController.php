@@ -27,7 +27,7 @@ class AuthenticatedSessionController extends Controller
 
         $redirectUrl = $user->force_password_change
             ? route('password.force.edit')
-            : route('dashboard');
+            : ($user->hasRole('kasir') ? route('sales.index') : route('dashboard'));
 
         if ($request->expectsJson()) {
             return response()->json([

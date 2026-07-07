@@ -19,7 +19,7 @@ class StoreMedicalExaminationRequest extends FormRequest
     public function rules(): array
     {
         return $this->baseRules([
-            'examination_number' => ['required', 'string', 'max:100', Rule::unique('medical_examinations', 'examination_number')],
+            'examination_number' => ['nullable', 'string', 'max:100', Rule::unique('medical_examinations', 'examination_number')],
         ]);
     }
 

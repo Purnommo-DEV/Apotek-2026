@@ -46,6 +46,10 @@
         alert(message || 'Terjadi kesalahan. Silakan coba lagi.');
     }
 
+    function number(value, digits) {
+        return window.App?.formatNumber ? window.App.formatNumber(value, digits) : String(value || 0);
+    }
+
     function prescriptionUrl(id) {
         return config.baseUrl + '/' + id;
     }
@@ -169,7 +173,66 @@
         }
 
         $items.append($row);
+        updateItemStockInfo($row);
         itemIndex += 1;
+    }
+
+    function updateItemStockInfo($row) {
+        const $select = $row.find('[name$="[medicine_id]"]');
+        const $option = $select.find('option:selected');
+        const $quantity = $row.find('[name$="[quantity]"]');
+        const $info = $row.find('[data-prescription-stock-info]');
+        const productName = ($option.text() || '').split(' - Stok ')[0] || 'Produk';
+        const stock = Number($option.data('stock') || 0);
+        const requested = Number($quantity.val() || 0);
+        const policy = String(config.stockMinusPolicy || 'deny');
+        const allowFraction = String($option.data('allow-fraction') || '1') === '1';
+
+        if (!$option.val()) {
+            $info.addClass('hidden');
+            $quantity.removeAttr('max');
+            return;
+        }
+
+        $quantity
+            .attr('min', allowFraction ? '0.01' : '1')
+            .attr('step', allowFraction ? '0.01' : '1');
+
+        if (policy === 'deny') {
+            $quantity.attr('max', stock);
+        } else {
+            $quantity.removeAttr('max');
+        }
+
+        $row.find('[data-prescription-stock]').text(($option.data('stock-label') || number(stock, 2)) + ' ' + ($option.data('unit') || ''));
+        $row.find('[data-prescription-batch]').text($option.data('batch') || '-');
+        $row.find('[data-prescription-expired]').text($option.data('expired') || '-');
+        $row.find('[data-prescription-unit]').text($option.data('unit') || '-');
+        $row.find('[data-prescription-max]').text(number(stock, 2) + ' ' + ($option.data('unit') || ''));
+
+        const shortage = Math.max(Number((requested - stock).toFixed(2)), 0);
+        const $policy = $row.find('[data-prescription-stock-policy]');
+        if (shortage <= 0) {
+            $policy
+                .removeClass('text-amber-700 text-red-700')
+                .addClass('text-emerald-700')
+                .text(productName + ': stok mencukupi. Stok tersedia ' + number(stock, 2) + ', qty diminta ' + number(requested, 2) + ', selisih 0. Policy ' + policy + '.');
+        } else if (policy === 'deny') {
+            $policy
+                .removeClass('text-emerald-700 text-amber-700')
+                .addClass('text-red-700')
+                .text(productName + ': qty melebihi stok. Stok tersedia ' + number(stock, 2) + ', qty diminta ' + number(requested, 2) + ', selisih ' + number(shortage, 2) + '. Policy Deny akan menolak penyimpanan resep.');
+        } else {
+            const action = policy === 'approval'
+                ? 'Policy Approval akan membuat request approval saat transaksi penjualan resep diproses.'
+                : 'Policy Allow mengizinkan stok minus sesuai konfigurasi.';
+            $policy
+                .removeClass('text-emerald-700 text-red-700')
+                .addClass('text-amber-700')
+                .text(productName + ': qty melebihi stok. Stok tersedia ' + number(stock, 2) + ', qty diminta ' + number(requested, 2) + ', selisih ' + number(shortage, 2) + '. ' + action);
+        }
+
+        $info.removeClass('hidden');
     }
 
     function resetForm() {
@@ -362,6 +425,9 @@
             if ($items.find('[data-prescription-item-row]').length > 1) {
                 $(this).closest('[data-prescription-item-row]').remove();
             }
+        });
+        $items.on('change input', '[name$="[medicine_id]"], [name$="[quantity]"]', function () {
+            updateItemStockInfo($(this).closest('[data-prescription-item-row]'));
         });
         $('#prescription-visit-id').on('change', function () {
             const $option = $(this).find('option:selected');

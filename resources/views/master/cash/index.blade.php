@@ -20,11 +20,18 @@
                 <p class="mt-1 text-sm text-gray-500">Kelola opening cash, closing cash, selisih kas, dan approval supervisor per shift harian.</p>
             </div>
 
-            @can('permission', 'cash.create')
-                <button type="button" data-cash-open class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                    Buka Kas
-                </button>
-            @endcan
+            <div class="flex flex-wrap gap-2">
+                @can('permission', 'shifts.view')
+                    <a href="{{ route('shifts.index') }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+                        Master Shift
+                    </a>
+                @endcan
+                @can('permission', 'cash.create')
+                    <button type="button" data-cash-open class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                        Buka Kas
+                    </button>
+                @endcan
+            </div>
         </div>
 
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
@@ -90,15 +97,27 @@
             <form method="POST" action="{{ route('cash.store') }}" data-cash-open-form class="space-y-5 p-5">
                 @csrf
                 <div>
-                    <label for="cash-shift-session-id" class="mb-1 block text-sm font-medium text-gray-700">Shift Harian Aktif</label>
+                    <label for="cash-shift-session-id" class="mb-1 flex items-center gap-2 text-sm font-medium text-gray-700">
+                        Shift Harian Aktif
+                        <span title="Daftar ini berasal dari sesi shift yang sudah dibuka di menu Shift dan belum memiliki kas." class="inline-flex size-4 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-blue-700">i</span>
+                    </label>
                     <select id="cash-shift-session-id" name="shift_session_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Pilih shift harian</option>
                         @foreach ($openShiftSessions as $session)
                             <option value="{{ $session->id }}">
-                                {{ $session->shift_date?->format('d/m/Y') }} | {{ $session->branch?->code }} - {{ $session->branch?->name }} | {{ $session->shift?->name }} | {{ $session->user?->name }}
+                                {{ date_id($session->shift_date) }} | {{ $session->branch?->code }} - {{ $session->branch?->name }} | {{ $session->shift?->name }} | {{ $session->user?->name }}
                             </option>
                         @endforeach
                     </select>
+                    <div class="mt-2 rounded border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                        <p><strong>Alur:</strong> Master Shift menentukan jam kerja, lalu shift harian dibuka untuk cabang dan petugas shift. Buka Kas hanya bisa dilakukan untuk shift harian berstatus aktif dan belum punya kas.</p>
+                        <p class="mt-1"><strong>Lokasi konfigurasi:</strong> menu Shift untuk master shift/sesi shift, menu Kas untuk opening dan closing cash.</p>
+                    </div>
+                    @if ($openShiftSessions->isEmpty())
+                        <p class="mt-2 rounded border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                            Belum ada shift harian aktif yang bisa dibuka kasnya. Buka sesi shift terlebih dahulu di menu Shift.
+                        </p>
+                    @endif
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="shift_session_id"></p>
                 </div>
 
@@ -152,7 +171,7 @@
 
                     <div>
                         <p class="mb-1 text-sm font-medium text-gray-700">Selisih</p>
-                        <p class="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-900" data-cash-variance-preview>Rp 0</p>
+                        <p class="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-900" data-cash-variance-preview>{{ currency(0) }}</p>
                     </div>
                 </div>
 
@@ -301,6 +320,64 @@
                     <p class="text-sm text-gray-500">Catatan Approval</p>
                     <p class="mt-1 text-sm text-gray-800" data-cash-detail-approval-notes>-</p>
                 </div>
+
+                <section class="rounded border border-emerald-100 bg-emerald-50/60 p-4">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <p class="text-sm font-semibold text-emerald-950">Ringkasan Penjualan Harian</p>
+                            <p class="mt-1 text-xs text-emerald-800">Diambil dari transaksi penjualan yang terhubung ke sesi kas ini dan belum dibatalkan.</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs sm:min-w-[420px] sm:grid-cols-4">
+                            <div class="rounded border border-emerald-100 bg-white p-2">
+                                <p class="font-semibold text-emerald-700">Total Qty</p>
+                                <p class="mt-1 font-bold text-gray-900" data-cash-sales-total-qty>0</p>
+                            </div>
+                            <div class="rounded border border-emerald-100 bg-white p-2">
+                                <p class="font-semibold text-emerald-700">Penjualan</p>
+                                <p class="mt-1 font-bold text-gray-900" data-cash-sales-total>{{ currency(0) }}</p>
+                            </div>
+                            <div class="rounded border border-emerald-100 bg-white p-2">
+                                <p class="font-semibold text-emerald-700">Diskon</p>
+                                <p class="mt-1 font-bold text-gray-900" data-cash-sales-discount>{{ currency(0) }}</p>
+                            </div>
+                            <div class="rounded border border-emerald-100 bg-white p-2">
+                                <p class="font-semibold text-emerald-700">Grand Total</p>
+                                <p class="mt-1 font-bold text-gray-900" data-cash-sales-grand-total>{{ currency(0) }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                        <div class="overflow-x-auto rounded border border-emerald-100 bg-white">
+                            <table class="w-full min-w-[720px] text-left text-sm">
+                                <thead>
+                                    <tr class="border-b border-emerald-100 text-xs uppercase text-emerald-700">
+                                        <th class="px-3 py-3">Produk Terjual</th>
+                                        <th class="px-3 py-3">Qty</th>
+                                        <th class="px-3 py-3">Harga</th>
+                                        <th class="px-3 py-3">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-cash-sales-products>
+                                    <tr><td colspan="4" class="px-3 py-3 text-gray-500">Belum ada penjualan pada sesi kas ini.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="rounded border border-emerald-100 bg-white p-3 text-sm">
+                            <p class="font-semibold text-gray-900">Metode Pembayaran</p>
+                            <div class="mt-3 space-y-2" data-cash-sales-payments>
+                                <p class="text-gray-500">Belum ada pembayaran.</p>
+                            </div>
+                            <div class="mt-3 border-t border-emerald-100 pt-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span class="text-gray-500">Pajak</span>
+                                    <strong data-cash-sales-tax>{{ currency(0) }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </div>

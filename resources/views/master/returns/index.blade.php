@@ -111,7 +111,7 @@
                         <select name="sale_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Pilih penjualan</option>
                             @foreach ($sales as $sale)
-                                <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ $sale->sale_date?->format('d/m/Y') }}</option>
+                                <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="sale_id"></p>
@@ -121,10 +121,20 @@
                         <select name="purchase_order_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Pilih pembelian</option>
                             @foreach ($purchases as $purchase)
-                                <option value="{{ $purchase->id }}">{{ $purchase->purchase_number }} - {{ $purchase->supplier?->name }} - {{ $purchase->purchase_date?->format('d/m/Y') }}</option>
+                                <option value="{{ $purchase->id }}">{{ $purchase->purchase_number }} - {{ $purchase->supplier?->name }} - {{ date_id($purchase->purchase_date) }}</option>
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="purchase_order_id"></p>
+                    </div>
+                    <div data-exchange-reference>
+                        <label class="mb-1 block text-sm font-medium text-gray-700">Invoice Exchange</label>
+                        <select name="exchange_sale_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <option value="">Pilih penjualan pengganti</option>
+                            @foreach ($exchangeSales as $sale)
+                                <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="exchange_sale_id"></p>
                     </div>
                 </div>
 
@@ -159,7 +169,21 @@
                     <select name="items[__INDEX__][sale_item_id]" data-sale-item-select class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Pilih item sale</option>
                         @foreach ($saleItems as $item)
-                            <option value="{{ $item->id }}">{{ $item->sale?->sale_number }} - {{ $item->medicine?->name }} - Qty {{ $item->quantity }}</option>
+                            <option
+                                value="{{ $item['id'] }}"
+                                data-reference="{{ $item['reference_id'] }}"
+                                data-invoice="{{ $item['reference_number'] }}"
+                                data-date="{{ $item['reference_date_label'] }}"
+                                data-product="{{ $item['medicine_name'] }}"
+                                data-quantity="{{ $item['quantity_label'] }}"
+                                data-returned="{{ $item['returned_quantity_label'] }}"
+                                data-max="{{ $item['max_return_quantity'] }}"
+                                data-max-label="{{ $item['max_return_quantity_label'] }}"
+                                data-unit="{{ $item['unit_symbol'] }}"
+                                data-price="{{ $item['unit_price_label'] }}"
+                                data-batch="{{ $item['batch_number'] ?: '-' }}"
+                                data-expired="{{ $item['expired_at_label'] }}"
+                            >{{ $item['reference_number'] }} - {{ $item['medicine_name'] }} - Maks {{ $item['max_return_quantity_label'] }} {{ $item['unit_symbol'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -173,12 +197,38 @@
                     <select name="items[__INDEX__][purchase_order_item_id]" data-purchase-item-select class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Pilih item purchase</option>
                         @foreach ($purchaseItems as $item)
-                            <option value="{{ $item->id }}">{{ $item->purchaseOrder?->purchase_number }} - {{ $item->medicine?->name }} - Diterima {{ $item->received_quantity }}</option>
+                            <option
+                                value="{{ $item['id'] }}"
+                                data-reference="{{ $item['reference_id'] }}"
+                                data-invoice="{{ $item['reference_number'] }}"
+                                data-date="{{ $item['reference_date_label'] }}"
+                                data-product="{{ $item['medicine_name'] }}"
+                                data-quantity="{{ $item['quantity_label'] }}"
+                                data-returned="{{ $item['returned_quantity_label'] }}"
+                                data-max="{{ $item['max_return_quantity'] }}"
+                                data-max-label="{{ $item['max_return_quantity_label'] }}"
+                                data-unit="{{ $item['unit_symbol'] }}"
+                                data-price="{{ $item['unit_price_label'] }}"
+                                data-batch="{{ $item['batch_number'] ?: '-' }}"
+                                data-expired="{{ $item['expired_at_label'] }}"
+                            >{{ $item['reference_number'] }} - {{ $item['medicine_name'] }} - Maks {{ $item['max_return_quantity_label'] }} {{ $item['unit_symbol'] }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div class="flex items-end">
                     <button type="button" data-return-remove-item class="rounded border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Hapus</button>
+                </div>
+            </div>
+            <div data-return-item-info class="mt-3 hidden rounded border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                <div class="grid gap-2 md:grid-cols-4">
+                    <div><span class="font-semibold">Invoice</span><br><span data-info-invoice>-</span></div>
+                    <div><span class="font-semibold">Tanggal</span><br><span data-info-date>-</span></div>
+                    <div><span class="font-semibold">Produk</span><br><span data-info-product>-</span></div>
+                    <div><span class="font-semibold">Harga</span><br><span data-info-price>-</span></div>
+                    <div><span class="font-semibold">Qty Transaksi</span><br><span data-info-quantity>-</span></div>
+                    <div><span class="font-semibold">Sudah Retur</span><br><span data-info-returned>-</span></div>
+                    <div><span class="font-semibold">Maks Retur</span><br><span data-info-max>-</span></div>
+                    <div><span class="font-semibold">Batch / Expired</span><br><span data-info-batch>-</span></div>
                 </div>
             </div>
             <textarea name="items[__INDEX__][reason]" rows="1" placeholder="Alasan item" class="mt-3 w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>

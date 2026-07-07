@@ -8,6 +8,7 @@ use App\Models\Medicine;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Foundation\TaxEngine;
 use Illuminate\Database\Seeder;
 
 class PurchaseSeeder extends Seeder
@@ -33,7 +34,7 @@ class PurchaseSeeder extends Seeder
         $quantity = 5;
         $unitPrice = 10000;
         $subtotal = $quantity * $unitPrice;
-        $tax = $subtotal * 0.11;
+        $tax = app(TaxEngine::class)->purchaseLine($medicine, $supplier, $subtotal);
 
         $purchase->fill([
             'branch_id' => $branch->id,
@@ -44,8 +45,8 @@ class PurchaseSeeder extends Seeder
             'received_at' => null,
             'subtotal' => $subtotal,
             'discount_total' => 0,
-            'tax_total' => $tax,
-            'grand_total' => $subtotal + $tax,
+            'tax_total' => $tax['tax_amount'],
+            'grand_total' => $tax['line_total'],
             'status' => PurchaseStatus::Draft,
             'notes' => 'Draft pembelian seed awal.',
         ])->save();
@@ -64,9 +65,11 @@ class PurchaseSeeder extends Seeder
             'unit_price' => $unitPrice,
             'discount_percent' => 0,
             'discount_amount' => 0,
-            'tax_percent' => 11,
-            'tax_amount' => $tax,
-            'line_total' => $subtotal + $tax,
+            'tax_base' => $tax['tax_base'],
+            'tax_percent' => $tax['tax_percent'],
+            'tax_mode' => $tax['tax_mode'],
+            'tax_amount' => $tax['tax_amount'],
+            'line_total' => $tax['line_total'],
             'notes' => 'Item pembelian seed.',
         ]);
     }

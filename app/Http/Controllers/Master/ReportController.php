@@ -3,9 +3,16 @@
 namespace App\Http\Controllers\Master;
 
 use App\Enums\BranchStatus;
+use App\Enums\MedicineStatus;
+use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\CustomerType;
+use App\Models\Medicine;
+use App\Models\MedicineCategory;
+use App\Models\MedicineManufacturer;
 use App\Models\MedicineStock;
+use App\Models\MedicineUnit;
 use App\Models\Sale;
 use App\Services\Master\ReportService;
 use DateTimeInterface;
@@ -27,6 +34,28 @@ class ReportController extends Controller
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
+            'customerTypes' => CustomerType::query()
+                ->where('is_active', true)
+                ->orderByDesc('is_default')
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
+            'medicines' => Medicine::query()
+                ->where('status', MedicineStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'code', 'barcode', 'name']),
+            'productTypes' => ProductType::cases(),
+            'categories' => MedicineCategory::query()
+                ->where('status', MedicineStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
+            'manufacturers' => MedicineManufacturer::query()
+                ->where('status', MedicineStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
+            'units' => MedicineUnit::query()
+                ->where('status', MedicineStatus::Active)
+                ->orderBy('name')
+                ->get(['id', 'code', 'name']),
             'dateFrom' => now()->startOfMonth()->toDateString(),
             'dateTo' => now()->toDateString(),
         ]);
@@ -40,7 +69,9 @@ class ReportController extends Controller
             'data' => $reportService->summary(
                 $request->string('date_from')->toString(),
                 $request->string('date_to')->toString(),
-                $request->string('branch_id')->toString()
+                $request->string('branch_id')->toString(),
+                $this->stockFilters($request),
+                $request->string('customer_type_id')->toString()
             ),
         ]);
     }
@@ -52,11 +83,13 @@ class ReportController extends Controller
         return DataTables::eloquent($reportService->salesQuery(
             $request->string('date_from')->toString(),
             $request->string('date_to')->toString(),
-            $request->string('branch_id')->toString()
+            $request->string('branch_id')->toString(),
+            $request->string('customer_type_id')->toString()
         ))
             ->addColumn('sale_date_label', fn (Sale $sale): string => $this->dateTimeValue($sale->sale_date))
             ->addColumn('branch_name', fn (Sale $sale): string => $sale->branch?->name ?? '-')
             ->addColumn('patient_name', fn (Sale $sale): string => $sale->patient?->name ?? '-')
+            ->addColumn('customer_type_name', fn (Sale $sale): string => $sale->customerType?->name ?? 'Umum')
             ->addColumn('cashier_name', fn (Sale $sale): string => $sale->cashier?->name ?? '-')
             ->addColumn('subtotal_label', fn (Sale $sale): string => $this->money($sale->subtotal))
             ->addColumn('discount_total_label', fn (Sale $sale): string => $this->money($sale->discount_total))
@@ -69,12 +102,15 @@ class ReportController extends Controller
     {
         Gate::authorize('permission', 'reports.view');
 
-        return DataTables::eloquent($reportService->lowStocksQuery($request->string('branch_id')->toString()))
+        return DataTables::eloquent($reportService->lowStocksQuery($request->string('branch_id')->toString(), $this->stockFilters($request)))
             ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
             ->addColumn('medicine_name', fn (MedicineStock $stock): string => $stock->medicine?->name ?? '-')
+            ->addColumn('product_type_label', fn (MedicineStock $stock): string => $stock->medicine?->product_type?->label() ?? ProductType::Medicine->label())
+            ->addColumn('brand', fn (MedicineStock $stock): string => $stock->medicine?->brand ?: '-')
+            ->addColumn('manufacturer_name', fn (MedicineStock $stock): string => $stock->medicine?->manufacturer?->name ?? '-')
             ->addColumn('unit_symbol', fn (MedicineStock $stock): string => $stock->medicine?->unit?->symbol ?? '')
             ->addColumn('minimum_stock', fn (MedicineStock $stock): string => (string) ($stock->medicine?->minimum_stock ?? 0))
-            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => $stock->expired_at?->format('d/m/Y') ?? '-')
+            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => date_id($stock->expired_at))
             ->toJson();
     }
 
@@ -82,11 +118,14 @@ class ReportController extends Controller
     {
         Gate::authorize('permission', 'reports.view');
 
-        return DataTables::eloquent($reportService->nearExpiryQuery($request->string('branch_id')->toString()))
+        return DataTables::eloquent($reportService->nearExpiryQuery($request->string('branch_id')->toString(), $this->stockFilters($request)))
             ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
             ->addColumn('medicine_name', fn (MedicineStock $stock): string => $stock->medicine?->name ?? '-')
+            ->addColumn('product_type_label', fn (MedicineStock $stock): string => $stock->medicine?->product_type?->label() ?? ProductType::Medicine->label())
+            ->addColumn('brand', fn (MedicineStock $stock): string => $stock->medicine?->brand ?: '-')
+            ->addColumn('manufacturer_name', fn (MedicineStock $stock): string => $stock->medicine?->manufacturer?->name ?? '-')
             ->addColumn('unit_symbol', fn (MedicineStock $stock): string => $stock->medicine?->unit?->symbol ?? '')
-            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => $stock->expired_at?->format('d/m/Y') ?? '-')
+            ->addColumn('expired_at_label', fn (MedicineStock $stock): string => date_id($stock->expired_at))
             ->toJson();
     }
 
@@ -97,12 +136,13 @@ class ReportController extends Controller
         $query = $reportService->salesQuery(
             $request->string('date_from')->toString(),
             $request->string('date_to')->toString(),
-            $request->string('branch_id')->toString()
+            $request->string('branch_id')->toString(),
+            $request->string('customer_type_id')->toString()
         );
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
-            fputcsv($output, ['No Penjualan', 'Tanggal', 'Cabang', 'Pasien', 'Kasir', 'Subtotal', 'Diskon', 'Pajak', 'Total']);
+            fputcsv($output, ['No Penjualan', 'Tanggal', 'Cabang', 'Pasien', 'Customer Type', 'Kasir', 'Subtotal', 'Diskon', 'Pajak', 'Total']);
 
             foreach ($query->cursor() as $sale) {
                 fputcsv($output, [
@@ -110,6 +150,7 @@ class ReportController extends Controller
                     $this->dateTimeValue($sale->sale_date),
                     $sale->branch?->name,
                     $sale->patient?->name,
+                    $sale->customerType?->name ?? 'Umum',
                     $sale->cashier?->name,
                     $sale->subtotal,
                     $sale->discount_total,
@@ -126,15 +167,36 @@ class ReportController extends Controller
 
     private function money(mixed $value): string
     {
-        return 'Rp '.number_format((float) $value, 0, ',', '.');
+        return currency($value);
     }
 
     private function dateTimeValue(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('d/m/Y H:i');
+            return datetime_id($value);
         }
 
         return '-';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function stockFilters(Request $request): array
+    {
+        return collect($request->only([
+            'medicine_id',
+            'product_type',
+            'category_id',
+            'brand',
+            'manufacturer_id',
+            'unit_id',
+            'batch_number',
+            'expired_from',
+            'expired_to',
+        ]))
+            ->map(fn (mixed $value): string => is_scalar($value) ? trim((string) $value) : '')
+            ->filter(fn (string $value): bool => $value !== '')
+            ->all();
     }
 }

@@ -9,10 +9,15 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-gray-50 font-sans text-gray-900 antialiased">
+<body class="min-h-screen font-sans text-slate-950 antialiased">
     <script>
         window.App = {
+            ...(window.App || {}),
             csrfToken: @json(csrf_token()),
+            formatting: {
+                ...((window.App && window.App.formatting) || {}),
+                ...@json(formatter()->javascriptConfig()),
+            },
             flash: {
                 status: @json(session('status')),
                 errors: @json($errors->all()),
@@ -20,43 +25,63 @@
         };
     </script>
 
-    <main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_480px]">
-        <section class="hidden bg-blue-700 px-12 py-10 text-white lg:flex lg:flex-col lg:justify-between">
+    <main class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_500px]">
+        <section class="hidden border-r border-slate-200 bg-white px-12 py-10 lg:flex lg:flex-col lg:justify-between">
             <div class="flex items-center gap-3">
-                <div class="flex size-11 items-center justify-center rounded bg-white text-sm font-bold text-blue-700">
-                    AK
-                </div>
+                <span class="app-brand-mark">AK</span>
                 <div>
-                    <p class="text-sm font-semibold uppercase text-blue-100">MVP Phase 1</p>
-                    <p class="text-xl font-semibold">{{ config('app.name', 'Apotek Klinik') }}</p>
+                    <p class="text-xs font-extrabold uppercase tracking-wide text-emerald-700">Enterprise Suite</p>
+                    <p class="text-lg font-extrabold tracking-tight text-slate-950">{{ config('app.name', 'Apotek Klinik') }}</p>
                 </div>
             </div>
 
             <div class="max-w-xl">
-                <p class="text-4xl font-semibold leading-tight">Sistem operasional apotek dan klinik multi cabang.</p>
-                <p class="mt-5 max-w-lg text-base leading-7 text-blue-100">
-                    Masuk dengan akun terdaftar untuk mengakses dashboard internal.
+                <p class="text-4xl font-extrabold leading-tight tracking-tight text-slate-950">
+                    Operasional apotek dan klinik dalam satu ruang kerja.
                 </p>
+                <p class="mt-5 max-w-lg text-base leading-7 text-slate-600">
+                    Kelola cabang, farmasi, klinik, kas, stok, dan laporan harian dengan tampilan yang tenang untuk dipakai sepanjang hari.
+                </p>
+
+                <div class="mt-8 grid max-w-lg grid-cols-3 gap-3">
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <p class="text-2xl font-extrabold text-slate-950">24/7</p>
+                        <p class="mt-1 text-xs font-bold text-slate-500">Siap Operasi</p>
+                    </div>
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <p class="text-2xl font-extrabold text-slate-950">RBAC</p>
+                        <p class="mt-1 text-xs font-bold text-slate-500">Akses Aman</p>
+                    </div>
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                        <p class="text-2xl font-extrabold text-slate-950">API</p>
+                        <p class="mt-1 text-xs font-bold text-slate-500">Mobile Ready</p>
+                    </div>
+                </div>
             </div>
 
-            <p class="text-sm text-blue-100">&copy; {{ date('Y') }} {{ config('app.name', 'Apotek Klinik') }}</p>
+            <div class="flex items-center justify-between text-sm font-semibold text-slate-500">
+                <span>&copy; {{ date_id(now(), 'Y') }} {{ config('app.name', 'Apotek Klinik') }}</span>
+                <span>Secure Internal Access</span>
+            </div>
         </section>
 
         <section class="flex items-center justify-center px-5 py-10 sm:px-8">
             <div class="w-full max-w-md">
                 <div class="mb-8 flex items-center gap-3 lg:hidden">
-                    <div class="flex size-10 items-center justify-center rounded bg-blue-600 text-sm font-bold text-white">
-                        AK
-                    </div>
+                    <span class="app-brand-mark">AK</span>
                     <div>
-                        <p class="text-xs font-semibold uppercase text-blue-700">MVP Phase 1</p>
-                        <p class="text-lg font-semibold">{{ config('app.name', 'Apotek Klinik') }}</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wide text-emerald-700">Enterprise Suite</p>
+                        <p class="text-lg font-extrabold tracking-tight text-slate-950">{{ config('app.name', 'Apotek Klinik') }}</p>
                     </div>
                 </div>
 
-                <div class="rounded border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+                <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
                     @yield('content')
                 </div>
+
+                <p class="mt-6 text-center text-xs font-semibold text-slate-500">
+                    Akses dibatasi untuk pengguna terdaftar.
+                </p>
             </div>
         </section>
     </main>

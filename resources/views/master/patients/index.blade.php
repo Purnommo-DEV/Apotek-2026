@@ -12,7 +12,7 @@
             visitStoreUrl: @json(route('patients.visits.store')),
             baseUrl: @json(url('patients')),
             visitBaseUrl: @json(url('patients/visits')),
-            nowInput: @json(now()->format('Y-m-d\TH:i')),
+            nowInput: @json(input_datetime(now())),
         };
     </script>
 

@@ -3,17 +3,23 @@
 namespace Tests\Feature;
 
 use App\Enums\PrescriptionStatus;
+use App\Enums\ProductType;
 use App\Enums\SalePaymentMethod;
 use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
+use App\Enums\TaxClass;
+use App\Models\ApprovalRequest;
 use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\MedicineUnit;
+use App\Models\MedicineUnitConversion;
+use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\StockMovement;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -41,7 +47,10 @@ class SaleTest extends TestCase
         $this->actingAs($user)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('sales.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('data-pos-products', false)
+            ->assertSee('data-sale-form', false)
+            ->assertDontSee('data-sale-modal', false);
     }
 
     public function test_sale_can_be_created_and_reduces_stock_with_stock_movement(): void
@@ -61,15 +70,15 @@ class SaleTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.sale_number', 'SL-000001')
             ->assertJsonPath('data.status', SaleStatus::Paid->value)
-            ->assertJsonPath('data.grand_total', '19980.00')
-            ->assertJsonPath('data.change_amount', '20.00');
+            ->assertJsonPath('data.grand_total', '20000.00')
+            ->assertJsonPath('data.change_amount', '0.00');
 
         $sale = Sale::query()->where('sale_number', 'SL-000001')->firstOrFail();
         $references['stock']->refresh();
         $cashSession->refresh();
 
         $this->assertSame('3.00', $references['stock']->quantity);
-        $this->assertSame('19980.00', $cashSession->expected_cash);
+        $this->assertSame('20000.00', $cashSession->expected_cash);
         $this->assertDatabaseHas('stock_movements', [
             'medicine_stock_id' => $references['stock']->id,
             'movement_type' => StockMovementType::Sale->value,
@@ -81,7 +90,7 @@ class SaleTest extends TestCase
         $this->assertSame(1, $sale->items()->count());
     }
 
-    public function test_sale_rejects_insufficient_stock(): void
+    public function test_sale_with_insufficient_stock_waits_for_approval_then_can_be_approved(): void
     {
         $actor = $this->superAdmin();
         $references = $this->references();
@@ -94,14 +103,215 @@ class SaleTest extends TestCase
                         'quantity' => 99,
                     ]),
                 ],
-                'paid_amount' => 999999,
+                'paid_amount' => 2000000,
             ]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('items.0.quantity');
+            ->assertAccepted()
+            ->assertJsonPath('data.module', 'inventory')
+            ->assertJsonPath('data.action', 'stock-minus')
+            ->assertJsonPath('data.status', 'pending');
 
         $references['stock']->refresh();
         $this->assertSame('5.00', $references['stock']->quantity);
         $this->assertDatabaseMissing('sales', ['sale_number' => 'SL-000001']);
+
+        $approval = ApprovalRequest::query()
+            ->where('module', 'inventory')
+            ->where('action', 'stock-minus')
+            ->firstOrFail();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.approvals.approve', ['approvalRequest' => $approval]), [
+                'approval_notes' => 'Stock minus disetujui.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.sale_number', 'SL-000001')
+            ->assertJsonPath('data.status', SaleStatus::Paid->value);
+
+        $this->assertDatabaseHas('approval_requests', [
+            'id' => $approval->id,
+            'status' => 'approved',
+            'approved_by' => $actor->id,
+        ]);
+        $this->assertDatabaseHas('medicine_stocks', [
+            'branch_id' => $references['branch']->id,
+            'medicine_id' => $references['medicine']->id,
+            'batch_number' => 'STOCK-MINUS',
+            'quantity' => -94,
+        ]);
+    }
+
+    public function test_sale_auto_generates_number_when_empty(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references, [
+                'sale_number' => null,
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.sale_number', 'INV-20260629-000001');
+    }
+
+    public function test_sale_uses_unit_conversion_and_stores_stock_in_base_unit(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $baseUnit = MedicineUnit::factory()->create(['code' => 'TAB', 'symbol' => 'TAB']);
+        $sellingUnit = MedicineUnit::factory()->create(['code' => 'STR', 'symbol' => 'STRIP']);
+        $medicine = Medicine::factory()->create([
+            'medicine_unit_id' => $baseUnit->id,
+            'base_unit_id' => $baseUnit->id,
+            'selling_unit_id' => $sellingUnit->id,
+            'selling_price' => 15000,
+            'tax_percent' => 0,
+            'tax_class' => TaxClass::NonTaxable->value,
+            'allow_fraction_sale' => false,
+        ]);
+        MedicineUnitConversion::query()->create([
+            'medicine_id' => $medicine->id,
+            'unit_id' => $sellingUnit->id,
+            'base_unit_id' => $baseUnit->id,
+            'conversion_factor' => 10,
+            'is_selling_unit' => true,
+            'status' => 'active',
+        ]);
+        $stock = MedicineStock::factory()->create([
+            'branch_id' => $branch->id,
+            'medicine_id' => $medicine->id,
+            'quantity' => 20,
+            'expired_at' => now()->addYear()->toDateString(),
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload([
+                'branch' => $branch,
+                'patient' => Patient::factory()->create(),
+                'medicine' => $medicine,
+                'stock' => $stock,
+            ], [
+                'sale_number' => 'SL-UNIT-001',
+                'paid_amount' => 15000,
+                'items' => [
+                    $this->itemPayload(['medicine' => $medicine], [
+                        'unit_id' => $sellingUnit->id,
+                        'quantity' => 1,
+                        'unit_price' => 15000,
+                        'discount_percent' => 0,
+                        'tax_percent' => 0,
+                    ]),
+                ],
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.grand_total', '15000.00');
+
+        $stock->refresh();
+        $this->assertSame('10.00', $stock->quantity);
+        $this->assertDatabaseHas('sale_items', [
+            'medicine_id' => $medicine->id,
+            'unit_id' => $sellingUnit->id,
+            'quantity' => 1,
+            'base_quantity' => 10,
+        ]);
+        $this->assertDatabaseHas('stock_movements', [
+            'medicine_stock_id' => $stock->id,
+            'quantity_change' => -10,
+            'unit_quantity' => -1,
+            'conversion_factor' => 10,
+        ]);
+    }
+
+    public function test_sale_rejects_fraction_quantity_when_product_disallows_fraction_sale(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $references['medicine']->forceFill(['allow_fraction_sale' => false])->save();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references, [
+                'items' => [
+                    $this->itemPayload($references, [
+                        'quantity' => 1.5,
+                    ]),
+                ],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.quantity');
+    }
+
+    public function test_sale_rejects_manual_discount_when_disabled_from_system_setting(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        SystemSetting::query()->updateOrCreate([
+            'key' => 'enable_sales_discount',
+        ], [
+            'group' => 'sales_policy',
+            'label' => 'Diskon Penjualan',
+            'type' => 'boolean',
+            'value' => '0',
+            'sort_order' => 50,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.discount_percent');
+    }
+
+    public function test_sale_can_use_mixed_split_payments(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $cashSession = CashSession::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'expected_cash' => 0,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references, [
+                'cash_session_id' => $cashSession->id,
+                'payment_method' => SalePaymentMethod::Mixed->value,
+                'paid_amount' => 0,
+                'payments' => [
+                    [
+                        'payment_method' => SalePaymentMethod::Cash->value,
+                        'amount' => 10000,
+                    ],
+                    [
+                        'payment_method' => SalePaymentMethod::Qris->value,
+                        'amount' => 10000,
+                        'reference_number' => 'QR-001',
+                    ],
+                ],
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.payment_method', SalePaymentMethod::Mixed->value)
+            ->assertJsonPath('data.paid_amount', '20000.00')
+            ->assertJsonPath('data.change_amount', '0.00')
+            ->assertJsonCount(2, 'data.payments');
+
+        $sale = Sale::query()->where('sale_number', 'SL-000001')->firstOrFail();
+        $cashSession->refresh();
+
+        $this->assertSame(2, $sale->payments()->count());
+        $this->assertSame('10000.00', $cashSession->expected_cash);
+        $this->assertDatabaseHas('sale_payments', [
+            'sale_id' => $sale->id,
+            'payment_method' => SalePaymentMethod::Cash->value,
+            'amount' => 10000,
+        ]);
+        $this->assertDatabaseHas('sale_payments', [
+            'sale_id' => $sale->id,
+            'payment_method' => SalePaymentMethod::Qris->value,
+            'reference_number' => 'QR-001',
+        ]);
     }
 
     public function test_sale_with_prescription_requires_verified_prescription(): void
@@ -121,6 +331,57 @@ class SaleTest extends TestCase
             ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('prescription_id');
+    }
+
+    public function test_non_medicine_product_is_not_blocked_by_prescription_policy(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $references['medicine']->forceFill([
+            'product_type' => ProductType::MedicalDevice,
+            'classification' => 'narkotika',
+            'requires_prescription' => true,
+            'tax_class' => TaxClass::NonTaxable,
+        ])->save();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references, [
+                'prescription_id' => null,
+                'items' => [
+                    $this->itemPayload($references, [
+                        'discount_percent' => 0,
+                        'tax_percent' => 0,
+                    ]),
+                ],
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.sale_number', 'SL-000001');
+
+        $this->assertDatabaseMissing('approval_requests', [
+            'module' => 'sales',
+            'action' => 'prescription-product',
+        ]);
+    }
+
+    public function test_non_prescription_sale_cannot_use_prescription_reference(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $prescription = Prescription::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'patient_id' => $references['patient']->id,
+            'status' => PrescriptionStatus::Verified,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($references, [
+                'transaction_type' => 'non_prescription',
+                'prescription_id' => $prescription->id,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('transaction_type');
     }
 
     public function test_sale_can_be_voided_and_restores_stock(): void
@@ -208,7 +469,7 @@ class SaleTest extends TestCase
 
         return [
             'branch' => $branch,
-            'patient' => \App\Models\Patient::factory()->create(),
+            'patient' => Patient::factory()->create(),
             'medicine' => $medicine,
             'stock' => $stock,
         ];

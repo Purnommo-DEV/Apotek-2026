@@ -5,6 +5,7 @@ namespace App\Services\Master;
 use App\Models\Pharmacist;
 use App\Models\PharmacistSipHistory;
 use App\Models\User;
+use App\Services\Foundation\CodeGeneratorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,10 @@ use Illuminate\Support\Str;
 
 class PharmacistService
 {
+    public function __construct(private readonly CodeGeneratorService $codeGenerator)
+    {
+    }
+
     /**
      * @return Builder<Pharmacist>
      */
@@ -51,7 +56,7 @@ class PharmacistService
     public function update(Pharmacist $pharmacist, array $data, User $actor): Pharmacist
     {
         return DB::transaction(function () use ($pharmacist, $data, $actor): Pharmacist {
-            $pharmacist->fill($this->pharmacistAttributes($data))->save();
+            $pharmacist->fill($this->pharmacistAttributes($data, $pharmacist))->save();
 
             $this->syncSipHistories($pharmacist, $data['sip_histories']);
             $this->storeDocuments($pharmacist, $data['documents'] ?? [], $actor);
@@ -69,11 +74,11 @@ class PharmacistService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function pharmacistAttributes(array $data): array
+    private function pharmacistAttributes(array $data, ?Pharmacist $pharmacist = null): array
     {
         return [
             'user_id' => $data['user_id'] ?? null,
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve('pharmacist', $data['code'] ?? null, 'pharmacists', 'code', $pharmacist?->id),
             'name' => $data['name'],
             'sip_number' => $data['sip_number'],
             'str_number' => $data['str_number'] ?? null,

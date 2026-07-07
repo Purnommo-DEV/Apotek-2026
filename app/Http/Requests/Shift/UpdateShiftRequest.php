@@ -23,7 +23,7 @@ class UpdateShiftRequest extends FormRequest
         $shift = $this->route('shift');
 
         return [
-            'code' => ['required', 'string', 'max:50', Rule::unique('shifts', 'code')->ignore($shift->id)],
+            'code' => ['nullable', 'string', 'max:50', Rule::unique('shifts', 'code')->ignore($shift->id)],
             'name' => ['required', 'string', 'max:180'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', Rule::when(! $this->boolean('is_cross_day'), ['after:start_time'])],

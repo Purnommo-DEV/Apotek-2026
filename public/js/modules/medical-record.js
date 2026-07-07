@@ -295,7 +295,7 @@
         $.ajax({
             url: $form.attr('action'),
             method: 'POST',
-            data: new FormData($form[0]),
+            data: window.App?.numeric ? window.App.numeric.formData($form[0]) : new FormData($form[0]),
             processData: false,
             contentType: false,
             headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },

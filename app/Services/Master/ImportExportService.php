@@ -5,6 +5,7 @@ namespace App\Services\Master;
 use App\Enums\MedicineStatus;
 use App\Enums\PatientGender;
 use App\Enums\PatientStatus;
+use App\Enums\PurchaseStatus;
 use App\Enums\SupplierStatus;
 use App\Models\DosageForm;
 use App\Models\Medicine;
@@ -13,12 +14,23 @@ use App\Models\MedicineGroup;
 use App\Models\MedicineManufacturer;
 use App\Models\MedicineUnit;
 use App\Models\Patient;
+use App\Models\ProductPriceHistory;
 use App\Models\Supplier;
+use App\Services\Foundation\CodeGeneratorService;
+use App\Services\Foundation\CostReferenceEngine;
+use App\Services\Foundation\DocumentNumberService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
 class ImportExportService
 {
+    public function __construct(
+        private readonly CodeGeneratorService $codeGenerator,
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly CostReferenceEngine $costReferenceEngine
+    ) {
+    }
+
     /**
      * @return array{success: int, failed: int, errors: array<int, string>}
      */
@@ -69,16 +81,23 @@ class ImportExportService
                 'filename' => 'patients',
             ],
             'medicines' => [
-                'headers' => ['barcode', 'name', 'generic_name', 'purchase_price', 'selling_price', 'minimum_stock', 'status'],
-                'rows' => Medicine::query()->orderBy('id')->get()->map(fn (Medicine $medicine): array => [
-                    $medicine->barcode,
-                    $medicine->name,
-                    $medicine->generic_name,
-                    $medicine->purchase_price,
-                    $medicine->selling_price,
-                    $medicine->minimum_stock,
-                    $medicine->status->value,
-                ])->all(),
+                'headers' => ['barcode', 'name', 'generic_name', 'cost_reference', 'cost_reference_source', 'last_purchase_price', 'manual_cost_reference', 'selling_price', 'minimum_stock', 'status'],
+                'rows' => Medicine::query()->orderBy('id')->get()->map(function (Medicine $medicine): array {
+                    $reference = $this->costReferenceEngine->forMedicine($medicine);
+
+                    return [
+                        $medicine->barcode,
+                        $medicine->name,
+                        $medicine->generic_name,
+                        $reference['value'] ?? 0,
+                        $reference['source'],
+                        $this->latestPurchasePrice($medicine),
+                        $medicine->manual_cost_reference,
+                        $medicine->selling_price,
+                        $medicine->minimum_stock,
+                        $medicine->status->value,
+                    ];
+                })->all(),
                 'filename' => 'medicines',
             ],
             'suppliers' => [
@@ -128,6 +147,20 @@ class ImportExportService
         }
 
         return $html.'</tbody></table>';
+    }
+
+    private function latestPurchasePrice(Medicine $medicine): float
+    {
+        $history = ProductPriceHistory::query()
+            ->where('medicine_id', $medicine->id)
+            ->whereNotNull('purchase_order_id')
+            ->whereNotNull('purchase_order_item_id')
+            ->whereHas('purchaseOrder', fn ($query) => $query->where('status', PurchaseStatus::Received->value))
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->first();
+
+        return round((float) ($history?->new_purchase_price ?? 0), 2);
     }
 
     public function pdf(array $headers, array $rows): string
@@ -208,7 +241,7 @@ class ImportExportService
             throw new \InvalidArgumentException('Nama pasien wajib diisi.');
         }
 
-        $number = trim((string) ($row['patient_number'] ?? '')) ?: 'IMP-PAT-'.now()->format('ymd').'-'.str_pad((string) ($index + 1), 4, '0', STR_PAD_LEFT);
+        $number = trim((string) ($row['patient_number'] ?? '')) ?: $this->documentNumberService->resolve('patient', null, 'patients', 'patient_number');
 
         Patient::query()->updateOrCreate(['patient_number' => $number], [
             'name' => $name,
@@ -228,7 +261,7 @@ class ImportExportService
             throw new \InvalidArgumentException('Nama supplier wajib diisi.');
         }
 
-        $code = trim((string) ($row['code'] ?? '')) ?: 'IMP-SUP-'.str_pad((string) ($index + 1), 4, '0', STR_PAD_LEFT);
+        $code = trim((string) ($row['code'] ?? '')) ?: $this->codeGenerator->resolve('supplier', null, 'suppliers', 'code');
 
         Supplier::query()->updateOrCreate(['code' => $code], [
             'name' => $name,
@@ -249,20 +282,34 @@ class ImportExportService
         }
 
         $defaults = $this->medicineDefaults();
-        $barcode = trim((string) ($row['barcode'] ?? '')) ?: 'IMP-MED-'.str_pad((string) ($index + 1), 5, '0', STR_PAD_LEFT);
+        $barcode = trim((string) ($row['barcode'] ?? '')) ?: $this->codeGenerator->barcode('product', null, 'medicines', 'internal_barcode');
+        $existingMedicine = Medicine::query()->where('barcode', $barcode)->first();
+        $code = trim((string) ($row['code'] ?? '')) ?: ($existingMedicine?->code ?: $this->codeGenerator->resolve('product', null, 'medicines', 'code'));
 
         Medicine::query()->updateOrCreate(['barcode' => $barcode], [
+            'code' => $code,
+            'internal_barcode' => $barcode,
+            'product_type' => $row['product_type'] ?? 'medicine',
             'name' => $name,
             'generic_name' => $row['generic_name'] ?? null,
+            'brand' => $row['brand'] ?? null,
+            'manufacturer_barcode' => $row['manufacturer_barcode'] ?? null,
             'medicine_category_id' => $row['medicine_category_id'] ?? $defaults['category_id'],
             'medicine_group_id' => $row['medicine_group_id'] ?? $defaults['group_id'],
             'dosage_form_id' => $row['dosage_form_id'] ?? $defaults['dosage_form_id'],
             'medicine_unit_id' => $row['medicine_unit_id'] ?? $defaults['unit_id'],
+            'base_unit_id' => $row['base_unit_id'] ?? ($row['medicine_unit_id'] ?? $defaults['unit_id']),
+            'purchase_unit_id' => $row['purchase_unit_id'] ?? ($row['medicine_unit_id'] ?? $defaults['unit_id']),
+            'selling_unit_id' => $row['selling_unit_id'] ?? ($row['medicine_unit_id'] ?? $defaults['unit_id']),
+            'allow_fraction_sale' => filter_var($row['allow_fraction_sale'] ?? true, FILTER_VALIDATE_BOOLEAN),
             'medicine_manufacturer_id' => $row['medicine_manufacturer_id'] ?? $defaults['manufacturer_id'],
-            'purchase_price' => (float) ($row['purchase_price'] ?? 0),
-            'selling_price' => (float) ($row['selling_price'] ?? 0),
-            'margin_percent' => (float) ($row['margin_percent'] ?? 0),
-            'tax_percent' => (float) ($row['tax_percent'] ?? 0),
+            'purchase_price' => $existingMedicine?->purchase_price ?? 0,
+            'manual_cost_reference' => $this->numericValue($row['manual_cost_reference'] ?? null, $existingMedicine?->manual_cost_reference),
+            'manual_cost_reference_notes' => $row['manual_cost_reference_notes'] ?? $existingMedicine?->manual_cost_reference_notes,
+            'selling_price' => $this->numericValue($row['selling_price'] ?? null, 0),
+            'margin_percent' => $this->numericValue($row['margin_percent'] ?? null, 0),
+            'tax_percent' => 0,
+            'tax_class' => $row['tax_class'] ?? $existingMedicine?->tax_class?->value ?? 'taxable',
             'minimum_stock' => (int) ($row['minimum_stock'] ?? 0),
             'status' => trim((string) ($row['status'] ?? '')) ?: MedicineStatus::Active->value,
         ]);
@@ -280,6 +327,26 @@ class ImportExportService
             'unit_id' => MedicineUnit::query()->value('id') ?? MedicineUnit::query()->create(['code' => 'PCS', 'name' => 'Pieces', 'symbol' => 'pcs', 'status' => MedicineStatus::Active])->id,
             'manufacturer_id' => MedicineManufacturer::query()->value('id'),
         ];
+    }
+
+    private function numericValue(mixed $value, mixed $fallback = null): ?float
+    {
+        if ($value === null || $value === '') {
+            return $fallback === null ? null : (float) $fallback;
+        }
+
+        $text = trim((string) $value);
+
+        if (str_contains($text, ',')) {
+            $text = str_replace('.', '', $text);
+            $text = str_replace(',', '.', $text);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $text) === 1) {
+            $text = str_replace('.', '', $text);
+        }
+
+        $text = preg_replace('/[^0-9.-]/', '', $text) ?? '';
+
+        return $text === '' ? ($fallback === null ? null : (float) $fallback) : (float) $text;
     }
 
     private function pdfText(string $text): string

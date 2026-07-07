@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\MedicineStatus;
+use App\Enums\ProductType;
 use App\Models\DosageForm;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
@@ -89,10 +90,20 @@ class MedicineTest extends TestCase
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
-            ->postJson(route('medicines.store'), $this->medicinePayload($references))
+            ->postJson(route('medicines.store'), $this->medicinePayload($references, [
+                'manual_cost_reference' => '15.000',
+                'manual_cost_reference_notes' => 'Harga acuan sebelum pembelian pertama.',
+            ]))
             ->assertCreated()
             ->assertJsonPath('data.barcode', '899000000010')
-            ->assertJsonPath('data.name', 'Amoxicillin 500 mg');
+            ->assertJsonPath('data.name', 'Amoxicillin 500 mg')
+            ->assertJsonPath('data.purchase_price', 0)
+            ->assertJsonPath('data.manual_cost_reference', 15000)
+            ->assertJsonPath('data.cost_reference.source', 'manual')
+            ->assertJsonPath('data.cost_reference.value', 15000)
+            ->assertJsonPath('data.selling_price', 15000)
+            ->assertJsonPath('data.margin_percent', 25)
+            ->assertJsonPath('data.tax_percent', 0);
 
         $medicine = Medicine::query()->where('barcode', '899000000010')->firstOrFail();
 
@@ -107,19 +118,45 @@ class MedicineTest extends TestCase
             ->putJson(route('medicines.update', $medicine), $this->medicinePayload($references, [
                 'barcode' => '899000000011',
                 'name' => 'Amoxicillin Updated',
-                'selling_price' => 18000,
-                'margin_percent' => 50,
+                'purchase_price' => 18000,
+                'manual_cost_reference' => '18.000',
+                'manual_cost_reference_notes' => 'Harga acuan manual diperbarui.',
+                'selling_price' => 25000,
+                'margin_percent' => 38.89,
+                'tax_percent' => 11,
                 'status' => MedicineStatus::Inactive->value,
             ]))
             ->assertOk()
             ->assertJsonPath('data.barcode', '899000000011')
-            ->assertJsonPath('data.status', MedicineStatus::Inactive->value);
+            ->assertJsonPath('data.status', MedicineStatus::Inactive->value)
+            ->assertJsonPath('data.purchase_price', 0)
+            ->assertJsonPath('data.manual_cost_reference', 18000)
+            ->assertJsonPath('data.cost_reference.source', 'manual')
+            ->assertJsonPath('data.cost_reference.value', 18000)
+            ->assertJsonPath('data.selling_price', 25000)
+            ->assertJsonPath('data.margin_percent', 38.89)
+            ->assertJsonPath('data.tax_percent', 0);
 
         $medicine->refresh();
 
         $this->assertSame('Amoxicillin Updated', $medicine->name);
-        $this->assertSame('18000.00', $medicine->selling_price);
-        $this->assertSame('50.00', $medicine->margin_percent);
+        $this->assertSame('0.00', $medicine->purchase_price);
+        $this->assertSame('18000.00', $medicine->manual_cost_reference);
+        $this->assertSame('25000.00', $medicine->selling_price);
+        $this->assertSame('38.89', $medicine->margin_percent);
+        $this->assertSame('0.00', $medicine->tax_percent);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('medicines.show', $medicine))
+            ->assertOk()
+            ->assertJsonPath('data.purchase_price', 0)
+            ->assertJsonPath('data.manual_cost_reference', 18000)
+            ->assertJsonPath('data.cost_reference.source', 'manual')
+            ->assertJsonPath('data.cost_reference.value', 18000)
+            ->assertJsonPath('data.selling_price', 25000)
+            ->assertJsonPath('data.margin_percent', 38.89)
+            ->assertJsonPath('data.tax_percent', 0);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -148,6 +185,51 @@ class MedicineTest extends TestCase
             ->postJson(route('medicines.store'), $this->medicinePayload($references))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('barcode');
+    }
+
+    public function test_non_medicine_product_can_be_created_without_medicine_specific_fields(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $payload = $this->medicinePayload($references, [
+            'barcode' => '899000000020',
+            'name' => 'Tensimeter Digital',
+            'product_type' => ProductType::MedicalDevice->value,
+            'classification' => 'alkes',
+            'generic_name' => 'Tidak relevan',
+            'uses_batch' => false,
+            'uses_expiry' => false,
+            'requires_prescription' => true,
+        ]);
+
+        unset($payload['medicine_group_id'], $payload['dosage_form_id']);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('medicines.store'), $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.product_type', ProductType::MedicalDevice->value)
+            ->assertJsonPath('data.generic_name', null)
+            ->assertJsonPath('data.requires_prescription', false)
+            ->assertJsonPath('data.uses_batch', false)
+            ->assertJsonPath('data.uses_expiry', false);
+
+        $product = Medicine::query()->where('barcode', '899000000020')->firstOrFail();
+
+        $this->assertSame(ProductType::MedicalDevice, $product->product_type);
+        $this->assertNull($product->generic_name);
+        $this->assertFalse($product->requires_prescription);
+        $this->assertNotNull($product->medicine_group_id);
+        $this->assertNotNull($product->dosage_form_id);
+        $this->assertDatabaseHas('medicine_groups', [
+            'id' => $product->medicine_group_id,
+            'code' => 'PRODUCT-GENERAL',
+            'requires_prescription' => false,
+        ]);
+        $this->assertDatabaseHas('dosage_forms', [
+            'id' => $product->dosage_form_id,
+            'code' => 'N/A',
+        ]);
     }
 
     public function test_medicine_datatables_return_json(): void

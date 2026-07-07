@@ -23,7 +23,7 @@ class UpdateMedicalExaminationRequest extends StoreMedicalExaminationRequest
         $examination = $this->route('examination');
 
         return $this->baseRules([
-            'examination_number' => ['required', 'string', 'max:100', Rule::unique('medical_examinations', 'examination_number')->ignore($examination->id)],
+            'examination_number' => ['nullable', 'string', 'max:100', Rule::unique('medical_examinations', 'examination_number')->ignore($examination->id)],
             'status' => ['required', Rule::in([MedicalExaminationStatus::Draft->value])],
         ]);
     }

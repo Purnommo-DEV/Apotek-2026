@@ -3,16 +3,20 @@
 namespace Tests\Feature;
 
 use App\Enums\PurchaseStatus;
+use App\Enums\ProductType;
 use App\Enums\StockMovementType;
+use App\Enums\TaxClass;
 use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\MedicineUnit;
+use App\Models\MedicineUnitConversion;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Role;
-use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\ProductGenericSupport;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,7 +57,7 @@ class PurchaseTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.purchase_number', 'PO-000001')
             ->assertJsonPath('data.status', PurchaseStatus::Draft->value)
-            ->assertJsonPath('data.grand_total', '99900.00');
+            ->assertJsonPath('data.grand_total', '90000.00');
 
         $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
 
@@ -61,8 +65,8 @@ class PurchaseTest extends TestCase
             'id' => $purchase->id,
             'subtotal' => 100000,
             'discount_total' => 10000,
-            'tax_total' => 9900,
-            'grand_total' => 99900,
+            'tax_total' => 0,
+            'grand_total' => 90000,
         ]);
 
         $this->actingAs($actor)
@@ -79,12 +83,12 @@ class PurchaseTest extends TestCase
             ]))
             ->assertOk()
             ->assertJsonPath('data.purchase_number', 'PO-000002')
-            ->assertJsonPath('data.grand_total', '55500.00');
+            ->assertJsonPath('data.grand_total', '50000.00');
 
         $purchase->refresh();
 
         $this->assertSame('PO-000002', $purchase->purchase_number);
-        $this->assertSame('55500.00', $purchase->grand_total);
+        $this->assertSame('50000.00', $purchase->grand_total);
         $this->assertSame(1, $purchase->items()->count());
 
         $this->actingAs($actor)
@@ -143,6 +147,101 @@ class PurchaseTest extends TestCase
         $this->assertSame($stock->id, $item->medicine_stock_id);
     }
 
+    public function test_purchase_non_batch_non_expiry_product_without_batch_and_expired_uses_internal_defaults(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $references['medicine']->forceFill([
+            'product_type' => ProductType::MedicalDevice,
+            'classification' => 'alkes',
+            'uses_batch' => false,
+            'uses_expiry' => false,
+            'tax_class' => TaxClass::NonTaxable,
+        ])->save();
+        $item = $this->itemPayload($references, [
+            'discount_percent' => 0,
+        ]);
+
+        unset($item['batch_number'], $item['expired_at']);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'items' => [$item],
+            ]))
+            ->assertCreated();
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+        $purchaseItem = $purchase->items()->firstOrFail();
+
+        $this->assertSame(ProductGenericSupport::DEFAULT_BATCH_NUMBER, $purchaseItem->batch_number);
+        $this->assertSame(ProductGenericSupport::DEFAULT_EXPIRY_DATE, $purchaseItem->expired_at?->toDateString());
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), [
+                'notes' => 'Produk non-expiry diterima.',
+            ])
+            ->assertOk();
+
+        $stock = MedicineStock::query()
+            ->where('branch_id', $references['branch']->id)
+            ->where('medicine_id', $references['medicine']->id)
+            ->where('batch_number', ProductGenericSupport::DEFAULT_BATCH_NUMBER)
+            ->firstOrFail();
+
+        $this->assertSame(ProductGenericSupport::DEFAULT_EXPIRY_DATE, $stock->expired_at?->toDateString());
+        $this->assertSame('10.00', $stock->quantity);
+    }
+
+    public function test_product_purchase_history_exposes_traceable_last_purchase(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'supplier_invoice_number' => 'FAKTUR-TRACE-001',
+                'invoice_date' => '2026-06-28',
+                'received_date' => '2026-06-30',
+                'items' => [
+                    $this->itemPayload($references, [
+                        'batch_number' => 'TRACE-001',
+                        'expired_at' => '2027-12-31',
+                        'quantity' => 7,
+                        'unit_price' => 13500,
+                        'discount_percent' => 5,
+                    ]),
+                ],
+            ]))
+            ->assertCreated();
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), [
+                'notes' => 'Diterima untuk trace history.',
+            ])
+            ->assertOk();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('products.purchase-history', ['medicine' => $references['medicine']]))
+            ->assertOk()
+            ->assertJsonPath('data.latest.invoice_number', 'FAKTUR-TRACE-001')
+            ->assertJsonPath('data.latest.supplier_id', $references['supplier']->id)
+            ->assertJsonPath('data.latest.purchase_date', '2026-06-28')
+            ->assertJsonPath('data.latest.received_date', '2026-06-30')
+            ->assertJsonPath('data.latest.quantity', '7.00')
+            ->assertJsonPath('data.latest.unit_price', '13500.00')
+            ->assertJsonPath('data.latest.discount_percent', '5.00')
+            ->assertJsonPath('data.latest.batch_number', 'TRACE-001')
+            ->assertJsonPath('data.latest.expired_at', '2027-12-31')
+            ->assertJsonCount(1, 'data.history');
+    }
+
     public function test_purchase_cannot_be_received_twice(): void
     {
         $actor = $this->superAdmin();
@@ -178,6 +277,198 @@ class PurchaseTest extends TestCase
             ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('items');
+    }
+
+    public function test_supplier_invoice_number_must_be_unique(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'supplier_invoice_number' => 'INV-SUP-001',
+            ]))
+            ->assertCreated();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'purchase_number' => 'PO-000002',
+                'supplier_invoice_number' => 'INV-SUP-001',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('supplier_invoice_number');
+    }
+
+    public function test_purchase_invoice_metadata_charges_and_payment_allocation_are_persisted(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'supplier_invoice_number' => 'INV-SUP-010',
+                'delivery_note_number' => 'SJ-010',
+                'invoice_date' => '2026-06-28',
+                'received_date' => '2026-06-30',
+                'due_date' => '2026-07-30',
+                'salesman_name' => 'Budi Supplier',
+                'payment_method' => 'transfer',
+                'cash_amount' => 50000,
+                'bank_amount' => 25000,
+                'admin_fee' => 2500,
+                'shipping_cost' => 7500,
+                'payment_reference_number' => 'TRX-010',
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.supplier_invoice_number', 'INV-SUP-010')
+            ->assertJsonPath('data.delivery_note_number', 'SJ-010')
+            ->assertJsonPath('data.invoice_date', '2026-06-28')
+            ->assertJsonPath('data.received_date', '2026-06-30')
+            ->assertJsonPath('data.due_date', '2026-07-30')
+            ->assertJsonPath('data.admin_fee', '2500.00')
+            ->assertJsonPath('data.shipping_cost', '7500.00')
+            ->assertJsonPath('data.grand_total', '100000.00')
+            ->assertJsonPath('data.paid_amount', '75000.00')
+            ->assertJsonPath('data.cash_amount', '50000.00')
+            ->assertJsonPath('data.bank_amount', '25000.00')
+            ->assertJsonPath('data.payment_status', 'partial');
+
+        $this->assertDatabaseHas('purchase_orders', [
+            'purchase_number' => 'PO-000001',
+            'supplier_invoice_number' => 'INV-SUP-010',
+            'delivery_note_number' => 'SJ-010',
+            'admin_fee' => 2500,
+            'shipping_cost' => 7500,
+            'grand_total' => 100000,
+            'paid_amount' => 75000,
+            'cash_amount' => 50000,
+            'bank_amount' => 25000,
+        ]);
+    }
+
+    public function test_purchase_edit_preserves_existing_payment_when_payment_fields_are_blank(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'payment_method' => 'transfer',
+                'cash_amount' => 25000,
+                'bank_amount' => 50000,
+                'payment_reference_number' => 'TRX-KEEP-001',
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.payment_status', 'partial')
+            ->assertJsonPath('data.paid_amount', '75000.00');
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+        $payload = $this->purchasePayload($references, [
+            'notes' => 'Edit metadata tanpa mengubah pembayaran.',
+        ]);
+
+        unset(
+            $payload['payment_method'],
+            $payload['paid_amount'],
+            $payload['cash_amount'],
+            $payload['bank_amount'],
+            $payload['payment_reference_number']
+        );
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->putJson(route('purchases.update', $purchase), $payload)
+            ->assertOk()
+            ->assertJsonPath('data.payment_method', 'transfer')
+            ->assertJsonPath('data.payment_status', 'partial')
+            ->assertJsonPath('data.paid_amount', '75000.00')
+            ->assertJsonPath('data.cash_amount', '25000.00')
+            ->assertJsonPath('data.bank_amount', '50000.00')
+            ->assertJsonPath('data.payment_reference_number', 'TRX-KEEP-001');
+
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $purchase->id,
+            'payment_method' => 'transfer',
+            'payment_status' => 'partial',
+            'paid_amount' => 75000,
+            'cash_amount' => 25000,
+            'bank_amount' => 50000,
+            'payment_reference_number' => 'TRX-KEEP-001',
+        ]);
+    }
+
+    public function test_purchase_uses_unit_conversion_when_receiving_stock(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $supplier = Supplier::factory()->create();
+        $baseUnit = MedicineUnit::factory()->create(['code' => 'PCS', 'symbol' => 'PCS']);
+        $boxUnit = MedicineUnit::factory()->create(['code' => 'BOX', 'symbol' => 'BOX']);
+        $medicine = Medicine::factory()->create([
+            'medicine_unit_id' => $baseUnit->id,
+            'base_unit_id' => $baseUnit->id,
+            'purchase_unit_id' => $boxUnit->id,
+            'purchase_price' => 100000,
+            'tax_percent' => 0,
+            'tax_class' => TaxClass::NonTaxable->value,
+        ]);
+        MedicineUnitConversion::query()->create([
+            'medicine_id' => $medicine->id,
+            'unit_id' => $boxUnit->id,
+            'base_unit_id' => $baseUnit->id,
+            'conversion_factor' => 100,
+            'is_purchase_unit' => true,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload([
+                'branch' => $branch,
+                'supplier' => $supplier,
+                'medicine' => $medicine,
+            ], [
+                'purchase_number' => null,
+                'items' => [
+                    $this->itemPayload(['medicine' => $medicine], [
+                        'unit_id' => $boxUnit->id,
+                        'quantity' => 2,
+                        'unit_price' => 100000,
+                        'discount_percent' => 0,
+                        'tax_percent' => 0,
+                    ]),
+                ],
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.purchase_number', 'PO-20260629-000001');
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-20260629-000001')->firstOrFail();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), [
+                'notes' => 'Barang diterima.',
+            ])
+            ->assertOk();
+
+        $stock = MedicineStock::query()
+            ->where('branch_id', $branch->id)
+            ->where('medicine_id', $medicine->id)
+            ->where('batch_number', 'BATCH-001')
+            ->firstOrFail();
+
+        $this->assertSame('200.00', $stock->quantity);
+        $this->assertDatabaseHas('purchase_order_items', [
+            'purchase_order_id' => $purchase->id,
+            'unit_id' => $boxUnit->id,
+            'quantity' => 2,
+            'base_quantity' => 200,
+            'base_received_quantity' => 200,
+        ]);
     }
 
     public function test_purchase_datatable_returns_json(): void

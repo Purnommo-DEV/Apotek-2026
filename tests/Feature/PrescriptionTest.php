@@ -6,11 +6,13 @@ use App\Enums\PrescriptionStatus;
 use App\Models\Branch;
 use App\Models\Doctor;
 use App\Models\Medicine;
+use App\Models\MedicineStock;
 use App\Models\Patient;
 use App\Models\Pharmacist;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\Role;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -169,6 +171,40 @@ class PrescriptionTest extends TestCase
             ]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('items');
+    }
+
+    public function test_prescription_rejects_quantity_above_stock_when_stock_policy_denies_minus_stock(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        SystemSetting::query()->updateOrCreate([
+            'key' => 'stock_minus_policy',
+        ], [
+            'group' => 'inventory',
+            'label' => 'Policy Stock Minus',
+            'type' => 'select',
+            'value' => 'deny',
+            'options' => ['deny', 'approval', 'allow'],
+            'sort_order' => 50,
+        ]);
+        MedicineStock::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'medicine_id' => $references['medicine']->id,
+            'quantity' => 2,
+            'expired_at' => now()->addYear()->toDateString(),
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('prescriptions.store'), $this->prescriptionPayload($references, [
+                'items' => [
+                    $this->itemPayload($references, [
+                        'quantity' => 3,
+                    ]),
+                ],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.quantity');
     }
 
     public function test_prescription_datatable_returns_json(): void

@@ -29,6 +29,8 @@ class SupplierFactory extends Factory
             'province' => fake()->state(),
             'postal_code' => fake()->postcode(),
             'tax_number' => fake()->numerify('##.###.###.#-###.###'),
+            'is_pkp' => false,
+            'default_tax_mode' => null,
             'payment_term_days' => fake()->randomElement([0, 7, 14, 30]),
             'status' => SupplierStatus::Active,
             'notes' => null,

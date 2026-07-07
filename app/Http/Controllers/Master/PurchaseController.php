@@ -12,9 +12,15 @@ use App\Http\Requests\Purchase\StorePurchaseRequest;
 use App\Http\Requests\Purchase\UpdatePurchaseRequest;
 use App\Models\Branch;
 use App\Models\Medicine;
+use App\Models\MedicineUnit;
+use App\Models\ProductPriceHistory;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Supplier;
+use App\Services\Foundation\CostReferenceEngine;
+use App\Services\Foundation\PolicyEngine;
+use App\Services\Foundation\PricingEngine;
+use App\Services\Foundation\TaxEngine;
 use App\Services\Master\PurchaseService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
@@ -25,9 +31,22 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PurchaseController extends Controller
 {
-    public function index(): View
+    public function index(PolicyEngine $policyEngine, CostReferenceEngine $costReferenceEngine): View
     {
         Gate::authorize('viewAny', PurchaseOrder::class);
+
+        $suppliers = Supplier::query()
+            ->where('status', SupplierStatus::Active)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'tax_number', 'is_pkp', 'default_tax_mode']);
+        $medicines = Medicine::query()
+            ->with(['unit:id,name,symbol', 'baseUnit:id,name,symbol', 'purchaseUnit:id,name,symbol'])
+            ->where('status', MedicineStatus::Active)
+            ->orderBy('name')
+            ->get(['id', 'barcode', 'internal_barcode', 'manufacturer_barcode', 'code', 'name', 'medicine_unit_id', 'base_unit_id', 'purchase_unit_id', 'manual_cost_reference', 'tax_class', 'uses_batch', 'uses_expiry']);
+        $medicines->each(function (Medicine $medicine) use ($costReferenceEngine): void {
+            $medicine->setAttribute('last_purchase_price_for_purchase', $costReferenceEngine->costFor($medicine) ?? 0);
+        });
 
         return view('master.purchases.index', [
             'statuses' => PurchaseStatus::cases(),
@@ -35,15 +54,20 @@ class PurchaseController extends Controller
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
-            'suppliers' => Supplier::query()
-                ->where('status', SupplierStatus::Active)
-                ->orderBy('name')
-                ->get(['id', 'code', 'name']),
-            'medicines' => Medicine::query()
-                ->with('unit:id,name,symbol')
+            'suppliers' => $suppliers,
+            'medicines' => $medicines,
+            'units' => MedicineUnit::query()
                 ->where('status', MedicineStatus::Active)
                 ->orderBy('name')
-                ->get(['id', 'barcode', 'name', 'medicine_unit_id', 'purchase_price', 'tax_percent']),
+                ->get(['id', 'code', 'name', 'symbol']),
+            'purchaseTaxConfig' => [
+                'enabled' => $policyEngine->purchaseTaxEnabled(),
+                'overrideEnabled' => $policyEngine->taxOverrideEnabled(),
+                'policy' => $policyEngine->purchaseTaxPolicy(),
+                'percent' => $policyEngine->defaultPurchaseTaxPercent(),
+                'rounding' => $policyEngine->taxRoundingMethod(),
+                'precision' => $policyEngine->taxDecimalPrecision(),
+            ],
         ]);
     }
 
@@ -56,19 +80,212 @@ class PurchaseController extends Controller
             $request->string('branch_id')->toString(),
             $request->string('supplier_id')->toString()
         ))
-            ->addColumn('purchase_date_label', fn (PurchaseOrder $purchase): string => $purchase->purchase_date?->format('d/m/Y') ?? '-')
+            ->addColumn('purchase_date_label', fn (PurchaseOrder $purchase): string => date_id($purchase->purchase_date))
+            ->addColumn('supplier_invoice_number_label', fn (PurchaseOrder $purchase): string => $purchase->supplier_invoice_number ?: '-')
+            ->addColumn('invoice_date_label', fn (PurchaseOrder $purchase): string => date_id($purchase->invoice_date))
+            ->addColumn('due_date_label', fn (PurchaseOrder $purchase): string => date_id($purchase->due_date))
             ->addColumn('branch_name', fn (PurchaseOrder $purchase): string => $purchase->branch?->name ?? '-')
             ->addColumn('supplier_name', fn (PurchaseOrder $purchase): string => $purchase->supplier?->name ?? '-')
             ->addColumn('subtotal_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->subtotal))
             ->addColumn('discount_total_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->discount_total))
             ->addColumn('tax_total_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->tax_total))
             ->addColumn('grand_total_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->grand_total))
+            ->addColumn('cash_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->cash_amount))
+            ->addColumn('bank_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->bank_amount))
+            ->addColumn('payment_method_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentMethodLabel($purchase->payment_method))
+            ->addColumn('payment_status_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentStatusLabel($purchase->payment_status))
+            ->addColumn('paid_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->paid_amount))
             ->addColumn('status_label', fn (PurchaseOrder $purchase): string => $purchase->status->label())
             ->addColumn('received_at_label', fn (PurchaseOrder $purchase): string => $this->dateTimeValue($purchase->received_at))
             ->addColumn('can_edit', fn (PurchaseOrder $purchase): bool => $purchase->isDraft() && $request->user()->can('update', $purchase))
             ->addColumn('can_receive', fn (PurchaseOrder $purchase): bool => $purchase->isDraft() && $request->user()->can('receive', $purchase))
             ->addColumn('can_delete', fn (PurchaseOrder $purchase): bool => $purchase->isDraft() && $request->user()->can('delete', $purchase))
             ->toJson();
+    }
+
+    public function supplierComparison(Medicine $medicine, PricingEngine $pricingEngine): JsonResponse
+    {
+        Gate::authorize('viewAny', PurchaseOrder::class);
+
+        return response()->json([
+            'data' => $pricingEngine->supplierComparison($medicine->id)
+                ->map(fn ($productSupplier): array => [
+                    'supplier_id' => $productSupplier->supplier_id,
+                    'supplier_code' => $productSupplier->supplier?->code,
+                    'supplier_name' => $productSupplier->supplier?->name,
+                    'last_purchase_price' => $productSupplier->last_purchase_price,
+                    'last_purchase_price_label' => $this->nullableMoney($productSupplier->last_purchase_price),
+                    'average_purchase_price' => $productSupplier->average_purchase_price,
+                    'average_purchase_price_label' => $this->nullableMoney($productSupplier->average_purchase_price),
+                    'lowest_purchase_price' => $productSupplier->lowest_purchase_price,
+                    'lowest_purchase_price_label' => $this->nullableMoney($productSupplier->lowest_purchase_price),
+                    'last_purchase_date' => $productSupplier->last_purchase_date?->toDateString(),
+                    'last_purchase_date_label' => date_id($productSupplier->last_purchase_date),
+                    'lead_time_days' => $productSupplier->lead_time_days,
+                    'is_favorite' => $productSupplier->is_favorite,
+                    'priority_score' => $productSupplier->priority_score,
+                    'status' => $productSupplier->status,
+                ])
+                ->values(),
+        ]);
+    }
+
+    public function priceHistory(Medicine $medicine): JsonResponse
+    {
+        Gate::authorize('viewAny', PurchaseOrder::class);
+
+        return response()->json([
+            'data' => ProductPriceHistory::query()
+                ->with([
+                    'supplier:id,code,name',
+                    'purchaseOrder:id,purchase_number',
+                    'changer:id,name',
+                ])
+                ->where('medicine_id', $medicine->id)
+                ->whereNotNull('purchase_order_id')
+                ->whereNotNull('purchase_order_item_id')
+                ->whereHas('purchaseOrder', fn ($query) => $query->where('status', PurchaseStatus::Received->value))
+                ->latest('effective_date')
+                ->latest('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (ProductPriceHistory $history): array => [
+                    'id' => $history->id,
+                    'supplier_id' => $history->supplier_id,
+                    'supplier_name' => $history->supplier?->name,
+                    'supplier_code' => $history->supplier?->code,
+                    'purchase_number' => $history->purchaseOrder?->purchase_number,
+                    'old_purchase_price' => $history->old_purchase_price,
+                    'old_purchase_price_label' => $this->nullableMoney($history->old_purchase_price),
+                    'new_purchase_price' => $history->new_purchase_price,
+                    'new_purchase_price_label' => $this->nullableMoney($history->new_purchase_price),
+                    'recommended_selling_price' => $history->recommended_selling_price,
+                    'recommended_selling_price_label' => $this->nullableMoney($history->recommended_selling_price),
+                    'effective_date' => $history->effective_date?->toDateString(),
+                    'effective_date_label' => date_id($history->effective_date),
+                    'changed_by_name' => $history->changer?->name,
+                    'change_notes' => $history->change_notes,
+                ])
+                ->values(),
+        ]);
+    }
+
+    public function taxPreview(Request $request, TaxEngine $taxEngine): JsonResponse
+    {
+        Gate::authorize('viewAny', PurchaseOrder::class);
+
+        $validated = $request->validate([
+            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'admin_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'paid_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'cash_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'bank_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'items' => ['nullable', 'array'],
+            'items.*.row_index' => ['required_with:items', 'integer', 'min:0'],
+            'items.*.medicine_id' => ['nullable', 'integer', 'exists:medicines,id'],
+            'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $supplier = filled($validated['supplier_id'] ?? null)
+            ? Supplier::query()->find((int) $validated['supplier_id'])
+            : null;
+        $medicineIds = collect($validated['items'] ?? [])->pluck('medicine_id')->filter()->unique()->values();
+        $medicines = Medicine::query()
+            ->whereIn('id', $medicineIds)
+            ->get()
+            ->keyBy('id');
+        $totals = [
+            'subtotal' => 0.0,
+            'discount_total' => 0.0,
+            'tax_base_total' => 0.0,
+            'tax_total' => 0.0,
+            'item_total' => 0.0,
+            'total_qty' => 0.0,
+        ];
+        $lines = [];
+
+        foreach ($validated['items'] ?? [] as $item) {
+            $medicine = $medicines->get((int) ($item['medicine_id'] ?? 0));
+            $quantity = round((float) ($item['quantity'] ?? 0), 2);
+            $unitPrice = round((float) ($item['unit_price'] ?? 0), 2);
+            $discountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
+            $subtotal = round($quantity * $unitPrice, 2);
+            $discountAmount = round($subtotal * ($discountPercent / 100), 2);
+            $amountAfterDiscount = max(round($subtotal - $discountAmount, 2), 0);
+            $tax = $medicine instanceof Medicine && $supplier instanceof Supplier
+                ? $taxEngine->purchaseLine($medicine, $supplier, $amountAfterDiscount)
+                : $taxEngine->calculate($amountAfterDiscount, 0, TaxEngine::MODE_NONE);
+
+            $totals['subtotal'] += $subtotal;
+            $totals['discount_total'] += $discountAmount;
+            $totals['tax_base_total'] += $tax['tax_base'];
+            $totals['tax_total'] += $tax['tax_amount'];
+            $totals['item_total'] += $tax['line_total'];
+            $totals['total_qty'] += $quantity;
+            $lines[] = [
+                'row_index' => (int) $item['row_index'],
+                'subtotal' => $subtotal,
+                'subtotal_label' => $this->money($subtotal),
+                'discount_amount' => $discountAmount,
+                'discount_amount_label' => $this->money($discountAmount),
+                'tax_base' => $tax['tax_base'],
+                'tax_base_label' => $this->money($tax['tax_base']),
+                'tax_percent' => $tax['tax_percent'],
+                'tax_mode' => $tax['tax_mode'],
+                'tax_amount' => $tax['tax_amount'],
+                'tax_amount_label' => $this->money($tax['tax_amount']),
+                'line_total' => $tax['line_total'],
+                'line_total_label' => $this->money($tax['line_total']),
+                'tax_info' => $tax['tax_mode'] === TaxEngine::MODE_NONE ? 'Non Tax' : 'PPN '.number($tax['tax_percent'], 2).'% - '.$this->taxModeLabel($tax['tax_mode']),
+            ];
+        }
+
+        $adminFee = round((float) ($validated['admin_fee'] ?? 0), 2);
+        $shippingCost = round((float) ($validated['shipping_cost'] ?? 0), 2);
+        $grandTotal = round($totals['item_total'] + $adminFee + $shippingCost, 2);
+        $cashAmount = round((float) ($validated['cash_amount'] ?? 0), 2);
+        $bankAmount = round((float) ($validated['bank_amount'] ?? 0), 2);
+        $allocation = round($cashAmount + $bankAmount, 2);
+        $paidAmount = $allocation > 0 ? $allocation : round((float) ($validated['paid_amount'] ?? 0), 2);
+        $paidAmount = min($paidAmount, $grandTotal);
+        $outstanding = max(round($grandTotal - $paidAmount, 2), 0);
+
+        return response()->json([
+            'data' => [
+                'items' => $lines,
+                'item_count' => count($lines),
+                'total_qty' => round($totals['total_qty'], 2),
+                'total_qty_label' => number($totals['total_qty'], 2),
+                'subtotal' => round($totals['subtotal'], 2),
+                'subtotal_label' => $this->money($totals['subtotal']),
+                'discount_total' => round($totals['discount_total'], 2),
+                'discount_total_label' => $this->money($totals['discount_total']),
+                'tax_base_total' => round($totals['tax_base_total'], 4),
+                'tax_base_total_label' => $this->money($totals['tax_base_total']),
+                'tax_total' => round($totals['tax_total'], 4),
+                'tax_total_label' => $this->money($totals['tax_total']),
+                'item_total' => round($totals['item_total'], 2),
+                'item_total_label' => $this->money($totals['item_total']),
+                'admin_fee' => $adminFee,
+                'admin_fee_label' => $this->money($adminFee),
+                'shipping_cost' => $shippingCost,
+                'shipping_cost_label' => $this->money($shippingCost),
+                'grand_total' => $grandTotal,
+                'grand_total_label' => $this->money($grandTotal),
+                'paid_amount' => $paidAmount,
+                'paid_amount_label' => $this->money($paidAmount),
+                'cash_amount' => $cashAmount,
+                'cash_amount_label' => $this->money($cashAmount),
+                'bank_amount' => $bankAmount,
+                'bank_amount_label' => $this->money($bankAmount),
+                'outstanding_amount' => $outstanding,
+                'outstanding_amount_label' => $this->money($outstanding),
+                'payment_status_label' => $paidAmount <= 0 ? 'Belum Bayar' : ($paidAmount >= $grandTotal ? 'Lunas' : 'Sebagian'),
+            ],
+        ]);
     }
 
     public function store(StorePurchaseRequest $request, PurchaseService $purchaseService): JsonResponse
@@ -86,7 +303,7 @@ class PurchaseController extends Controller
         Gate::authorize('view', $purchase);
 
         return response()->json([
-            'data' => $this->payload($purchase->load(['branch', 'supplier', 'creator', 'receiver', 'items.medicine.unit', 'items.stock'])),
+            'data' => $this->payload($purchase->load(['branch', 'supplier', 'creator', 'receiver', 'items.medicine.unit', 'items.unit', 'items.stock'])),
         ]);
     }
 
@@ -135,17 +352,43 @@ class PurchaseController extends Controller
             'supplier_name' => $purchase->supplier?->name,
             'supplier_code' => $purchase->supplier?->code,
             'purchase_number' => $purchase->purchase_number,
+            'supplier_invoice_number' => $purchase->supplier_invoice_number,
+            'delivery_note_number' => $purchase->delivery_note_number,
             'purchase_date' => $purchase->purchase_date?->toDateString(),
-            'purchase_date_label' => $purchase->purchase_date?->format('d/m/Y'),
+            'purchase_date_label' => date_id($purchase->purchase_date),
+            'invoice_date' => $purchase->invoice_date?->toDateString(),
+            'invoice_date_label' => date_id($purchase->invoice_date),
+            'received_date' => $purchase->received_date?->toDateString(),
+            'received_date_label' => date_id($purchase->received_date),
+            'due_date' => $purchase->due_date?->toDateString(),
+            'due_date_label' => date_id($purchase->due_date),
+            'salesman_name' => $purchase->salesman_name,
             'received_at' => $this->dateTimeValue($purchase->received_at),
             'subtotal' => $purchase->subtotal,
             'subtotal_label' => $this->money($purchase->subtotal),
             'discount_total' => $purchase->discount_total,
             'discount_total_label' => $this->money($purchase->discount_total),
+            'tax_base_total' => $this->decimalValue($this->taxBaseTotal($purchase)),
+            'tax_base_total_label' => $this->money($this->taxBaseTotal($purchase)),
             'tax_total' => $purchase->tax_total,
             'tax_total_label' => $this->money($purchase->tax_total),
+            'admin_fee' => $purchase->admin_fee,
+            'admin_fee_label' => $this->money($purchase->admin_fee),
+            'shipping_cost' => $purchase->shipping_cost,
+            'shipping_cost_label' => $this->money($purchase->shipping_cost),
             'grand_total' => $purchase->grand_total,
             'grand_total_label' => $this->money($purchase->grand_total),
+            'payment_method' => $purchase->payment_method,
+            'payment_method_label' => $this->purchasePaymentMethodLabel($purchase->payment_method),
+            'payment_status' => $purchase->payment_status,
+            'payment_status_label' => $this->purchasePaymentStatusLabel($purchase->payment_status),
+            'paid_amount' => $purchase->paid_amount,
+            'paid_amount_label' => $this->money($purchase->paid_amount),
+            'cash_amount' => $purchase->cash_amount,
+            'cash_amount_label' => $this->money($purchase->cash_amount),
+            'bank_amount' => $purchase->bank_amount,
+            'bank_amount_label' => $this->money($purchase->bank_amount),
+            'payment_reference_number' => $purchase->payment_reference_number,
             'status' => $purchase->status->value,
             'status_label' => $purchase->status->label(),
             'created_by_name' => $purchase->creator?->name,
@@ -156,17 +399,24 @@ class PurchaseController extends Controller
                 'medicine_id' => $item->medicine_id,
                 'medicine_name' => $item->medicine?->name,
                 'medicine_barcode' => $item->medicine?->barcode,
-                'unit_symbol' => $item->medicine?->unit?->symbol,
+                'unit_id' => $item->unit_id,
+                'unit_symbol' => $item->unit?->symbol ?? $item->medicine?->unit?->symbol,
+                'conversion_factor' => $item->conversion_factor,
+                'base_quantity' => $item->base_quantity,
+                'base_received_quantity' => $item->base_received_quantity,
                 'batch_number' => $item->batch_number,
                 'expired_at' => $item->expired_at?->toDateString(),
-                'expired_at_label' => $item->expired_at?->format('d/m/Y'),
+                'expired_at_label' => date_id($item->expired_at),
                 'quantity' => $item->quantity,
                 'received_quantity' => $item->received_quantity,
                 'unit_price' => $item->unit_price,
                 'unit_price_label' => $this->money($item->unit_price),
                 'discount_percent' => $item->discount_percent,
                 'discount_amount_label' => $this->money($item->discount_amount),
+                'tax_base' => $item->tax_base,
+                'tax_base_label' => $this->money($item->tax_base),
                 'tax_percent' => $item->tax_percent,
+                'tax_mode' => $item->tax_mode,
                 'tax_amount_label' => $this->money($item->tax_amount),
                 'line_total' => $item->line_total,
                 'line_total_label' => $this->money($item->line_total),
@@ -177,13 +427,70 @@ class PurchaseController extends Controller
 
     private function money(mixed $value): string
     {
-        return 'Rp '.number_format((float) $value, 0, ',', '.');
+        return currency($value);
+    }
+
+    private function nullableMoney(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '-';
+        }
+
+        return $this->money($value);
+    }
+
+    private function taxBaseTotal(PurchaseOrder $purchase): float
+    {
+        if ($purchase->relationLoaded('items')) {
+            return round((float) $purchase->items->sum(fn (PurchaseOrderItem $item): float => (float) $item->tax_base), 2);
+        }
+
+        return round(max((float) $purchase->subtotal - (float) $purchase->discount_total, 0), 2);
+    }
+
+    private function decimalValue(mixed $value): float
+    {
+        return round((float) ($value ?? 0), 2);
+    }
+
+    private function purchasePaymentMethodLabel(?string $method): string
+    {
+        return match ($method) {
+            'cash' => 'Tunai',
+            'transfer' => 'Transfer',
+            'qris' => 'QRIS',
+            'debit_card' => 'Kartu Debit',
+            'credit_card' => 'Kartu Kredit',
+            'e_wallet' => 'E-Wallet',
+            'credit' => 'Tempo',
+            default => '-',
+        };
+    }
+
+    private function purchasePaymentStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'unpaid' => 'Belum Bayar',
+            'partial' => 'Sebagian',
+            'paid' => 'Lunas',
+            'cancelled' => 'Dibatalkan',
+            default => '-',
+        };
+    }
+
+    private function taxModeLabel(?string $mode): string
+    {
+        return match ($mode) {
+            TaxEngine::MODE_INCLUDE => 'Include Tax',
+            TaxEngine::MODE_EXCLUDE => 'Exclude Tax',
+            default => 'Non Tax',
+        };
     }
 
     private function dateTimeValue(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('d/m/Y H:i');
+            return datetime_id($value);
         }
 
         return '-';

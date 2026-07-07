@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Master\CustomerTypeController;
 use App\Http\Controllers\System\SystemSettingController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,4 +20,23 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('settings/backups/{backup}/download', [SystemSettingController::class, 'download'])
         ->middleware('permission:settings.export')
         ->name('settings.backups.download');
+
+    Route::get('customer-types', [CustomerTypeController::class, 'index'])
+        ->middleware('permission:settings.view')
+        ->name('customer-types.index');
+    Route::get('customer-types/datatable', [CustomerTypeController::class, 'datatable'])
+        ->middleware('permission:settings.view')
+        ->name('customer-types.datatable');
+    Route::post('customer-types', [CustomerTypeController::class, 'store'])
+        ->middleware('permission:settings.create')
+        ->name('customer-types.store');
+    Route::get('customer-types/{customerType}', [CustomerTypeController::class, 'show'])
+        ->middleware('permission:settings.view')
+        ->name('customer-types.show');
+    Route::put('customer-types/{customerType}', [CustomerTypeController::class, 'update'])
+        ->middleware('permission:settings.edit')
+        ->name('customer-types.update');
+    Route::delete('customer-types/{customerType}', [CustomerTypeController::class, 'destroy'])
+        ->middleware('permission:settings.delete')
+        ->name('customer-types.destroy');
 });

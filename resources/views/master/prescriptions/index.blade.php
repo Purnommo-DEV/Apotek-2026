@@ -10,6 +10,7 @@
             storeUrl: @json(route('prescriptions.store')),
             baseUrl: @json(url('prescriptions')),
             today: @json(now()->toDateString()),
+            stockMinusPolicy: @json($stockMinusPolicy),
         };
     </script>
 
@@ -150,7 +151,7 @@
                             <option value="">Tanpa pemeriksaan</option>
                             @foreach ($examinations as $examination)
                                 <option value="{{ $examination->id }}" data-patient="{{ $examination->patient_id }}" data-branch="{{ $examination->branch_id }}" data-visit="{{ $examination->patient_visit_id }}" data-doctor="{{ $examination->doctor_id }}" data-plan="{{ $examination->plan_medication }}">
-                                    {{ $examination->examination_number }} - {{ $examination->patient?->name }} - {{ $examination->examination_date?->format('d/m/Y H:i') }}
+                                    {{ $examination->examination_number }} - {{ $examination->patient?->name }} - {{ datetime_id($examination->examination_date) }}
                                 </option>
                             @endforeach
                         </select>
@@ -162,7 +163,7 @@
                         <select id="prescription-visit-id" name="patient_visit_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <option value="">Tanpa kunjungan</option>
                             @foreach ($visits as $visit)
-                                <option value="{{ $visit->id }}" data-patient="{{ $visit->patient_id }}" data-branch="{{ $visit->branch_id }}">{{ $visit->visit_number }} - {{ $visit->patient?->name }} - {{ $visit->visit_date?->format('d/m/Y H:i') }}</option>
+                                <option value="{{ $visit->id }}" data-patient="{{ $visit->patient_id }}" data-branch="{{ $visit->branch_id }}">{{ $visit->visit_number }} - {{ $visit->patient?->name }} - {{ datetime_id($visit->visit_date) }}</option>
                             @endforeach
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="patient_visit_id"></p>
@@ -224,11 +225,19 @@
         <div data-prescription-item-row class="rounded border border-gray-200 bg-gray-50 p-3">
             <div class="grid gap-3 md:grid-cols-6">
                 <div class="md:col-span-2">
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Obat</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Produk</label>
                     <select name="items[__INDEX__][medicine_id]" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <option value="">Pilih obat</option>
+                        <option value="">Pilih produk</option>
                         @foreach ($medicines as $medicine)
-                            <option value="{{ $medicine->id }}">{{ $medicine->barcode ?: '-' }} - {{ $medicine->name }} - {{ $medicine->unit?->symbol }}</option>
+                            <option
+                                value="{{ $medicine['id'] }}"
+                                data-stock="{{ $medicine['stock_total'] }}"
+                                data-stock-label="{{ $medicine['stock_label'] }}"
+                                data-batch="{{ $medicine['batch_number'] ?: '-' }}"
+                                data-expired="{{ $medicine['expired_at_label'] }}"
+                                data-unit="{{ $medicine['unit_symbol'] ?: '-' }}"
+                                data-allow-fraction="{{ $medicine['allow_fraction_sale'] ? '1' : '0' }}"
+                            >{{ $medicine['barcode'] ?: '-' }} - {{ $medicine['name'] }} - Stok {{ $medicine['stock_label'] }} {{ $medicine['unit_symbol'] }}</option>
                         @endforeach
                     </select>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.medicine_id"></p>
@@ -253,6 +262,16 @@
                     <input name="items[__INDEX__][duration]" type="text" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.duration"></p>
                 </div>
+            </div>
+            <div data-prescription-stock-info class="mt-3 hidden rounded border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                <div class="grid gap-2 md:grid-cols-5">
+                    <div><span class="font-semibold">Stok</span><br><span data-prescription-stock>-</span></div>
+                    <div><span class="font-semibold">Batch Aktif</span><br><span data-prescription-batch>-</span></div>
+                    <div><span class="font-semibold">Expired Terdekat</span><br><span data-prescription-expired>-</span></div>
+                    <div><span class="font-semibold">Satuan</span><br><span data-prescription-unit>-</span></div>
+                    <div><span class="font-semibold">Qty Maksimal</span><br><span data-prescription-max>-</span></div>
+                </div>
+                <p class="mt-2 font-semibold" data-prescription-stock-policy>Policy stok belum dihitung.</p>
             </div>
             <div class="mt-3 grid gap-3 md:grid-cols-[1fr_auto]">
                 <textarea name="items[__INDEX__][notes]" rows="1" placeholder="Catatan item" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>

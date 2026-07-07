@@ -24,6 +24,7 @@ class SystemSettingController extends Controller
         return view('system.settings.index', [
             'groupedSettings' => $systemSettingService->groupedSettings(),
             'groupLabels' => $systemSettingService->groupLabels(),
+            'definitions' => $systemSettingService->definitions(),
             'values' => $systemSettingService->values(),
             'backups' => DatabaseBackup::query()
                 ->with('creator:id,name')

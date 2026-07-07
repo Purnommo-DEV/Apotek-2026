@@ -3,10 +3,17 @@
 namespace App\Services\Master;
 
 use App\Models\Supplier;
+use App\Services\Foundation\CodeGeneratorService;
+use App\Services\Foundation\PolicyEngine;
 use Illuminate\Database\Eloquent\Builder;
 
 class SupplierService
 {
+    public function __construct(
+        private readonly CodeGeneratorService $codeGenerator,
+        private readonly PolicyEngine $policyEngine
+    ) {}
+
     /**
      * @return Builder<Supplier>
      */
@@ -31,7 +38,7 @@ class SupplierService
      */
     public function update(Supplier $supplier, array $data): Supplier
     {
-        $supplier->fill($this->supplierAttributes($data))->save();
+        $supplier->fill($this->supplierAttributes($data, $supplier))->save();
 
         return $supplier;
     }
@@ -45,10 +52,10 @@ class SupplierService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function supplierAttributes(array $data): array
+    private function supplierAttributes(array $data, ?Supplier $supplier = null): array
     {
         return [
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve('supplier', $data['code'] ?? null, 'suppliers', 'code', $supplier?->id),
             'name' => $data['name'],
             'pic_name' => $data['pic_name'] ?? null,
             'phone' => $data['phone'] ?? null,
@@ -58,6 +65,11 @@ class SupplierService
             'province' => $data['province'] ?? null,
             'postal_code' => $data['postal_code'] ?? null,
             'tax_number' => $data['tax_number'] ?? null,
+            'is_pkp' => $data['is_pkp'] ?? $supplier?->is_pkp ?? $this->policyEngine->defaultSupplierIsPkp(),
+            'default_tax_mode' => $data['default_tax_mode'] ?? $supplier?->default_tax_mode,
+            'lead_time_days' => $data['lead_time_days'] ?? 0,
+            'is_favorite' => $data['is_favorite'] ?? false,
+            'priority_score' => $data['priority_score'] ?? 100,
             'payment_term_days' => $data['payment_term_days'] ?? 0,
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,

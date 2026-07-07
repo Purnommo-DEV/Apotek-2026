@@ -75,7 +75,7 @@
         $.ajax({
             url: config.updateUrl,
             method: 'POST',
-            data: new FormData($form[0]),
+            data: window.App?.numeric ? window.App.numeric.formData($form[0]) : new FormData($form[0]),
             processData: false,
             contentType: false,
             headers: {
@@ -173,7 +173,7 @@
             $.ajax({
                 url: config.restoreUrl,
                 method: 'POST',
-                data: new FormData($restoreForm[0]),
+                data: window.App?.numeric ? window.App.numeric.formData($restoreForm[0]) : new FormData($restoreForm[0]),
                 processData: false,
                 contentType: false,
                 headers: {

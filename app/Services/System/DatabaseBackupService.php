@@ -5,6 +5,7 @@ namespace App\Services\System;
 use App\Models\DatabaseBackup;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +27,7 @@ class DatabaseBackupService
         'sessions',
     ];
 
-    public function create(User $user): DatabaseBackup
+    public function create(?User $user = null, ?string $notes = null): DatabaseBackup
     {
         $fileName = 'database-backup-'.now()->format('Ymd-His').'.json';
         $path = 'backups/'.$fileName;
@@ -36,26 +37,34 @@ class DatabaseBackupService
             'connection' => config('database.default'),
             'tables' => $this->exportTables(),
         ];
+        $encodedPayload = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-        Storage::disk('local')->put($path, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        Storage::disk('local')->put($path, $encodedPayload);
+
+        $verified = $this->verifyPayload($payload);
 
         return DatabaseBackup::query()->create([
-            'created_by' => $user->id,
+            'created_by' => $user?->id,
             'disk' => 'local',
             'file_name' => $fileName,
             'path' => $path,
             'size' => Storage::disk('local')->size($path),
-            'status' => 'completed',
-            'notes' => 'Manual backup dari System Setting.',
+            'status' => $verified ? 'completed' : 'failed',
+            'notes' => trim(($notes ?? 'Manual backup dari System Setting.').' Checksum SHA256: '.hash('sha256', $encodedPayload)),
             'completed_at' => now(),
         ]);
+    }
+
+    public function createSystemBackup(?string $notes = null): DatabaseBackup
+    {
+        return $this->create(null, $notes ?? 'Backup otomatis dari scheduler.');
     }
 
     public function restore(UploadedFile $file): void
     {
         $payload = json_decode($file->get(), true);
 
-        if (! is_array($payload) || ! isset($payload['tables']) || ! is_array($payload['tables'])) {
+        if (! $this->verifyPayload($payload)) {
             throw ValidationException::withMessages([
                 'backup_file' => 'File backup tidak valid.',
             ]);
@@ -89,6 +98,39 @@ class DatabaseBackupService
                 Schema::enableForeignKeyConstraints();
             }
         });
+    }
+
+    public function verify(DatabaseBackup $backup): bool
+    {
+        if (! Storage::disk($backup->disk)->exists($backup->path)) {
+            return false;
+        }
+
+        $payload = json_decode(Storage::disk($backup->disk)->get($backup->path), true);
+
+        return $this->verifyPayload($payload);
+    }
+
+    public function prune(int $retentionDays): int
+    {
+        $threshold = now()->subDays(max(1, $retentionDays));
+        $deleted = 0;
+
+        DatabaseBackup::query()
+            ->where('created_at', '<', $threshold)
+            ->orderBy('id')
+            ->chunkById(100, function (Collection $backups) use (&$deleted): void {
+                $backups->each(function (DatabaseBackup $backup) use (&$deleted): void {
+                    if (Storage::disk($backup->disk)->exists($backup->path)) {
+                        Storage::disk($backup->disk)->delete($backup->path);
+                    }
+
+                    $backup->delete();
+                    $deleted++;
+                });
+            });
+
+        return $deleted;
     }
 
     /**
@@ -132,5 +174,28 @@ class DatabaseBackupService
         throw ValidationException::withMessages([
             'backup' => "Backup database belum mendukung driver {$driver}.",
         ]);
+    }
+
+    private function verifyPayload(mixed $payload): bool
+    {
+        if (! is_array($payload) || ($payload['version'] ?? null) !== 1) {
+            return false;
+        }
+
+        if (! isset($payload['created_at'], $payload['connection'], $payload['tables'])) {
+            return false;
+        }
+
+        if (! is_string($payload['created_at']) || ! is_string($payload['connection']) || ! is_array($payload['tables'])) {
+            return false;
+        }
+
+        foreach ($payload['tables'] as $table => $rows) {
+            if (! is_string($table) || ! is_array($rows)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

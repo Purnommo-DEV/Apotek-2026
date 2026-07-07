@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Purchase;
 
 use App\Models\PurchaseOrder;
+use App\Support\ProductGenericSupport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdatePurchaseRequest extends FormRequest
 {
@@ -24,34 +26,83 @@ class UpdatePurchaseRequest extends FormRequest
         return [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')->whereNull('deleted_at')],
-            'purchase_number' => ['required', 'string', 'max:100', Rule::unique('purchase_orders', 'purchase_number')->ignore($purchase->id)],
+            'purchase_number' => ['nullable', 'string', 'max:100', Rule::unique('purchase_orders', 'purchase_number')->ignore($purchase->id)],
+            'supplier_invoice_number' => ['nullable', 'string', 'max:120', Rule::unique('purchase_orders', 'supplier_invoice_number')->whereNull('deleted_at')->ignore($purchase->id)],
+            'delivery_note_number' => ['nullable', 'string', 'max:120'],
             'purchase_date' => ['required', 'date'],
+            'invoice_date' => ['nullable', 'date'],
+            'received_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
+            'salesman_name' => ['nullable', 'string', 'max:160'],
+            'payment_method' => ['required', 'string', Rule::in(['credit', 'cash', 'transfer', 'qris', 'debit_card', 'credit_card', 'e_wallet'])],
+            'paid_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'cash_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'bank_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'payment_reference_number' => ['nullable', 'string', 'max:100'],
+            'admin_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.medicine_id' => ['required', 'integer', Rule::exists('medicines', 'id')->whereNull('deleted_at')],
-            'items.*.batch_number' => ['required', 'string', 'max:100'],
-            'items.*.expired_at' => ['required', 'date'],
+            'items.*.unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
+            'items.*.batch_number' => ['nullable', 'string', 'max:100'],
+            'items.*.expired_at' => ['nullable', 'date'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'items.*.tax_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
     protected function prepareForValidation(): void
     {
-        $items = collect($this->input('items', []))
-            ->map(function (array $item): array {
-                $item['batch_number'] = isset($item['batch_number']) ? str($item['batch_number'])->upper()->replace(' ', '-')->toString() : null;
-
-                return $item;
-            })
-            ->all();
+        $items = is_array($this->input('items', []))
+            ? ProductGenericSupport::normalizeInventoryRows($this->input('items', []))
+            : $this->input('items', []);
 
         $this->merge([
             'purchase_number' => $this->input('purchase_number') ? str($this->input('purchase_number'))->upper()->replace(' ', '-')->toString() : null,
+            'supplier_invoice_number' => $this->input('supplier_invoice_number')
+                ? str($this->input('supplier_invoice_number'))->upper()->replace(' ', '-')->toString()
+                : null,
+            'delivery_note_number' => $this->input('delivery_note_number')
+                ? str($this->input('delivery_note_number'))->upper()->replace(' ', '-')->toString()
+                : null,
+            'invoice_date' => $this->input('invoice_date') ?: $this->input('purchase_date'),
+            'received_date' => $this->input('received_date') ?: null,
+            'due_date' => $this->input('due_date') ?: null,
+            'salesman_name' => $this->input('salesman_name') ? trim((string) $this->input('salesman_name')) : null,
+            'payment_method' => $this->input('payment_method') ?: 'credit',
+            'paid_amount' => $this->input('paid_amount') ?? 0,
+            'cash_amount' => $this->input('cash_amount') ?? 0,
+            'bank_amount' => $this->input('bank_amount') ?? 0,
+            'payment_reference_number' => $this->input('payment_reference_number')
+                ? str($this->input('payment_reference_number'))->upper()->replace(' ', '-')->toString()
+                : null,
+            'admin_fee' => $this->input('admin_fee') ?? 0,
+            'shipping_cost' => $this->input('shipping_cost') ?? 0,
             'items' => $items,
         ]);
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $items = $this->input('items', []);
+
+            if (is_array($items)) {
+                ProductGenericSupport::addInventoryRowErrors($validator, $items);
+            }
+        });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'supplier_invoice_number.unique' => 'Nomor faktur supplier yang sama pernah digunakan.',
+        ];
     }
 }

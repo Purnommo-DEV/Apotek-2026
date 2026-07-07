@@ -15,13 +15,14 @@ use App\Http\Requests\Prescription\UpdatePrescriptionRequest;
 use App\Http\Requests\Prescription\VerifyPrescriptionRequest;
 use App\Models\Branch;
 use App\Models\Doctor;
-use App\Models\Medicine;
 use App\Models\MedicalExamination;
+use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\Pharmacist;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
+use App\Services\Foundation\PolicyEngine;
 use App\Services\Master\PrescriptionService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +33,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PrescriptionController extends Controller
 {
-    public function index(): View
+    public function index(PolicyEngine $policyEngine): View
     {
         Gate::authorize('viewAny', Prescription::class);
 
@@ -64,11 +65,8 @@ class PrescriptionController extends Controller
                 ->where('status', PharmacistStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
-            'medicines' => Medicine::query()
-                ->with('unit:id,name,symbol')
-                ->where('status', MedicineStatus::Active)
-                ->orderBy('name')
-                ->get(['id', 'barcode', 'name', 'medicine_unit_id']),
+            'medicines' => $this->prescriptionMedicineOptions(),
+            'stockMinusPolicy' => $policyEngine->stockMinusPolicy(),
         ]);
     }
 
@@ -222,5 +220,39 @@ class PrescriptionController extends Controller
         }
 
         return '-';
+    }
+
+    private function prescriptionMedicineOptions()
+    {
+        return Medicine::query()
+            ->with([
+                'unit:id,name,symbol',
+                'stocks' => fn ($query) => $query
+                    ->where('quantity', '>', 0)
+                    ->orderByRaw('expired_at is null')
+                    ->orderBy('expired_at')
+                    ->orderBy('id'),
+            ])
+            ->where('status', MedicineStatus::Active)
+            ->orderBy('name')
+            ->get(['id', 'barcode', 'name', 'medicine_unit_id', 'allow_fraction_sale'])
+            ->map(function (Medicine $medicine): array {
+                $usableStocks = $medicine->stocks->filter(fn ($stock): bool => ! $stock->isExpired());
+                $activeBatch = $usableStocks->first();
+                $stockTotal = round((float) $usableStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
+
+                return [
+                    'id' => $medicine->id,
+                    'barcode' => $medicine->barcode,
+                    'name' => $medicine->name,
+                    'unit_symbol' => $medicine->unit?->symbol,
+                    'allow_fraction_sale' => (bool) $medicine->allow_fraction_sale,
+                    'stock_total' => $stockTotal,
+                    'stock_label' => number($stockTotal, 2),
+                    'batch_number' => $activeBatch?->batch_number,
+                    'expired_at_label' => $activeBatch?->expired_at ? date_id($activeBatch->expired_at) : '-',
+                ];
+            })
+            ->values();
     }
 }

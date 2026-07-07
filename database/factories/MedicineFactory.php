@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\MedicineStatus;
+use App\Enums\TaxClass;
 use App\Models\DosageForm;
 use App\Models\Medicine;
 use App\Models\MedicineCategory;
@@ -35,7 +36,9 @@ class MedicineFactory extends Factory
             'purchase_price' => 10000,
             'selling_price' => 12500,
             'margin_percent' => 25,
-            'tax_percent' => 11,
+            'margin_mode' => 'auto',
+            'tax_percent' => 0,
+            'tax_class' => TaxClass::Taxable->value,
             'rack' => strtoupper(fake()->bothify('R##')),
             'minimum_stock' => 10,
             'status' => MedicineStatus::Active,

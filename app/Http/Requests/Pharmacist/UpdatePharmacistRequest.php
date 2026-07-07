@@ -24,7 +24,7 @@ class UpdatePharmacistRequest extends FormRequest
 
         return [
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('pharmacists', 'user_id')->ignore($pharmacist->id)],
-            'code' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('pharmacists', 'code')->ignore($pharmacist->id)],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique('pharmacists', 'code')->ignore($pharmacist->id)],
             'name' => ['required', 'string', 'max:150'],
             'sip_number' => ['required', 'string', 'max:100', Rule::unique('pharmacists', 'sip_number')->ignore($pharmacist->id)],
             'str_number' => ['nullable', 'string', 'max:100', Rule::unique('pharmacists', 'str_number')->ignore($pharmacist->id)],
@@ -70,7 +70,7 @@ class UpdatePharmacistRequest extends FormRequest
             ->all();
 
         $this->merge([
-            'code' => str($this->input('code'))->upper()->replace(' ', '-')->toString(),
+            'code' => $this->input('code') ? str($this->input('code'))->upper()->replace(' ', '-')->toString() : null,
             'sip_number' => str($this->input('sip_number'))->upper()->replace(' ', '-')->toString(),
             'str_number' => $this->input('str_number')
                 ? str($this->input('str_number'))->upper()->replace(' ', '-')->toString()

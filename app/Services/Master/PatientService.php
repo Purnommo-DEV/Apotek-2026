@@ -5,11 +5,17 @@ namespace App\Services\Master;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\User;
+use App\Services\Foundation\DocumentNumberService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class PatientService
 {
+    public function __construct(private readonly DocumentNumberService $documentNumberService)
+    {
+    }
+
     /**
      * @return Builder<Patient>
      */
@@ -50,7 +56,7 @@ class PatientService
      */
     public function update(Patient $patient, array $data): Patient
     {
-        $patient->fill($this->patientAttributes($data))->save();
+        $patient->fill($this->patientAttributes($data, $patient))->save();
 
         return $patient->refresh();
     }
@@ -72,7 +78,14 @@ class PatientService
                     'branch_id' => $data['branch_id'],
                     'doctor_id' => $data['doctor_id'] ?? null,
                     'created_by' => $actor->id,
-                    'visit_number' => $data['visit_number'],
+                    'visit_number' => $this->documentNumberService->resolve(
+                        'patient-visit',
+                        $data['visit_number'] ?? null,
+                        'patient_visits',
+                        'visit_number',
+                        null,
+                        Carbon::parse($data['visit_date'])
+                    ),
                     'visit_date' => $data['visit_date'],
                     'complaint' => $data['complaint'] ?? null,
                     'diagnosis' => $data['diagnosis'] ?? null,
@@ -88,10 +101,16 @@ class PatientService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function patientAttributes(array $data): array
+    private function patientAttributes(array $data, ?Patient $patient = null): array
     {
         return [
-            'patient_number' => $data['patient_number'],
+            'patient_number' => $this->documentNumberService->resolve(
+                'patient',
+                $data['patient_number'] ?? null,
+                'patients',
+                'patient_number',
+                $patient?->id
+            ),
             'name' => $data['name'],
             'gender' => $data['gender'],
             'birth_date' => $data['birth_date'] ?? null,

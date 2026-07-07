@@ -54,10 +54,19 @@
                                 @php
                                     $fieldId = 'setting-'.$setting->key;
                                     $value = old($setting->key, $values[$setting->key] ?? $setting->value);
+                                    $definition = $definitions[$setting->key] ?? [];
+                                    $description = $definition['description'] ?? null;
+                                    $example = $definition['example'] ?? null;
+                                    $impact = $definition['impact'] ?? null;
                                 @endphp
 
                                 <div class="{{ in_array($setting->type, ['textarea', 'image'], true) ? 'md:col-span-2' : '' }}">
-                                    <label for="{{ $fieldId }}" class="mb-1 block text-sm font-medium text-gray-700">{{ $setting->label }}</label>
+                                    <label for="{{ $fieldId }}" class="mb-1 flex items-center gap-2 text-sm font-medium text-gray-700">
+                                        {{ $setting->label }}
+                                        @if ($description)
+                                            <span title="{{ $description }} {{ $impact }}" class="inline-flex size-4 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-blue-700">i</span>
+                                        @endif
+                                    </label>
 
                                     @if ($setting->type === 'textarea')
                                         <textarea id="{{ $fieldId }}" name="{{ $setting->key }}" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">{{ $value }}</textarea>
@@ -91,6 +100,19 @@
                                     @endif
 
                                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="{{ $setting->key }}"></p>
+                                    @if ($description || $example || $impact)
+                                        <div class="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                            @if ($description)
+                                                <p>{{ $description }}</p>
+                                            @endif
+                                            @if ($example)
+                                                <p class="mt-1"><span class="font-semibold text-slate-700">Contoh:</span> {{ $example }}</p>
+                                            @endif
+                                            @if ($impact)
+                                                <p class="mt-1"><span class="font-semibold text-slate-700">Dampak:</span> {{ $impact }}</p>
+                                            @endif
+                                        </div>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>
@@ -125,10 +147,10 @@
                         @forelse ($backups as $backup)
                             <tr class="border-b border-gray-100">
                                 <td class="px-3 py-3 font-medium text-gray-900">{{ $backup->file_name }}</td>
-                                <td class="px-3 py-3">{{ number_format($backup->size / 1024, 1) }} KB</td>
-                                <td class="px-3 py-3">{{ $backup->status }}</td>
+                                <td class="px-3 py-3">{{ number($backup->size / 1024, 1) }} KB</td>
+                                <td class="px-3 py-3"><x-ui.badge variant="slate">{{ $backup->status }}</x-ui.badge></td>
                                 <td class="px-3 py-3">{{ $backup->creator?->name ?? '-' }}</td>
-                                <td class="px-3 py-3">{{ $backup->completed_at?->format('d/m/Y H:i') ?? '-' }}</td>
+                                <td class="px-3 py-3">{{ datetime_id($backup->completed_at) }}</td>
                                 <td class="px-3 py-3">
                                     @can('createBackup', App\Models\SystemSetting::class)
                                         <a href="{{ route('settings.backups.download', $backup) }}" class="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">

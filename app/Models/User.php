@@ -69,6 +69,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<ApiToken, $this>
+     */
+    public function apiTokens(): HasMany
+    {
+        return $this->hasMany(ApiToken::class);
+    }
+
+    /**
      * @return HasMany<MedicalRecordAttachment, $this>
      */
     public function uploadedMedicalRecordAttachments(): HasMany

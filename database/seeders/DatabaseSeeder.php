@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
+            BusinessAdjustmentSeeder::class,
         ]);
 
         $user = User::query()->updateOrCreate([
@@ -38,6 +39,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             BranchSeeder::class,
             SystemSettingSeeder::class,
+            DocumentNumberSettingSeeder::class,
             DoctorSeeder::class,
             PharmacistSeeder::class,
             SupplierSeeder::class,

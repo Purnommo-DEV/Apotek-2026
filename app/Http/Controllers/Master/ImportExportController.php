@@ -16,7 +16,7 @@ class ImportExportController extends Controller
         return view('master.import-export.index', [
             'targets' => [
                 'patients' => 'Pasien',
-                'medicines' => 'Obat',
+                'medicines' => 'Produk',
                 'suppliers' => 'Supplier',
             ],
         ]);

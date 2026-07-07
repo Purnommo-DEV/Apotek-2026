@@ -4,23 +4,45 @@ namespace App\Services\Master;
 
 use App\Enums\CashSessionStatus;
 use App\Enums\PrescriptionStatus;
+use App\Enums\ProductType;
 use App\Enums\SalePaymentMethod;
 use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
+use App\Models\ApprovalRequest;
 use App\Models\CashSession;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\Prescription;
 use App\Models\Sale;
-use App\Models\SaleItem;
-use App\Models\StockMovement;
+use App\Models\SalePayment;
 use App\Models\User;
+use App\Services\Foundation\ApprovalEngine;
+use App\Services\Foundation\DocumentNumberService;
+use App\Services\Foundation\FinancialRecordingService;
+use App\Services\Foundation\InventoryEngine;
+use App\Services\Foundation\PolicyEngine;
+use App\Services\Foundation\PricingEngine;
+use App\Services\Foundation\ProductUnitConversionService;
+use App\Services\Foundation\TaxEngine;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SaleService
 {
+    public function __construct(
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly ProductUnitConversionService $unitConversionService,
+        private readonly PricingEngine $pricingEngine,
+        private readonly InventoryEngine $inventoryEngine,
+        private readonly PolicyEngine $policyEngine,
+        private readonly TaxEngine $taxEngine,
+        private readonly ApprovalEngine $approvalEngine,
+        private readonly FinancialRecordingService $financialRecordingService
+    ) {}
+
     /**
      * @return Builder<Sale>
      */
@@ -30,7 +52,9 @@ class SaleService
             ->with([
                 'branch:id,code,name',
                 'patient:id,patient_number,name,phone',
+                'customerType:id,code,name',
                 'prescription:id,prescription_number',
+                'promotion:id,code,name',
                 'cashSession:id,cash_date,status',
                 'cashier:id,name,email',
                 'voider:id,name,email',
@@ -48,22 +72,38 @@ class SaleService
     public function create(array $data, User $actor): Sale
     {
         return DB::transaction(function () use ($data, $actor): Sale {
+            $this->validateTransactionType($data);
+            $approvalContext = (bool) ($data['_approval_context'] ?? false);
+
             $branchId = (int) $data['branch_id'];
             $cashSession = $this->cashSession($data['cash_session_id'] ?? null, $branchId);
             $prescription = $this->prescription($data['prescription_id'] ?? null, $branchId, $data['patient_id'] ?? null);
             $patientId = $data['patient_id'] ?? $prescription?->patient_id;
+            $customerTypeId = $data['customer_type_id'] ?? null;
+
+            $saleNumber = $this->documentNumberService->resolve(
+                'sale',
+                $data['sale_number'] ?? null,
+                'sales',
+                'sale_number',
+                null,
+                Carbon::parse($data['sale_date'])
+            );
 
             $sale = Sale::query()->create([
                 'branch_id' => $branchId,
                 'patient_id' => $patientId,
+                'customer_type_id' => $customerTypeId,
                 'prescription_id' => $prescription?->id,
+                'promotion_id' => null,
                 'cash_session_id' => $cashSession?->id,
                 'cashier_id' => $actor->id,
-                'sale_number' => $data['sale_number'],
+                'sale_number' => $saleNumber,
                 'sale_date' => $data['sale_date'],
                 'payment_method' => $data['payment_method'],
                 'subtotal' => 0,
                 'discount_total' => 0,
+                'promo_discount_amount' => 0,
                 'tax_total' => 0,
                 'grand_total' => 0,
                 'paid_amount' => $data['paid_amount'],
@@ -72,27 +112,161 @@ class SaleService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            $totals = $this->createItems($sale, $branchId, $data['items'], $actor);
+            $totals = $this->createItems($sale, $branchId, $data['items'], $actor, $customerTypeId, $approvalContext);
+            $promotionResult = app(PromotionService::class)->discountForSaleItems(
+                $data['promotion_id'] ?? null,
+                $branchId,
+                $sale->items()->with('medicine:id,medicine_category_id,name')->get(),
+                $totals['grand_total']
+            );
+            $promoDiscount = $promotionResult['discount'];
+            $totals['discount_total'] = round($totals['discount_total'] + $promoDiscount, 2);
+            $rawGrandTotal = max(round($totals['grand_total'] - $promoDiscount, 2), 0);
+            $totals['grand_total'] = $this->roundTransactionTotal($rawGrandTotal);
             $paidAmount = round((float) $data['paid_amount'], 2);
+            $paymentMethod = SalePaymentMethod::from($data['payment_method']);
+            $paymentRows = $this->paymentRows($paymentMethod, $data['payments'] ?? [], $paidAmount);
+            if ($paymentMethod === SalePaymentMethod::Mixed) {
+                $paidAmount = round(array_sum(array_column($paymentRows, 'amount')), 2);
+            }
+            $creditAmount = max(round($totals['grand_total'] - $paidAmount, 2), 0);
 
-            if ($paidAmount < $totals['grand_total']) {
+            if ($paymentMethod !== SalePaymentMethod::Credit && $paidAmount < $totals['grand_total']) {
                 throw ValidationException::withMessages([
                     'paid_amount' => 'Nominal bayar tidak boleh lebih kecil dari total penjualan.',
                 ]);
             }
 
+            if ($paymentMethod === SalePaymentMethod::Credit && $patientId === null) {
+                throw ValidationException::withMessages([
+                    'patient_id' => 'Penjualan kredit wajib memilih pasien.',
+                ]);
+            }
+
             $sale->fill([
+                'promotion_id' => $promotionResult['promotion']?->id,
                 'subtotal' => $totals['subtotal'],
                 'discount_total' => $totals['discount_total'],
+                'promo_discount_amount' => $promoDiscount,
                 'tax_total' => $totals['tax_total'],
                 'grand_total' => $totals['grand_total'],
                 'paid_amount' => $paidAmount,
-                'change_amount' => round($paidAmount - $totals['grand_total'], 2),
+                'change_amount' => max(round($paidAmount - $totals['grand_total'], 2), 0),
             ])->save();
 
-            $this->increaseExpectedCash($cashSession, SalePaymentMethod::from($data['payment_method']), $totals['grand_total']);
+            $this->replacePayments($sale, $paymentRows);
 
-            return $sale->load(['branch', 'patient', 'prescription', 'cashSession', 'cashier', 'voider', 'items.medicine.unit', 'items.stock']);
+            if ($promotionResult['promotion'] !== null) {
+                app(PromotionService::class)->markUsed($promotionResult['promotion']);
+            }
+
+            if ($paymentMethod === SalePaymentMethod::Credit && $creditAmount > 0) {
+                app(PatientReceivableService::class)->createFromSale(
+                    $sale->refresh(),
+                    $actor,
+                    $creditAmount,
+                    (int) ($data['credit_term_days'] ?? 14),
+                    $data['credit_due_date'] ?? null
+                );
+            }
+
+            $this->increaseExpectedCash($cashSession, $this->cashExpectedAmount($paymentMethod, $paymentRows, $totals['grand_total'], $paidAmount));
+            app(LoyaltyPointService::class)->earnFromSale($sale->refresh(), $actor);
+            $this->financialRecordingService->recordSalePaid($sale->refresh(), $actor);
+
+            return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function requestApprovalIfNeeded(array $data, User $actor): ?ApprovalRequest
+    {
+        $this->validateTransactionType($data);
+
+        if ((bool) ($data['_approval_context'] ?? false)) {
+            return null;
+        }
+
+        foreach ($data['items'] as $index => $item) {
+            $medicine = Medicine::query()->findOrFail($item['medicine_id']);
+            $requestedQuantity = round((float) $item['quantity'], 2);
+            $discountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
+
+            $this->validateSaleQuantityPolicy($medicine, $requestedQuantity, $index);
+            $this->validateManualDiscountPolicy($discountPercent, $index);
+
+            if ($this->requiresPrescriptionApproval($medicine, $data)) {
+                return $this->approvalEngine->request(
+                    'sales',
+                    'prescription-product',
+                    $actor,
+                    null,
+                    $data,
+                    'Item ke-'.($index + 1).' membutuhkan approval produk wajib resep.'
+                );
+            }
+
+            $unit = $this->unitConversionService->toBase($medicine, $requestedQuantity, $item['unit_id'] ?? null, 'sale');
+            $shortage = $this->inventoryEngine->shortage((int) $data['branch_id'], $medicine, (float) $unit['base_quantity']);
+
+            if ($this->requiresStockMinusApproval($shortage['shortage'])) {
+                return $this->approvalEngine->request(
+                    'inventory',
+                    'stock-minus',
+                    $actor,
+                    null,
+                    $data,
+                    'Item ke-'.($index + 1).' membutuhkan approval stock minus.'
+                );
+            }
+        }
+
+        return null;
+    }
+
+    public function approveSaleRequest(ApprovalRequest $approvalRequest, User $actor, ?string $notes = null): Sale
+    {
+        if (! in_array([$approvalRequest->module, $approvalRequest->action], [
+            ['sales', 'prescription-product'],
+            ['inventory', 'stock-minus'],
+        ], true)) {
+            throw ValidationException::withMessages([
+                'approval_request' => 'Approval request bukan untuk transaksi penjualan.',
+            ]);
+        }
+
+        if ($approvalRequest->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'approval_request' => 'Approval request sudah diproses.',
+            ]);
+        }
+
+        $canApprove = $approvalRequest->module === 'sales'
+            ? $this->canApprovePrescriptionProduct($actor)
+            : $this->canApproveStockMinus($actor);
+
+        if (! $canApprove) {
+            throw ValidationException::withMessages([
+                'approval_request' => 'User tidak memiliki hak approval transaksi ini.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($approvalRequest, $actor, $notes): Sale {
+            $payload = (array) $approvalRequest->payload;
+            $payload['_approval_context'] = true;
+
+            $sale = $this->create($payload, $actor);
+
+            $approvalRequest->fill([
+                'status' => 'approved',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'approval_notes' => $notes,
+            ])->save();
+
+            return $sale;
         });
     }
 
@@ -128,19 +302,21 @@ class SaleService
                     ->lockForUpdate()
                     ->findOrFail($item->medicine_stock_id);
 
-                $before = (float) $stock->quantity;
-                $change = (float) $item->quantity;
-                $after = $before + $change;
-
-                $stock->fill(['quantity' => $after])->save();
-                $this->recordMovement($stock, StockMovementType::SaleVoid, $before, $change, $after, $actor, $sale->sale_number, $data['void_notes'] ?? null);
+                $this->inventoryEngine->applyToStock($stock, StockMovementType::SaleVoid, (float) ($item->base_quantity ?? $item->quantity), $actor, [
+                    'reference_number' => $sale->sale_number,
+                    'notes' => $data['void_notes'] ?? null,
+                    'unit_id' => $item->unit_id,
+                    'unit_quantity' => (float) $item->quantity,
+                    'conversion_factor' => (float) ($item->conversion_factor ?? 1),
+                ]);
             }
 
             $cashSession = $sale->cash_session_id
                 ? CashSession::query()->lockForUpdate()->find($sale->cash_session_id)
                 : null;
 
-            $this->decreaseExpectedCash($cashSession, $sale->payment_method, (float) $sale->grand_total);
+            $this->decreaseExpectedCash($cashSession, $this->cashExpectedAmountForSale($sale));
+            app(LoyaltyPointService::class)->reverseSaleEarn($sale, $actor);
 
             $sale->fill([
                 'status' => SaleStatus::Voided,
@@ -149,7 +325,9 @@ class SaleService
                 'void_notes' => $data['void_notes'] ?? null,
             ])->save();
 
-            return $sale->load(['branch', 'patient', 'prescription', 'cashSession', 'cashier', 'voider', 'items.medicine.unit', 'items.stock']);
+            $this->financialRecordingService->recordSaleVoid($sale->refresh(), $actor);
+
+            return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
         });
     }
 
@@ -213,7 +391,7 @@ class SaleService
      * @param  array<int, array<string, mixed>>  $items
      * @return array{subtotal: float, discount_total: float, tax_total: float, grand_total: float}
      */
-    private function createItems(Sale $sale, int $branchId, array $items, User $actor): array
+    private function createItems(Sale $sale, int $branchId, array $items, User $actor, mixed $customerTypeId = null, bool $approvalContext = false): array
     {
         $totals = [
             'subtotal' => 0.0,
@@ -225,16 +403,34 @@ class SaleService
         foreach ($items as $index => $item) {
             $medicine = Medicine::query()->findOrFail($item['medicine_id']);
             $requestedQuantity = round((float) $item['quantity'], 2);
-            $remaining = $requestedQuantity;
-            $unitPrice = round((float) ($item['unit_price'] ?? $medicine->selling_price), 2);
-            $discountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
-            $taxPercent = round((float) ($item['tax_percent'] ?? $medicine->tax_percent), 2);
+            $this->validateSaleQuantityPolicy($medicine, $requestedQuantity, $index);
 
-            $stocks = MedicineStock::query()
+            $unit = $this->unitConversionService->toBase($medicine, $requestedQuantity, $item['unit_id'] ?? null, 'sale');
+            $remaining = $unit['base_quantity'];
+            $unitPrice = round((float) ($item['unit_price'] ?? $this->pricingEngine->sellingPriceFor($medicine, $customerTypeId ? (int) $customerTypeId : null)), 2);
+            $discountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
+            $this->validateManualDiscountPolicy($discountPercent, $index);
+
+            $sellingUnitId = $medicine->selling_unit_id ?? $medicine->base_unit_id ?? $medicine->medicine_unit_id;
+            if (! $medicine->allow_fraction_sale && (int) ($unit['unit_id'] ?? 0) !== (int) $sellingUnitId) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.unit_id" => "{$medicine->name} hanya boleh dijual menggunakan unit penjualan.",
+                ]);
+            }
+
+            $this->validatePrescriptionPolicy($medicine, $sale, $actor, $approvalContext, $index);
+            $this->validateStockPolicy($branchId, $medicine, (float) $unit['base_quantity'], (float) $unit['conversion_factor'], $actor, $approvalContext, $index);
+
+            $stockQuery = MedicineStock::query()
                 ->where('branch_id', $branchId)
                 ->where('medicine_id', $medicine->id)
-                ->where('quantity', '>', 0)
-                ->whereDate('expired_at', '>=', now()->toDateString())
+                ->where('quantity', '>', 0);
+
+            if ($this->inventoryEngine->usesExpiry($medicine)) {
+                $stockQuery->whereDate('expired_at', '>=', now()->toDateString());
+            }
+
+            $stocks = $stockQuery
                 ->orderBy('expired_at')
                 ->orderByRaw('received_at is null')
                 ->orderBy('received_at')
@@ -249,29 +445,36 @@ class SaleService
 
                 $available = (float) $stock->quantity;
                 $taken = min($available, $remaining);
-                $before = $available;
-                $after = round($before - $taken, 2);
-
-                $stock->fill(['quantity' => $after])->save();
-
-                $line = $this->lineTotals($taken, $unitPrice, $discountPercent, $taxPercent);
+                $takenUnitQuantity = round($taken / max($unit['conversion_factor'], 0.000001), 2);
+                $line = $this->lineTotals($medicine, $takenUnitQuantity, $unitPrice, $discountPercent);
                 $sale->items()->create([
                     'medicine_id' => $medicine->id,
+                    'unit_id' => $unit['unit_id'],
                     'medicine_stock_id' => $stock->id,
                     'prescription_item_id' => $item['prescription_item_id'] ?? null,
                     'batch_number' => $stock->batch_number,
                     'expired_at' => $stock->expired_at,
-                    'quantity' => $taken,
+                    'quantity' => $takenUnitQuantity,
+                    'conversion_factor' => $unit['conversion_factor'],
+                    'base_quantity' => $taken,
                     'unit_price' => $unitPrice,
                     'discount_percent' => $discountPercent,
                     'discount_amount' => $line['discount_amount'],
-                    'tax_percent' => $taxPercent,
+                    'tax_base' => $line['tax_base'],
+                    'tax_percent' => $line['tax_percent'],
+                    'tax_mode' => $line['tax_mode'],
                     'tax_amount' => $line['tax_amount'],
                     'line_total' => $line['line_total'],
                     'notes' => $item['notes'] ?? null,
                 ]);
 
-                $this->recordMovement($stock, StockMovementType::Sale, $before, -$taken, $after, $actor, $sale->sale_number, $item['notes'] ?? null);
+                $this->inventoryEngine->applyToStock($stock, StockMovementType::Sale, -$taken, $actor, [
+                    'reference_number' => $sale->sale_number,
+                    'notes' => $item['notes'] ?? null,
+                    'unit_id' => $unit['unit_id'],
+                    'unit_quantity' => -$takenUnitQuantity,
+                    'conversion_factor' => $unit['conversion_factor'],
+                ]);
 
                 $totals['subtotal'] += $line['subtotal'];
                 $totals['discount_total'] += $line['discount_amount'];
@@ -282,9 +485,27 @@ class SaleService
             }
 
             if ($remaining > 0) {
-                throw ValidationException::withMessages([
-                    "items.{$index}.quantity" => "Stok {$medicine->name} tidak mencukupi. Sisa kebutuhan {$remaining}.",
-                ]);
+                if (! $this->canConsumeStockMinus($actor, $approvalContext)) {
+                    $this->throwStockShortage($medicine, (float) $unit['base_quantity'], (float) $unit['conversion_factor'], $index);
+                }
+
+                $line = $this->consumeStockMinus(
+                    $sale,
+                    $branchId,
+                    $medicine,
+                    $item,
+                    $actor,
+                    (float) $remaining,
+                    (float) $unit['conversion_factor'],
+                    $unit['unit_id'],
+                    $unitPrice,
+                    $discountPercent
+                );
+
+                $totals['subtotal'] += $line['subtotal'];
+                $totals['discount_total'] += $line['discount_amount'];
+                $totals['tax_total'] += $line['tax_amount'];
+                $totals['grand_total'] += $line['line_total'];
             }
         }
 
@@ -296,54 +517,381 @@ class SaleService
         ];
     }
 
+    private function roundTransactionTotal(float $amount): float
+    {
+        $policy = $this->policyEngine->transactionRoundingPolicy();
+        if ($policy === 'none') {
+            return round($amount, 2);
+        }
+
+        $block = (float) str_replace('nearest_', '', $policy);
+        if ($block <= 0) {
+            return round($amount, 2);
+        }
+
+        return round(round($amount / $block) * $block, 2);
+    }
+
+    private function validatePrescriptionPolicy(Medicine $medicine, Sale $sale, User $actor, bool $approvalContext, int $index): void
+    {
+        if ($sale->prescription_id !== null || ! $this->requiresPrescriptionPolicy($medicine)) {
+            return;
+        }
+
+        $policy = $this->policyEngine->prescriptionPolicy();
+
+        if ($policy === 'warning') {
+            return;
+        }
+
+        if ($policy === 'approval' && $approvalContext && $this->canApprovePrescriptionProduct($actor)) {
+            return;
+        }
+
+        $message = $policy === 'reject'
+            ? "{$medicine->name} wajib memakai resep."
+            : "{$medicine->name} memerlukan approval karena termasuk produk wajib resep.";
+
+        throw ValidationException::withMessages([
+            "items.{$index}.medicine_id" => $message,
+        ]);
+    }
+
+    private function validateSaleQuantityPolicy(Medicine $medicine, float $quantity, int $index): void
+    {
+        if ($medicine->allow_fraction_sale) {
+            return;
+        }
+
+        if (abs($quantity - round($quantity)) <= 0.000001) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            "items.{$index}.quantity" => "{$medicine->name} tidak mendukung penjualan pecahan. Gunakan qty bilangan bulat.",
+        ]);
+    }
+
+    private function validateManualDiscountPolicy(float $discountPercent, int $index): void
+    {
+        if ($discountPercent <= 0 || $this->policyEngine->bool('enable_sales_discount', true)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            "items.{$index}.discount_percent" => 'Diskon manual penjualan sedang dinonaktifkan di System Setting.',
+        ]);
+    }
+
+    private function requiresPrescriptionPolicy(Medicine $medicine): bool
+    {
+        if ($medicine->product_type !== ProductType::Medicine) {
+            return false;
+        }
+
+        $classification = str($medicine->classification ?? '')
+            ->lower()
+            ->replace([' ', '-'], '_')
+            ->toString();
+
+        return (bool) $medicine->requires_prescription
+            || in_array($classification, ['antibiotik', 'oot', 'prekursor', 'psikotropika', 'narkotika'], true);
+    }
+
     /**
-     * @return array{subtotal: float, discount_amount: float, tax_amount: float, line_total: float}
+     * @param  array<string, mixed>  $data
      */
-    private function lineTotals(float $quantity, float $unitPrice, float $discountPercent, float $taxPercent): array
+    private function validateTransactionType(array $data): void
+    {
+        $transactionType = $data['transaction_type'] ?? ($data['prescription_id'] ?? null ? 'prescription' : 'non_prescription');
+        $hasPrescription = filled($data['prescription_id'] ?? null);
+
+        if ($transactionType === 'prescription' && ! $hasPrescription) {
+            throw ValidationException::withMessages([
+                'prescription_id' => 'Transaksi resep wajib memilih resep.',
+            ]);
+        }
+
+        if ($transactionType === 'non_prescription' && $hasPrescription) {
+            throw ValidationException::withMessages([
+                'transaction_type' => 'Transaksi non resep tidak boleh memakai resep.',
+            ]);
+        }
+
+        if ($transactionType === 'non_prescription') {
+            foreach (($data['items'] ?? []) as $index => $item) {
+                if (filled($item['prescription_item_id'] ?? null)) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.prescription_item_id" => 'Item resep tidak boleh masuk transaksi non resep.',
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function requiresPrescriptionApproval(Medicine $medicine, array $data): bool
+    {
+        $hasPrescription = filled($data['prescription_id'] ?? null);
+
+        return ! $hasPrescription
+            && $this->requiresPrescriptionPolicy($medicine)
+            && $this->policyEngine->prescriptionPolicy() === 'approval';
+    }
+
+    private function requiresStockMinusApproval(float $shortage): bool
+    {
+        return $shortage > 0
+            && $this->policyEngine->stockMinusPolicy() === 'approval';
+    }
+
+    private function canConsumeStockMinus(User $actor, bool $approvalContext = false): bool
+    {
+        return $this->policyEngine->stockMinusPolicy() === 'allow'
+            || ($approvalContext && $this->policyEngine->stockMinusPolicy() === 'approval'
+                && $this->canApproveStockMinus($actor));
+    }
+
+    private function canApprovePrescriptionProduct(User $actor): bool
+    {
+        return $actor->hasPermission('sales.approve')
+            || $this->approvalEngine->canApprove($actor, 'sales', 'prescription-product');
+    }
+
+    private function canApproveStockMinus(User $actor): bool
+    {
+        return $actor->hasPermission('stocks.approve')
+            || $this->approvalEngine->canApprove($actor, 'inventory', 'stock-minus');
+    }
+
+    private function validateStockPolicy(int $branchId, Medicine $medicine, float $requestedBaseQuantity, float $conversionFactor, User $actor, bool $approvalContext, int $index): void
+    {
+        $shortage = $this->inventoryEngine->shortage($branchId, $medicine, $requestedBaseQuantity);
+
+        if ($shortage['shortage'] <= 0 || $this->canConsumeStockMinus($actor, $approvalContext)) {
+            return;
+        }
+
+        $this->throwStockShortage($medicine, $requestedBaseQuantity, $conversionFactor, $index, $shortage);
+    }
+
+    /**
+     * @param  array{available: float, requested: float, shortage: float}|null  $shortage
+     */
+    private function throwStockShortage(Medicine $medicine, float $requestedBaseQuantity, float $conversionFactor, int $index, ?array $shortage = null): never
+    {
+        $shortage ??= [
+            'available' => 0.0,
+            'requested' => round($requestedBaseQuantity, 2),
+            'shortage' => round($requestedBaseQuantity, 2),
+        ];
+
+        $available = round($shortage['available'] / max($conversionFactor, 0.000001), 2);
+        $requested = round($shortage['requested'] / max($conversionFactor, 0.000001), 2);
+        $missing = round($shortage['shortage'] / max($conversionFactor, 0.000001), 2);
+        $approvalNote = $this->policyEngine->stockMinusPolicy() === 'approval'
+            ? ' Transaksi memerlukan approval sesuai Stock Minus Policy.'
+            : '';
+
+        throw ValidationException::withMessages([
+            "items.{$index}.quantity" => "Stok {$medicine->name} tidak mencukupi. Tersedia {$available}, diminta {$requested}, kekurangan {$missing}.{$approvalNote}",
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array{subtotal: float, discount_amount: float, tax_base: float, tax_percent: float, tax_mode: string, tax_amount: float, line_total: float}
+     */
+    private function consumeStockMinus(
+        Sale $sale,
+        int $branchId,
+        Medicine $medicine,
+        array $item,
+        User $actor,
+        float $remainingBaseQuantity,
+        float $conversionFactor,
+        mixed $unitId,
+        float $unitPrice,
+        float $discountPercent
+    ): array {
+        $batchNumber = $this->inventoryEngine->stockMinusBatchNumber();
+        $expiredAt = $this->inventoryEngine->stockMinusExpiredAt();
+        $unitQuantity = round($remainingBaseQuantity / max($conversionFactor, 0.000001), 2);
+        $stock = $this->inventoryEngine->decrease([
+            'branch_id' => $branchId,
+            'medicine_id' => $medicine->id,
+            'batch_number' => $batchNumber,
+            'expired_at' => $expiredAt,
+            'received_at' => now()->toDateString(),
+            'quantity' => $remainingBaseQuantity,
+            'reference_number' => $sale->sale_number,
+            'notes' => trim(($item['notes'] ?? '').' Stock minus sesuai policy.'),
+            'unit_id' => $unitId,
+            'unit_quantity' => -$unitQuantity,
+            'conversion_factor' => $conversionFactor,
+        ], StockMovementType::Sale, $actor, true);
+
+        $line = $this->lineTotals($medicine, $unitQuantity, $unitPrice, $discountPercent);
+        $sale->items()->create([
+            'medicine_id' => $medicine->id,
+            'unit_id' => $unitId,
+            'medicine_stock_id' => $stock->id,
+            'prescription_item_id' => $item['prescription_item_id'] ?? null,
+            'batch_number' => $stock->batch_number,
+            'expired_at' => $stock->expired_at,
+            'quantity' => $unitQuantity,
+            'conversion_factor' => $conversionFactor,
+            'base_quantity' => $remainingBaseQuantity,
+            'unit_price' => $unitPrice,
+            'discount_percent' => $discountPercent,
+            'discount_amount' => $line['discount_amount'],
+            'tax_base' => $line['tax_base'],
+            'tax_percent' => $line['tax_percent'],
+            'tax_mode' => $line['tax_mode'],
+            'tax_amount' => $line['tax_amount'],
+            'line_total' => $line['line_total'],
+            'notes' => trim(($item['notes'] ?? '').' Stock minus sesuai policy.'),
+        ]);
+
+        return $line;
+    }
+
+    /**
+     * @return array{subtotal: float, discount_amount: float, tax_base: float, tax_percent: float, tax_mode: string, tax_amount: float, line_total: float}
+     */
+    private function lineTotals(Medicine $medicine, float $quantity, float $unitPrice, float $discountPercent): array
     {
         $subtotal = round($quantity * $unitPrice, 2);
         $discountAmount = round($subtotal * $discountPercent / 100, 2);
-        $taxBase = max($subtotal - $discountAmount, 0);
-        $taxAmount = round($taxBase * $taxPercent / 100, 2);
+        $tax = $this->taxEngine->saleLine($medicine, $subtotal - $discountAmount);
 
         return [
             'subtotal' => $subtotal,
             'discount_amount' => $discountAmount,
-            'tax_amount' => $taxAmount,
-            'line_total' => round($taxBase + $taxAmount, 2),
+            'tax_base' => $tax['tax_base'],
+            'tax_percent' => $tax['tax_percent'],
+            'tax_mode' => $tax['tax_mode'],
+            'tax_amount' => $tax['tax_amount'],
+            'line_total' => $tax['line_total'],
         ];
     }
 
-    private function recordMovement(
-        MedicineStock $stock,
-        StockMovementType $movementType,
-        float $before,
-        float $change,
-        float $after,
-        User $actor,
-        ?string $referenceNumber = null,
-        ?string $notes = null
-    ): StockMovement {
-        return StockMovement::query()->create([
-            'branch_id' => $stock->branch_id,
-            'medicine_id' => $stock->medicine_id,
-            'medicine_stock_id' => $stock->id,
-            'created_by' => $actor->id,
-            'movement_type' => $movementType,
-            'reference_number' => $referenceNumber,
-            'batch_number' => $stock->batch_number,
-            'expired_at' => $stock->expired_at,
-            'quantity_before' => $before,
-            'quantity_change' => $change,
-            'quantity_after' => $after,
-            'movement_at' => now(),
-            'notes' => $notes,
-        ]);
+    /**
+     * @param  array<int, array<string, mixed>>  $payments
+     * @return array<int, array{payment_method: SalePaymentMethod, amount: float, reference_number: string|null, notes: string|null}>
+     */
+    private function paymentRows(SalePaymentMethod $paymentMethod, array $payments, float $paidAmount): array
+    {
+        if ($paymentMethod !== SalePaymentMethod::Mixed) {
+            if ($paymentMethod === SalePaymentMethod::Credit || $paidAmount <= 0) {
+                return [];
+            }
+
+            return [[
+                'payment_method' => $paymentMethod,
+                'amount' => $paidAmount,
+                'reference_number' => null,
+                'notes' => null,
+            ]];
+        }
+
+        $rows = collect($payments)
+            ->map(function (array $payment): array {
+                $method = SalePaymentMethod::from($payment['payment_method']);
+
+                if (in_array($method, [SalePaymentMethod::Mixed, SalePaymentMethod::Credit], true)) {
+                    throw ValidationException::withMessages([
+                        'payments' => 'Pembayaran campuran hanya boleh memakai metode tunai, QRIS, transfer, debit, atau kartu kredit.',
+                    ]);
+                }
+
+                return [
+                    'payment_method' => $method,
+                    'amount' => round((float) $payment['amount'], 2),
+                    'reference_number' => $payment['reference_number'] ?? null,
+                    'notes' => $payment['notes'] ?? null,
+                ];
+            })
+            ->filter(fn (array $payment): bool => $payment['amount'] > 0)
+            ->values()
+            ->all();
+
+        if (count($rows) < 2) {
+            throw ValidationException::withMessages([
+                'payments' => 'Pembayaran campuran wajib memiliki minimal dua metode pembayaran.',
+            ]);
+        }
+
+        return $rows;
     }
 
-    private function increaseExpectedCash(?CashSession $cashSession, SalePaymentMethod $paymentMethod, float $amount): void
+    /**
+     * @param  array<int, array{payment_method: SalePaymentMethod, amount: float, reference_number: string|null, notes: string|null}>  $payments
+     */
+    private function replacePayments(Sale $sale, array $payments): void
     {
-        if ($cashSession === null || ! in_array($paymentMethod, [SalePaymentMethod::Cash, SalePaymentMethod::Mixed], true)) {
+        $sale->payments()->delete();
+
+        foreach ($payments as $payment) {
+            $sale->payments()->create([
+                'payment_method' => $payment['payment_method'],
+                'amount' => $payment['amount'],
+                'reference_number' => $payment['reference_number'],
+                'notes' => $payment['notes'],
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, array{payment_method: SalePaymentMethod, amount: float, reference_number: string|null, notes: string|null}>  $payments
+     */
+    private function cashExpectedAmount(SalePaymentMethod $paymentMethod, array $payments, float $grandTotal, float $paidAmount): float
+    {
+        if ($paymentMethod === SalePaymentMethod::Cash) {
+            return $grandTotal;
+        }
+
+        if ($paymentMethod !== SalePaymentMethod::Mixed) {
+            return 0;
+        }
+
+        $cashAmount = collect($payments)
+            ->filter(fn (array $payment): bool => $payment['payment_method'] === SalePaymentMethod::Cash)
+            ->sum('amount');
+        $changeAmount = max(round($paidAmount - $grandTotal, 2), 0);
+
+        return max(round((float) $cashAmount - $changeAmount, 2), 0);
+    }
+
+    private function cashExpectedAmountForSale(Sale $sale): float
+    {
+        if (! in_array($sale->payment_method, [SalePaymentMethod::Cash, SalePaymentMethod::Mixed], true)) {
+            return 0;
+        }
+
+        if ($sale->payment_method === SalePaymentMethod::Cash) {
+            return (float) $sale->grand_total;
+        }
+
+        /** @var Collection<int, SalePayment> $payments */
+        $payments = $sale->payments()->get();
+
+        if ($payments->isEmpty()) {
+            return (float) $sale->grand_total;
+        }
+
+        $cashAmount = $payments
+            ->filter(fn (SalePayment $payment): bool => $payment->payment_method === SalePaymentMethod::Cash)
+            ->sum(fn (SalePayment $payment): float => (float) $payment->amount);
+
+        return max(round($cashAmount - (float) $sale->change_amount, 2), 0);
+    }
+
+    private function increaseExpectedCash(?CashSession $cashSession, float $amount): void
+    {
+        if ($cashSession === null || $amount <= 0) {
             return;
         }
 
@@ -352,9 +900,9 @@ class SaleService
         ])->save();
     }
 
-    private function decreaseExpectedCash(?CashSession $cashSession, SalePaymentMethod $paymentMethod, float $amount): void
+    private function decreaseExpectedCash(?CashSession $cashSession, float $amount): void
     {
-        if ($cashSession === null || $cashSession->status !== CashSessionStatus::Open || ! in_array($paymentMethod, [SalePaymentMethod::Cash, SalePaymentMethod::Mixed], true)) {
+        if ($cashSession === null || $cashSession->status !== CashSessionStatus::Open || $amount <= 0) {
             return;
         }
 

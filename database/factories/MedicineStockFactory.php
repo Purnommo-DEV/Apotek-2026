@@ -21,6 +21,7 @@ class MedicineStockFactory extends Factory
     {
         return [
             'branch_id' => Branch::factory(),
+            'warehouse_id' => null,
             'medicine_id' => Medicine::factory(),
             'batch_number' => strtoupper(fake()->unique()->bothify('BATCH-####')),
             'expired_at' => now()->addYear()->toDateString(),

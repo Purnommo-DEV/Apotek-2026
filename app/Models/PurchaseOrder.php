@@ -21,12 +21,26 @@ class PurchaseOrder extends Model
         'created_by',
         'received_by',
         'purchase_number',
+        'supplier_invoice_number',
+        'delivery_note_number',
         'purchase_date',
+        'invoice_date',
+        'received_date',
+        'due_date',
+        'salesman_name',
         'received_at',
         'subtotal',
         'discount_total',
         'tax_total',
         'grand_total',
+        'payment_method',
+        'payment_status',
+        'paid_amount',
+        'cash_amount',
+        'bank_amount',
+        'payment_reference_number',
+        'admin_fee',
+        'shipping_cost',
         'status',
         'notes',
     ];
@@ -35,11 +49,19 @@ class PurchaseOrder extends Model
     {
         return [
             'purchase_date' => 'date',
+            'invoice_date' => 'date',
+            'received_date' => 'date',
+            'due_date' => 'date',
             'received_at' => 'datetime',
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
             'tax_total' => 'decimal:2',
             'grand_total' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
+            'cash_amount' => 'decimal:2',
+            'bank_amount' => 'decimal:2',
+            'admin_fee' => 'decimal:2',
+            'shipping_cost' => 'decimal:2',
             'status' => PurchaseStatus::class,
         ];
     }
@@ -82,6 +104,14 @@ class PurchaseOrder extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseOrderItem::class);
+    }
+
+    /**
+     * @return HasMany<SupplierDebt, $this>
+     */
+    public function supplierDebts(): HasMany
+    {
+        return $this->hasMany(SupplierDebt::class);
     }
 
     public function isDraft(): bool

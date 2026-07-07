@@ -6,6 +6,7 @@ use App\Enums\PrescriptionStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\SaleStatus;
 use App\Models\Branch;
+use App\Models\CustomerType;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\Prescription;
@@ -185,6 +186,57 @@ class ReportTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('SL-RPT-001', $response->streamedContent());
+    }
+
+    public function test_sales_report_can_be_filtered_by_customer_type(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $member = CustomerType::query()->create([
+            'code' => 'MEMBER',
+            'name' => 'Member',
+            'default_discount_percent' => 3,
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+        $reseller = CustomerType::query()->create([
+            'code' => 'RESELLER',
+            'name' => 'Reseller',
+            'default_discount_percent' => 10,
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+
+        Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'customer_type_id' => $member->id,
+            'sale_number' => 'SL-MEMBER-001',
+            'sale_date' => '2026-06-29 09:00:00',
+            'status' => SaleStatus::Paid,
+        ]);
+        Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'customer_type_id' => $reseller->id,
+            'sale_number' => 'SL-RESELLER-001',
+            'sale_date' => '2026-06-29 10:00:00',
+            'status' => SaleStatus::Paid,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.sales.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'date_from' => '2026-06-01',
+                'date_to' => '2026-06-30',
+                'branch_id' => $branch->id,
+                'customer_type_id' => $member->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.sale_number', 'SL-MEMBER-001')
+            ->assertJsonPath('data.0.customer_type_name', 'Member');
     }
 
     private function superAdmin(): User

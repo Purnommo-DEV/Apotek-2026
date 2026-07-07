@@ -50,7 +50,6 @@ class SaleSeeder extends Seeder
                     'quantity' => 1,
                     'unit_price' => 12500,
                     'discount_percent' => 0,
-                    'tax_percent' => 0,
                     'notes' => 'Item penjualan seed.',
                 ],
             ],

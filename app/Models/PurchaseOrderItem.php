@@ -15,15 +15,23 @@ class PurchaseOrderItem extends Model
     protected $fillable = [
         'purchase_order_id',
         'medicine_id',
+        'unit_id',
         'medicine_stock_id',
         'batch_number',
         'expired_at',
         'quantity',
         'received_quantity',
+        'conversion_factor',
+        'base_quantity',
+        'base_received_quantity',
+        'is_bonus_item',
+        'bonus_quantity',
         'unit_price',
         'discount_percent',
         'discount_amount',
+        'tax_base',
         'tax_percent',
+        'tax_mode',
         'tax_amount',
         'line_total',
         'notes',
@@ -35,9 +43,15 @@ class PurchaseOrderItem extends Model
             'expired_at' => 'date',
             'quantity' => 'decimal:2',
             'received_quantity' => 'decimal:2',
+            'conversion_factor' => 'decimal:6',
+            'base_quantity' => 'decimal:2',
+            'base_received_quantity' => 'decimal:2',
+            'is_bonus_item' => 'boolean',
+            'bonus_quantity' => 'decimal:2',
             'unit_price' => 'decimal:2',
             'discount_percent' => 'decimal:2',
             'discount_amount' => 'decimal:2',
+            'tax_base' => 'decimal:2',
             'tax_percent' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
@@ -66,5 +80,13 @@ class PurchaseOrderItem extends Model
     public function stock(): BelongsTo
     {
         return $this->belongsTo(MedicineStock::class, 'medicine_stock_id');
+    }
+
+    /**
+     * @return BelongsTo<MedicineUnit, $this>
+     */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(MedicineUnit::class, 'unit_id');
     }
 }

@@ -1,14 +1,18 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
-use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\System\HealthCheckController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return Auth::check()
-        ? redirect()->route('dashboard')
-        : redirect()->route('login');
-});
+Route::get('health', [HealthCheckController::class, 'live'])
+    ->name('health.live');
+
+Route::get('health/ready', [HealthCheckController::class, 'ready'])
+    ->middleware('throttle:30,1')
+    ->name('health.ready');
+
+Route::get('/', HomeController::class);
 
 Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed', 'permission:dashboard.view'])
     ->get('/dashboard', DashboardController::class)

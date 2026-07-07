@@ -50,6 +50,38 @@ class Branch extends Model
     }
 
     /**
+     * @return HasMany<Warehouse, $this>
+     */
+    public function warehouses(): HasMany
+    {
+        return $this->hasMany(Warehouse::class);
+    }
+
+    /**
+     * @return HasMany<WarehouseMapping, $this>
+     */
+    public function warehouseMappings(): HasMany
+    {
+        return $this->hasMany(WarehouseMapping::class);
+    }
+
+    /**
+     * @return HasMany<SupplierDebt, $this>
+     */
+    public function supplierDebts(): HasMany
+    {
+        return $this->hasMany(SupplierDebt::class);
+    }
+
+    /**
+     * @return HasMany<PatientReceivable, $this>
+     */
+    public function patientReceivables(): HasMany
+    {
+        return $this->hasMany(PatientReceivable::class);
+    }
+
+    /**
      * @return HasMany<PatientQueue, $this>
      */
     public function patientQueues(): HasMany

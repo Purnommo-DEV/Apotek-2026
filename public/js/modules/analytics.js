@@ -21,7 +21,11 @@
     let filterTimer = null;
 
     function money(value) {
-        return 'Rp ' + Math.round(Number(value || 0)).toLocaleString('id-ID');
+        return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
+    }
+
+    function count(value, digits) {
+        return window.App?.formatNumber ? window.App.formatNumber(value, digits) : String(value || 0);
     }
 
     function renderChart(key, selector, label, chartData, color) {
@@ -91,18 +95,18 @@
                 $('[data-card-expired]').text(data.cards.expired_stock_count);
 
                 renderChart('sales', '[data-chart-sales]', 'Penjualan', data.charts.sales, 'rgba(37, 99, 235, 1)');
-                renderChart('revenue', '[data-chart-revenue]', 'Pendapatan', data.charts.revenue, 'rgba(22, 163, 74, 1)');
-                renderChart('examinations', '[data-chart-examinations]', 'Pemeriksaan', data.charts.examinations, 'rgba(147, 51, 234, 1)');
-                renderChart('patients', '[data-chart-patients]', 'Pasien', data.charts.patients, 'rgba(234, 88, 12, 1)');
+                renderChart('revenue', '[data-chart-revenue]', 'Pendapatan', data.charts.revenue, 'rgba(5, 150, 105, 1)');
+                renderChart('examinations', '[data-chart-examinations]', 'Pemeriksaan', data.charts.examinations, 'rgba(2, 132, 199, 1)');
+                renderChart('patients', '[data-chart-patients]', 'Pasien', data.charts.patients, 'rgba(217, 119, 6, 1)');
 
                 renderRows('[data-table-top-medicines]', data.tables.top_medicines, function (item) {
-                    return row(item.name, Number(item.quantity || 0).toLocaleString('id-ID') + ' | ' + money(item.total));
+                    return row(item.name, count(item.quantity || 0) + ' | ' + money(item.total));
                 });
                 renderRows('[data-table-top-doctors]', data.tables.top_doctors, function (item) {
                     return row(item.name, item.total + ' pemeriksaan');
                 });
                 renderRows('[data-table-low-stocks]', data.tables.low_stocks, function (item) {
-                    return row(item.medicine_name + ' - ' + item.branch_name, Number(item.quantity).toLocaleString('id-ID') + ' / min ' + item.minimum_stock);
+                    return row(item.medicine_name + ' - ' + item.branch_name, count(item.quantity, 2) + ' / min ' + count(item.minimum_stock));
                 });
                 renderRows('[data-table-expired-stocks]', data.tables.expired_stocks, function (item) {
                     return row(item.medicine_name + ' - ' + item.branch_name, item.expired_at || '-');

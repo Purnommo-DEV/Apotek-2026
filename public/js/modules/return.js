@@ -118,14 +118,87 @@
         $items.append($(template.replaceAll('__INDEX__', String(itemIndex))));
         itemIndex += 1;
         toggleType();
+        filterReturnItemOptions();
     }
 
     function toggleType() {
         const type = $('[data-return-type]').val();
         $('[data-sale-reference]').toggleClass('hidden', type !== 'sale');
+        $('[data-exchange-reference]').toggleClass('hidden', type !== 'sale');
         $('[data-purchase-reference]').toggleClass('hidden', type !== 'purchase');
+        $('[name="exchange_sale_id"]').prop('disabled', type !== 'sale');
         $('[data-sale-item-select]').prop('disabled', type !== 'sale');
         $('[data-purchase-item-select]').prop('disabled', type !== 'purchase');
+        filterReturnItemOptions();
+    }
+
+    function selectedReferenceId() {
+        return $('[data-return-type]').val() === 'sale'
+            ? String($('[name="sale_id"]').val() || '')
+            : String($('[name="purchase_order_id"]').val() || '');
+    }
+
+    function activeItemSelect($row) {
+        return $('[data-return-type]').val() === 'sale'
+            ? $row.find('[data-sale-item-select]')
+            : $row.find('[data-purchase-item-select]');
+    }
+
+    function updateItemInfo($row) {
+        const $select = activeItemSelect($row);
+        const $option = $select.find('option:selected');
+        const $info = $row.find('[data-return-item-info]');
+        const $quantity = $row.find('[name$="[quantity]"]');
+
+        if (!$option.val()) {
+            $info.addClass('hidden');
+            $quantity.removeAttr('max');
+            return;
+        }
+
+        const max = Number($option.data('max') || 0);
+        $quantity.attr('max', max);
+        if (!$quantity.val() || Number($quantity.val()) > max) {
+            $quantity.val(max || '');
+        }
+
+        $row.find('[data-info-invoice]').text($option.data('invoice') || '-');
+        $row.find('[data-info-date]').text($option.data('date') || '-');
+        $row.find('[data-info-product]').text($option.data('product') || '-');
+        $row.find('[data-info-price]').text($option.data('price') || '-');
+        $row.find('[data-info-quantity]').text([$option.data('quantity'), $option.data('unit')].filter(Boolean).join(' ') || '-');
+        $row.find('[data-info-returned]').text([$option.data('returned'), $option.data('unit')].filter(Boolean).join(' ') || '-');
+        $row.find('[data-info-max]').text([$option.data('max-label'), $option.data('unit')].filter(Boolean).join(' ') || '-');
+        $row.find('[data-info-batch]').text([$option.data('batch') || '-', $option.data('expired') || '-'].join(' / '));
+        $info.removeClass('hidden');
+    }
+
+    function filterReturnItemOptions() {
+        const type = $('[data-return-type]').val();
+        const referenceId = selectedReferenceId();
+
+        $items.find('[data-return-item-row]').each(function () {
+            const $row = $(this);
+
+            $row.find('[data-sale-item-select], [data-purchase-item-select]').each(function () {
+                const $select = $(this);
+                const isActive = (type === 'sale' && $select.is('[data-sale-item-select]')) || (type === 'purchase' && $select.is('[data-purchase-item-select]'));
+
+                $select.find('option').each(function () {
+                    const $option = $(this);
+                    const matchesReference = !referenceId || String($option.data('reference') || '') === referenceId || !$option.val();
+                    const enabled = isActive && matchesReference;
+
+                    $option.prop('disabled', !enabled).toggleClass('hidden', !enabled);
+                });
+
+                if ($select.find('option:selected').prop('disabled')) {
+                    $select.val('');
+                }
+            });
+
+            updateItemInfo($row);
+        });
     }
 
     function resetForm() {
@@ -183,11 +256,15 @@
         });
         $('[data-return-close]').on('click', function () { $modal.addClass('hidden').removeClass('flex'); });
         $('[data-return-type]').on('change', toggleType);
+        $('[name="sale_id"], [name="purchase_order_id"]').on('change', filterReturnItemOptions);
         $('[data-return-add-item]').on('click', addItem);
         $items.on('click', '[data-return-remove-item]', function () {
             if ($items.find('[data-return-item-row]').length > 1) {
                 $(this).closest('[data-return-item-row]').remove();
             }
+        });
+        $items.on('change', '[data-sale-item-select], [data-purchase-item-select]', function () {
+            updateItemInfo($(this).closest('[data-return-item-row]'));
         });
         $form.on('submit', function (event) {
             event.preventDefault();

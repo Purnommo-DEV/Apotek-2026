@@ -18,7 +18,7 @@
 
     <section class="space-y-4">
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-            <div class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
+            <div class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]">
                 <div>
                     <label for="report-date-from" class="mb-1 block text-sm font-medium text-gray-700">Dari</label>
                     <input id="report-date-from" type="date" value="{{ $dateFrom }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -36,6 +36,15 @@
                         @endforeach
                     </select>
                 </div>
+                <div>
+                    <label for="report-customer-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Customer Type</label>
+                    <select id="report-customer-type-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($customerTypes as $type)
+                            <option value="{{ $type->id }}">{{ $type->code }} - {{ $type->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="flex items-end gap-2">
                     <button type="button" data-report-refresh class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
                         Terapkan
@@ -47,17 +56,77 @@
                     @endcan
                 </div>
             </div>
+
+            <div class="mt-4 grid gap-3 md:grid-cols-4 xl:grid-cols-9">
+                <div class="xl:col-span-2">
+                    <label for="report-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
+                    <select id="report-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($medicines as $medicine)
+                            <option value="{{ $medicine->id }}">{{ $medicine->code ?: ($medicine->barcode ?: '-') }} - {{ $medicine->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-product-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Jenis</label>
+                    <select id="report-product-type-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($productTypes as $type)
+                            <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-category-filter" class="mb-1 block text-sm font-medium text-gray-700">Kategori</label>
+                    <select id="report-category-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($categories as $category)
+                            <option value="{{ $category->id }}">{{ $category->code }} - {{ $category->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-brand-filter" class="mb-1 block text-sm font-medium text-gray-700">Brand</label>
+                    <input id="report-brand-filter" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+                <div>
+                    <label for="report-manufacturer-filter" class="mb-1 block text-sm font-medium text-gray-700">Produsen</label>
+                    <select id="report-manufacturer-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($manufacturers as $manufacturer)
+                            <option value="{{ $manufacturer->id }}">{{ $manufacturer->code }} - {{ $manufacturer->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-unit-filter" class="mb-1 block text-sm font-medium text-gray-700">Unit</label>
+                    <select id="report-unit-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($units as $unit)
+                            <option value="{{ $unit->id }}">{{ $unit->code }} - {{ $unit->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-batch-filter" class="mb-1 block text-sm font-medium text-gray-700">Batch</label>
+                    <input id="report-batch-filter" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+                <div>
+                    <label for="report-expired-to-filter" class="mb-1 block text-sm font-medium text-gray-700">Expired s/d</label>
+                    <input id="report-expired-to-filter" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+            </div>
         </div>
 
-        <div class="grid gap-3 md:grid-cols-4">
+        <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-gray-500">Total Penjualan</p>
-                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-sales-total>Rp 0</p>
+                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-sales-total>{{ currency(0) }}</p>
                 <p class="mt-1 text-xs text-gray-500" data-summary-sales-count>0 transaksi</p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-gray-500">Pembelian Diterima</p>
-                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-purchase-total>Rp 0</p>
+                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-purchase-total>{{ currency(0) }}</p>
                 <p class="mt-1 text-xs text-gray-500" data-summary-purchase-count>0 transaksi</p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
@@ -69,6 +138,16 @@
                 <p class="text-sm text-gray-500">Perhatian Stok</p>
                 <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-stock-alert>0</p>
                 <p class="mt-1 text-xs text-gray-500" data-summary-stock-detail>0 rendah / 0 dekat expired</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-gray-500">Approval Pending</p>
+                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-approval-pending>0</p>
+                <p class="mt-1 text-xs text-gray-500">Menunggu persetujuan</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-gray-500">Price Log</p>
+                <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-price-change>0</p>
+                <p class="mt-1 text-xs text-gray-500" data-summary-stock-minus>0 stock minus</p>
             </div>
         </div>
 
@@ -84,6 +163,7 @@
                             <th class="px-3 py-3">Tanggal</th>
                             <th class="px-3 py-3">Cabang</th>
                             <th class="px-3 py-3">Pasien</th>
+                            <th class="px-3 py-3">Customer Type</th>
                             <th class="px-3 py-3">Kasir</th>
                             <th class="px-3 py-3">Subtotal</th>
                             <th class="px-3 py-3">Diskon</th>
@@ -100,11 +180,14 @@
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 class="mb-3 text-base font-semibold text-gray-900">Stok Rendah</h2>
                 <div class="overflow-x-auto">
-                    <table id="report-low-stocks-table" class="w-full min-w-[820px] text-left text-sm">
+                    <table id="report-low-stocks-table" class="w-full min-w-[1080px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Cabang</th>
-                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Produk</th>
+                                <th class="px-3 py-3">Jenis</th>
+                                <th class="px-3 py-3">Brand</th>
+                                <th class="px-3 py-3">Produsen</th>
                                 <th class="px-3 py-3">Batch</th>
                                 <th class="px-3 py-3">Qty</th>
                                 <th class="px-3 py-3">Minimum</th>
@@ -119,11 +202,14 @@
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 class="mb-3 text-base font-semibold text-gray-900">Dekat Expired</h2>
                 <div class="overflow-x-auto">
-                    <table id="report-near-expiry-table" class="w-full min-w-[760px] text-left text-sm">
+                    <table id="report-near-expiry-table" class="w-full min-w-[1020px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Cabang</th>
-                                <th class="px-3 py-3">Obat</th>
+                                <th class="px-3 py-3">Produk</th>
+                                <th class="px-3 py-3">Jenis</th>
+                                <th class="px-3 py-3">Brand</th>
+                                <th class="px-3 py-3">Produsen</th>
                                 <th class="px-3 py-3">Batch</th>
                                 <th class="px-3 py-3">Qty</th>
                                 <th class="px-3 py-3">Expired</th>

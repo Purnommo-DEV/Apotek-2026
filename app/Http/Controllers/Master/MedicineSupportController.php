@@ -29,6 +29,15 @@ class MedicineSupportController extends Controller
             ->toJson();
     }
 
+    public function options(string $type, MedicineSupportService $medicineSupportService): JsonResponse
+    {
+        Gate::authorize('viewAny', Medicine::class);
+
+        return response()->json([
+            'data' => $medicineSupportService->options($type),
+        ]);
+    }
+
     public function store(
         string $type,
         StoreMedicineSupportRequest $request,

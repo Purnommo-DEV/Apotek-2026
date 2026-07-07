@@ -23,7 +23,7 @@ class UpdateBranchRequest extends FormRequest
         $branch = $this->route('branch');
 
         return [
-            'code' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('branches', 'code')->ignore($branch->id)],
+            'code' => ['nullable', 'string', 'max:50', 'alpha_dash', Rule::unique('branches', 'code')->ignore($branch->id)],
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:1000'],
@@ -71,7 +71,7 @@ class UpdateBranchRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
-            'code' => str($this->input('code'))->upper()->replace(' ', '-')->toString(),
+            'code' => $this->input('code') ? str($this->input('code'))->upper()->replace(' ', '-')->toString() : null,
             'user_ids' => array_values(array_unique(array_filter((array) $this->input('user_ids', [])))),
         ]);
     }

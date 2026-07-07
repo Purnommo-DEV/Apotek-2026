@@ -15,6 +15,7 @@ class MedicineStock extends Model
 
     protected $fillable = [
         'branch_id',
+        'warehouse_id',
         'medicine_id',
         'batch_number',
         'expired_at',
@@ -37,6 +38,14 @@ class MedicineStock extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /**
+     * @return BelongsTo<Warehouse, $this>
+     */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     /**

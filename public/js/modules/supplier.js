@@ -91,6 +91,8 @@
         $method.val('POST');
         $form.find('[name="status"]').val('active');
         $form.find('[name="payment_term_days"]').val('0');
+        $form.find('[name="is_pkp"][type="checkbox"]').prop('checked', Boolean(config.defaultSupplierIsPkp));
+        $form.find('[name="default_tax_mode"]').val('');
     }
 
     function fillForm(supplier) {
@@ -104,23 +106,15 @@
         $form.find('[name="province"]').val(supplier.province || '');
         $form.find('[name="postal_code"]').val(supplier.postal_code || '');
         $form.find('[name="tax_number"]').val(supplier.tax_number || '');
+        $form.find('[name="is_pkp"][type="checkbox"]').prop('checked', Boolean(supplier.is_pkp));
+        $form.find('[name="default_tax_mode"]').val(supplier.default_tax_mode || '');
         $form.find('[name="payment_term_days"]').val(supplier.payment_term_days || 0);
         $form.find('[name="status"]').val(supplier.status);
         $form.find('[name="notes"]').val(supplier.notes || '');
     }
 
     function formatDate(value) {
-        if (!value) {
-            return '-';
-        }
-
-        return new Date(value).toLocaleString('id-ID', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return window.App?.formatDateTime ? window.App.formatDateTime(value) : '-';
     }
 
     function paymentTerm(value) {
@@ -290,6 +284,8 @@
         $('[data-supplier-detail-province]').text(supplier.province || '-');
         $('[data-supplier-detail-postal-code]').text(supplier.postal_code || '-');
         $('[data-supplier-detail-tax-number]').text(supplier.tax_number || '-');
+        $('[data-supplier-detail-pkp]').text(supplier.is_pkp_label || '-');
+        $('[data-supplier-detail-tax-mode]').text(supplier.default_tax_mode_label || '-');
         $('[data-supplier-detail-address]').text(supplier.address || '-');
         $('[data-supplier-detail-notes]').text(supplier.notes || '-');
 

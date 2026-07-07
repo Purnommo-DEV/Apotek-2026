@@ -27,6 +27,8 @@ class SupplierSeeder extends Seeder
             'province' => 'DKI Jakarta',
             'postal_code' => '10000',
             'tax_number' => '01.234.567.8-999.001',
+            'is_pkp' => true,
+            'default_tax_mode' => 'exclude',
             'payment_term_days' => 30,
             'status' => SupplierStatus::Active,
             'notes' => 'Supplier contoh untuk operasional awal.',

@@ -1,0 +1,167 @@
+@props([
+    'name' => 'circle',
+    'class' => 'size-5',
+])
+
+@php
+    $stroke = 'currentColor';
+@endphp
+
+<svg {{ $attributes->merge(['class' => $class]) }} viewBox="0 0 24 24" fill="none" stroke="{{ $stroke }}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    @switch($name)
+        @case('activity')
+            <path d="M22 12h-4l-3 8L9 4l-3 8H2" />
+            @break
+        @case('analytics')
+            <path d="M3 3v18h18" />
+            <path d="m7 15 4-4 3 3 5-7" />
+            @break
+        @case('archive')
+            <path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8" />
+            <path d="M1 3h22v5H1z" />
+            <path d="M10 12h4" />
+            @break
+        @case('badge')
+            <path d="M8 7V5a4 4 0 0 1 8 0v2" />
+            <path d="M6 21V9h12v12" />
+            <path d="M9 13h6" />
+            <path d="M9 17h6" />
+            @break
+        @case('badge-percent')
+            <path d="M19 5 5 19" />
+            <circle cx="7" cy="7" r="2" />
+            <circle cx="17" cy="17" r="2" />
+            @break
+        @case('bell')
+            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+            <path d="M10 21h4" />
+            @break
+        @case('boxes')
+            <path d="m7.5 4.3 4.5 2.6 4.5-2.6" />
+            <path d="M3 8.6 12 14l9-5.4" />
+            <path d="M3 8.6v6.8L12 21l9-5.6V8.6L12 3z" />
+            @break
+        @case('building')
+            <path d="M4 21V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v16" />
+            <path d="M3 21h18" />
+            <path d="M8 7h1" />
+            <path d="M8 11h1" />
+            <path d="M8 15h1" />
+            <path d="M13 7h1" />
+            <path d="M13 11h1" />
+            <path d="M13 15h1" />
+            @break
+        @case('calendar')
+            <path d="M8 2v4" />
+            <path d="M16 2v4" />
+            <path d="M3 10h18" />
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            @break
+        @case('cash')
+            <rect x="3" y="6" width="18" height="12" rx="2" />
+            <circle cx="12" cy="12" r="3" />
+            <path d="M6 10v4" />
+            <path d="M18 10v4" />
+            @break
+        @case('chevron-down')
+            <path d="m6 9 6 6 6-6" />
+            @break
+        @case('circle')
+            <circle cx="12" cy="12" r="9" />
+            @break
+        @case('database')
+            <ellipse cx="12" cy="5" rx="8" ry="3" />
+            <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
+            <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+            @break
+        @case('dashboard')
+            <rect x="3" y="3" width="7" height="8" rx="1.5" />
+            <rect x="14" y="3" width="7" height="5" rx="1.5" />
+            <rect x="14" y="12" width="7" height="9" rx="1.5" />
+            <rect x="3" y="15" width="7" height="6" rx="1.5" />
+            @break
+        @case('file-text')
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <path d="M14 2v6h6" />
+            <path d="M8 13h8" />
+            <path d="M8 17h5" />
+            @break
+        @case('heartbeat')
+            <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" />
+            <path d="M7 12h2l1.5-3 3 6L15 12h2" />
+            @break
+        @case('log-out')
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <path d="M16 17l5-5-5-5" />
+            <path d="M21 12H9" />
+            @break
+        @case('menu')
+            <path d="M4 6h16" />
+            <path d="M4 12h16" />
+            <path d="M4 18h16" />
+            @break
+        @case('package')
+            <path d="m16.5 9.4-9-5.2" />
+            <path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+            <path d="M3.3 7 12 12l8.7-5" />
+            <path d="M12 22V12" />
+            @break
+        @case('pill')
+            <path d="m10.5 20.5 10-10a4.2 4.2 0 0 0-6-6l-10 10a4.2 4.2 0 0 0 6 6z" />
+            <path d="m8.5 8.5 7 7" />
+            @break
+        @case('plus')
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+            @break
+        @case('receipt')
+            <path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2z" />
+            <path d="M8 7h8" />
+            <path d="M8 11h8" />
+            <path d="M8 15h5" />
+            @break
+        @case('repeat')
+            <path d="m17 1 4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="m7 23-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+            @break
+        @case('search')
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
+            @break
+        @case('settings')
+            <path d="M12 15.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5z" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1A2 2 0 1 1 7.1 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1z" />
+            @break
+        @case('shield')
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            @break
+        @case('shopping-cart')
+            <circle cx="9" cy="21" r="1" />
+            <circle cx="20" cy="21" r="1" />
+            <path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 6H6" />
+            @break
+        @case('stethoscope')
+            <path d="M6 3v5a4 4 0 0 0 8 0V3" />
+            <path d="M6 3H4" />
+            <path d="M14 3h2" />
+            <path d="M10 12v2a5 5 0 0 0 10 0v-1" />
+            <circle cx="20" cy="10" r="2" />
+            @break
+        @case('truck')
+            <path d="M10 17H6a3 3 0 1 1-6 0h2" />
+            <path d="M20 17h2v-5l-3-5h-4v10" />
+            <path d="M14 17H8" />
+            <path d="M2 17V5h13v12" />
+            <circle cx="6" cy="17" r="3" />
+            <circle cx="17" cy="17" r="3" />
+            @break
+        @case('users')
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.9" />
+            <path d="M16 3.1a4 4 0 0 1 0 7.8" />
+            @break
+    @endswitch
+</svg>

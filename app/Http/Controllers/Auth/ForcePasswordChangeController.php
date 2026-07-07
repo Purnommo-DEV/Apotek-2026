@@ -23,10 +23,12 @@ class ForcePasswordChangeController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => 'Password berhasil diperbarui.',
-                'redirect' => route('dashboard'),
+                'redirect' => $request->user()?->hasRole('kasir') ? route('sales.index') : route('dashboard'),
             ]);
         }
 
-        return redirect()->route('dashboard')->with('status', 'Password berhasil diperbarui.');
+        $redirect = $request->user()?->hasRole('kasir') ? 'sales.index' : 'dashboard';
+
+        return redirect()->route($redirect)->with('status', 'Password berhasil diperbarui.');
     }
 }

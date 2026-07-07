@@ -96,23 +96,20 @@
     }
 
     function formatDate(value) {
-        if (!value) {
-            return '-';
-        }
-
-        return new Date(value).toLocaleString('id-ID', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return window.App?.formatDateTime ? window.App.formatDateTime(value) : '-';
     }
 
     function formatCurrency(value) {
-        return 'Rp ' + new Intl.NumberFormat('id-ID', {
-            maximumFractionDigits: 0,
-        }).format(Number(value || 0));
+        return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
+    }
+
+    function setNumericValue($input, value) {
+        if (window.App?.numeric) {
+            window.App.numeric.set($input, value);
+            return;
+        }
+
+        $input.val(value);
     }
 
     function renderStatus(value) {
@@ -222,7 +219,7 @@
         $method.val('POST');
         $('[data-doctor-user]').val('').trigger('change');
         $form.find('[name="status"]').val('active');
-        $form.find('[name="service_fee"]').val('0');
+        setNumericValue($form.find('[name="service_fee"]'), 0);
         resetSchedules();
     }
 
@@ -235,7 +232,7 @@
         $form.find('[name="str_number"]').val(doctor.str_number);
         $form.find('[name="phone"]').val(doctor.phone || '');
         $form.find('[name="email"]').val(doctor.email || '');
-        $form.find('[name="service_fee"]').val(Number(doctor.service_fee || 0));
+        setNumericValue($form.find('[name="service_fee"]'), Number(doctor.service_fee || 0));
         $form.find('[name="status"]').val(doctor.status);
         $form.find('[name="notes"]').val(doctor.notes || '');
 

@@ -5,12 +5,17 @@ namespace App\Services\Master;
 use App\Enums\ShiftSessionStatus;
 use App\Models\Shift;
 use App\Models\ShiftSession;
+use App\Services\Foundation\CodeGeneratorService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ShiftService
 {
+    public function __construct(private readonly CodeGeneratorService $codeGenerator)
+    {
+    }
+
     /**
      * @return Builder<Shift>
      */
@@ -48,7 +53,7 @@ class ShiftService
      */
     public function update(Shift $shift, array $data): Shift
     {
-        $shift->fill($this->shiftAttributes($data))->save();
+        $shift->fill($this->shiftAttributes($data, $shift))->save();
 
         return $shift->refresh();
     }
@@ -116,10 +121,10 @@ class ShiftService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function shiftAttributes(array $data): array
+    private function shiftAttributes(array $data, ?Shift $shift = null): array
     {
         return [
-            'code' => $data['code'],
+            'code' => $this->codeGenerator->resolve('shift', $data['code'] ?? null, 'shifts', 'code', $shift?->id),
             'name' => $data['name'],
             'start_time' => $data['start_time'],
             'end_time' => $data['end_time'],
