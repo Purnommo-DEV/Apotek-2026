@@ -20,6 +20,63 @@ Dokumen ini merangkum perubahan proyek dari awal sampai revisi terakhir.
 - [Documentation Recap](#documentation-recap)
 - [Phase 3.9 Production Readiness](#phase-39-production-readiness)
 
+## Post Baseline Enhancement Phase 1
+
+Implemented:
+
+- BUG-001 Credit Note Supplier table server-side DataTables search/order/summary fix.
+- UX-001 Return modal grouped into Supplier Return and Customer Return sections with type-aware disabling.
+- DMS-001 Document Template Management for uploaded official Excel templates, active/default versioning, mapping metadata, history, Excel download, PDF metadata preview, and print-preview Excel download from the active managed template.
+- EXP-001 Universal Export list/detail targets through existing `ImportExportService` and `ReportService`.
+- Report Registry metadata updates for export governance.
+
+Guardrail:
+
+- Additive only.
+- No business rule change.
+- No transaction mutation.
+- No new DocumentEngine, TemplateEngine, ExportEngine, PDFEngine, ExcelEngine, or PrintEngine.
+
+Regression:
+
+```text
+php artisan test tests\Feature\CreditNoteTest.php tests\Feature\DocumentTemplateTest.php tests\Feature\ImportExportTest.php
+Tests: 12 passed (67 assertions)
+Duration: 14.21s
+
+php artisan test tests\Feature\PurchaseTest.php tests\Feature\ReturnOrderTest.php tests\Feature\CreditNoteTest.php tests\Feature\SupplierDebtTest.php tests\Feature\DocumentRegistryTest.php tests\Feature\DocumentTemplateTest.php tests\Feature\ReportGovernanceTest.php tests\Feature\ReportTest.php tests\Feature\AnalyticsTest.php tests\Feature\ImportExportTest.php tests\Feature\AuthenticationTest.php
+Tests: 71 passed (501 assertions)
+Duration: 41.93s
+
+php artisan test
+Tests: 317 passed (1938 assertions)
+Duration: 314.74s
+
+npm.cmd run build
+Status: PASS
+Note: Vite chunk size warning remains as non-blocking frontend optimization debt.
+```
+
+## Supplier Account Statement
+
+Implemented:
+
+- Read-only Supplier Account Statement under reporting navigation.
+- Supplier profile, outstanding debt, available credit note, net payable, outstanding invoice count.
+- Purchase, supplier return, and credit note summaries.
+- Credit note ledger table sourced from existing `CreditNoteLedger`.
+- Supplier debt aging and supplier activity timeline.
+- Permission-aware quick actions to Purchase, Supplier Return, Credit Note, and Supplier Debt.
+- Preview, print, PDF export, and Excel-compatible CSV export governed through `ReportService`.
+- Regression coverage in `SupplierAccountStatementTest`.
+
+Guardrail:
+
+- No migration.
+- No business rule change.
+- No transaction mutation.
+- No new engine.
+
 ## Phase 1 MVP
 
 Implemented:

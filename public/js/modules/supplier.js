@@ -92,6 +92,13 @@
         $form.find('[name="status"]').val('active');
         $form.find('[name="payment_term_days"]').val('0');
         $form.find('[name="is_pkp"][type="checkbox"]').prop('checked', Boolean(config.defaultSupplierIsPkp));
+        $form.find('[name="supports_expired_return"][type="checkbox"]').prop('checked', false);
+        $form.find('[name="return_expired_allowed"][type="checkbox"]').prop('checked', false);
+        $form.find('[name="minimal_remaining_ed_days"]').val('0');
+        $form.find('[name="return_window_days"]').val('0');
+        $form.find('[name="maximum_return_days"]').val('0');
+        $form.find('[name="required_return_documents"]').val('');
+        $form.find('[name="special_return_note"]').val('');
         $form.find('[name="default_tax_mode"]').val('');
     }
 
@@ -107,6 +114,13 @@
         $form.find('[name="postal_code"]').val(supplier.postal_code || '');
         $form.find('[name="tax_number"]').val(supplier.tax_number || '');
         $form.find('[name="is_pkp"][type="checkbox"]').prop('checked', Boolean(supplier.is_pkp));
+        $form.find('[name="supports_expired_return"][type="checkbox"]').prop('checked', Boolean(supplier.supports_expired_return));
+        $form.find('[name="return_expired_allowed"][type="checkbox"]').prop('checked', Boolean(supplier.return_expired_allowed));
+        $form.find('[name="minimal_remaining_ed_days"]').val(supplier.minimal_remaining_ed_days || 0);
+        $form.find('[name="return_window_days"]').val(supplier.return_window_days || 0);
+        $form.find('[name="maximum_return_days"]').val(supplier.maximum_return_days || 0);
+        $form.find('[name="required_return_documents"]').val((supplier.required_return_documents || []).join('\n'));
+        $form.find('[name="special_return_note"]').val(supplier.special_return_note || '');
         $form.find('[name="default_tax_mode"]').val(supplier.default_tax_mode || '');
         $form.find('[name="payment_term_days"]').val(supplier.payment_term_days || 0);
         $form.find('[name="status"]').val(supplier.status);
@@ -286,6 +300,12 @@
         $('[data-supplier-detail-tax-number]').text(supplier.tax_number || '-');
         $('[data-supplier-detail-pkp]').text(supplier.is_pkp_label || '-');
         $('[data-supplier-detail-tax-mode]').text(supplier.default_tax_mode_label || '-');
+        $('[data-supplier-detail-expired-return]').text(supplier.supports_expired_return_label || '-');
+        $('[data-supplier-detail-minimal-ed]').text((supplier.minimal_remaining_ed_days || 0) + ' hari');
+        $('[data-supplier-detail-return-window]').text((supplier.return_window_days || 0) + ' hari');
+        $('[data-supplier-detail-max-return-days]').text((supplier.maximum_return_days || 0) + ' hari');
+        $('[data-supplier-detail-required-documents]').text(supplier.required_return_documents_label || '-');
+        $('[data-supplier-detail-special-return-note]').text(supplier.special_return_note || '-');
         $('[data-supplier-detail-address]').text(supplier.address || '-');
         $('[data-supplier-detail-notes]').text(supplier.notes || '-');
 

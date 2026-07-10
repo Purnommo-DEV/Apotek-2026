@@ -93,7 +93,7 @@ class CostReferenceEngine
             ->where('medicine_id', $medicine->id)
             ->whereNotNull('purchase_order_id')
             ->whereNotNull('purchase_order_item_id')
-            ->whereHas('purchaseOrder', fn ($query) => $query->where('status', PurchaseStatus::Received->value))
+            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', PurchaseStatus::receivedValues()))
             ->orderBy('effective_date')
             ->orderBy('id')
             ->get()
@@ -138,7 +138,7 @@ class CostReferenceEngine
             ->where('medicine_id', $medicineId)
             ->whereNotNull('purchase_order_id')
             ->whereNotNull('purchase_order_item_id')
-            ->whereHas('purchaseOrder', fn ($query) => $query->where('status', PurchaseStatus::Received->value))
+            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', PurchaseStatus::receivedValues()))
             ->orderByDesc('effective_date')
             ->orderByDesc('id')
             ->first();

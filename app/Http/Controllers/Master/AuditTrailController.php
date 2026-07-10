@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\Master\AuditTrailService;
+use App\Services\Master\ReportService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,9 +28,10 @@ class AuditTrailController extends Controller
         ]);
     }
 
-    public function datatable(Request $request, AuditTrailService $service): JsonResponse
+    public function datatable(Request $request, AuditTrailService $service, ReportService $reportService): JsonResponse
     {
         Gate::authorize('viewAny', AuditLog::class);
+        $reportService->markGenerated('audit.viewer', $request->user());
 
         return DataTables::eloquent($service->query(
             $request->string('event')->toString(),

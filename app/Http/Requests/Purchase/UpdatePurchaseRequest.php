@@ -26,6 +26,7 @@ class UpdatePurchaseRequest extends FormRequest
         return [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')->whereNull('deleted_at')],
+            'procurement_letter_id' => ['nullable', 'integer', Rule::exists('procurement_letters', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'purchase_number' => ['nullable', 'string', 'max:100', Rule::unique('purchase_orders', 'purchase_number')->ignore($purchase->id)],
             'supplier_invoice_number' => ['nullable', 'string', 'max:120', Rule::unique('purchase_orders', 'supplier_invoice_number')->whereNull('deleted_at')->ignore($purchase->id)],
             'delivery_note_number' => ['nullable', 'string', 'max:120'],
@@ -34,10 +35,13 @@ class UpdatePurchaseRequest extends FormRequest
             'received_date' => ['nullable', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:purchase_date'],
             'salesman_name' => ['nullable', 'string', 'max:160'],
+            'order_method' => ['required', 'string', Rule::in(['sales_visit', 'whatsapp', 'phone', 'email', 'marketplace', 'other'])],
             'payment_method' => ['required', 'string', Rule::in(['credit', 'cash', 'transfer', 'qris', 'debit_card', 'credit_card', 'e_wallet'])],
             'paid_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'cash_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'bank_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'credit_note_usage_mode' => ['nullable', 'string', Rule::in(['none', 'all', 'partial'])],
+            'credit_note_usage_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'payment_reference_number' => ['nullable', 'string', 'max:100'],
             'admin_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
@@ -68,14 +72,18 @@ class UpdatePurchaseRequest extends FormRequest
             'delivery_note_number' => $this->input('delivery_note_number')
                 ? str($this->input('delivery_note_number'))->upper()->replace(' ', '-')->toString()
                 : null,
+            'procurement_letter_id' => $this->input('procurement_letter_id') ?: null,
             'invoice_date' => $this->input('invoice_date') ?: $this->input('purchase_date'),
             'received_date' => $this->input('received_date') ?: null,
             'due_date' => $this->input('due_date') ?: null,
             'salesman_name' => $this->input('salesman_name') ? trim((string) $this->input('salesman_name')) : null,
+            'order_method' => $this->input('order_method') ?: 'sales_visit',
             'payment_method' => $this->input('payment_method') ?: 'credit',
             'paid_amount' => $this->input('paid_amount') ?? 0,
             'cash_amount' => $this->input('cash_amount') ?? 0,
             'bank_amount' => $this->input('bank_amount') ?? 0,
+            'credit_note_usage_mode' => $this->input('credit_note_usage_mode') ?: 'none',
+            'credit_note_usage_amount' => $this->input('credit_note_usage_amount') ?? 0,
             'payment_reference_number' => $this->input('payment_reference_number')
                 ? str($this->input('payment_reference_number'))->upper()->replace(' ', '-')->toString()
                 : null,

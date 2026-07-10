@@ -18,7 +18,9 @@ class SupplierDebtService
 {
     public function __construct(
         private readonly DocumentNumberService $documentNumberService,
-        private readonly FinancialRecordingService $financialRecordingService
+        private readonly FinancialRecordingService $financialRecordingService,
+        private readonly CreditNoteService $creditNoteService,
+        private readonly AuditTrailService $auditTrailService
     ) {}
 
     /**
@@ -132,7 +134,9 @@ class SupplierDebtService
     {
         return DB::transaction(function () use ($debt, $data, $actor): SupplierDebtPayment {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
-            $amount = round((float) $data['amount'], 2);
+            $creditMode = $this->creditNoteUsageMode($data);
+            $creditPayment = $this->creditNotePaymentAmount($debt, $data, $creditMode);
+            $amount = $creditPayment['amount'];
 
             if ($amount > (float) $debt->remaining_amount) {
                 throw ValidationException::withMessages([
@@ -144,10 +148,29 @@ class SupplierDebtService
                 'paid_by' => $actor->id,
                 'payment_date' => $data['payment_date'],
                 'amount' => $amount,
-                'payment_method' => $data['payment_method'],
+                'payment_method' => $creditPayment['uses_credit_note'] ? 'credit_note' : $data['payment_method'],
                 'reference_number' => $data['reference_number'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            $creditUsage = ['amount' => 0.0, 'entries' => []];
+            if ($creditPayment['uses_credit_note']) {
+                $creditUsage = $this->creditNoteService->useForSupplierDebtPayment(
+                    $debt,
+                    $payment,
+                    $actor,
+                    $creditMode,
+                    $creditPayment['credit_note_amount']
+                );
+
+                if (round((float) $creditUsage['amount'], 2) !== round((float) $amount, 2)) {
+                    throw ValidationException::withMessages([
+                        'credit_note_usage_amount' => 'Nominal credit note yang berhasil digunakan tidak sesuai pembayaran.',
+                    ]);
+                }
+
+                $payment->forceFill(['credit_note_usage' => $creditUsage['entries']])->save();
+            }
 
             $paid = round((float) $debt->paid_amount + $amount, 2);
             $remaining = max(round((float) $debt->amount - $paid, 2), 0);
@@ -158,7 +181,27 @@ class SupplierDebtService
                 'status' => $this->status($paid, $remaining, $debt->due_date?->toDateString()),
             ])->save();
 
-            $this->financialRecordingService->recordSupplierDebtPayment($payment->refresh(), $actor);
+            if (! $creditPayment['uses_credit_note']) {
+                $this->financialRecordingService->recordSupplierDebtPayment($payment->refresh(), $actor);
+            }
+
+            $this->auditTrailService->record(
+                'supplier-debt.payment-recorded',
+                'paid',
+                $actor->id,
+                'supplier-debts',
+                $payment->refresh(),
+                null,
+                [
+                    'supplier_debt_id' => $debt->id,
+                    'invoice_number' => $debt->invoice_number,
+                    'payment_method' => $payment->payment_method,
+                    'amount' => $amount,
+                    'credit_note_usage' => $creditUsage['entries'],
+                    'remaining_amount' => $remaining,
+                ],
+                'Pembayaran hutang supplier dicatat.'
+            );
 
             return $payment->load(['debt.supplier', 'payer']);
         });
@@ -211,5 +254,69 @@ class SupplierDebtService
         }
 
         return $paid > 0 ? SupplierDebtStatus::Partial : SupplierDebtStatus::Unpaid;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function creditNoteUsageMode(array $data): string
+    {
+        $mode = (string) ($data['credit_note_usage_mode'] ?? 'none');
+
+        if (($data['payment_method'] ?? null) === 'credit_note' && $mode === 'none') {
+            return 'partial';
+        }
+
+        return in_array($mode, ['all', 'partial'], true) ? $mode : 'none';
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{amount: float, credit_note_amount: float, uses_credit_note: bool}
+     */
+    private function creditNotePaymentAmount(SupplierDebt $debt, array $data, string $mode): array
+    {
+        $baseAmount = round((float) $data['amount'], 2);
+        if ($mode === 'none') {
+            return [
+                'amount' => $baseAmount,
+                'credit_note_amount' => 0.0,
+                'uses_credit_note' => false,
+            ];
+        }
+
+        $availableBalance = round((float) ($this->creditNoteService->supplierCreditSummary((int) $debt->supplier_id)['balance'] ?? 0), 2);
+        $remainingDebt = round((float) $debt->remaining_amount, 2);
+        $requested = $mode === 'all'
+            ? min($availableBalance, $remainingDebt)
+            : round((float) ($data['credit_note_usage_amount'] ?? $baseAmount), 2);
+
+        if ($mode === 'partial' && $requested <= 0 && $baseAmount > 0) {
+            $requested = $baseAmount;
+        }
+
+        if ($requested <= 0) {
+            throw ValidationException::withMessages([
+                'credit_note_usage_amount' => 'Nominal credit note harus lebih besar dari 0.',
+            ]);
+        }
+
+        if ($requested > $availableBalance + 0.000001) {
+            throw ValidationException::withMessages([
+                'credit_note_usage_amount' => 'Nominal penggunaan credit note melebihi saldo supplier.',
+            ]);
+        }
+
+        if ($requested > $remainingDebt + 0.000001) {
+            throw ValidationException::withMessages([
+                'credit_note_usage_amount' => 'Nominal penggunaan credit note melebihi sisa hutang supplier.',
+            ]);
+        }
+
+        return [
+            'amount' => round($requested, 2),
+            'credit_note_amount' => round($requested, 2),
+            'uses_credit_note' => true,
+        ];
     }
 }

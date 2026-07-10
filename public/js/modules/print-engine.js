@@ -339,6 +339,13 @@
         }
     }
 
+    function syncExcelLink() {
+        const link = element('[data-print-excel]');
+        if (link && config.excelUrl) {
+            link.setAttribute('href', urlWithOptions(config.excelUrl, currentOptions()));
+        }
+    }
+
     function openReprintModal() {
         const options = currentOptions();
         const modal = element('[data-reprint-modal]');
@@ -408,10 +415,12 @@
         element('[data-print-copy-count]')?.addEventListener('change', reloadPreview);
         element('[data-print-printer]')?.addEventListener('change', () => {
             syncPdfLink();
+            syncExcelLink();
             refreshPrinterStatus();
         });
 
         syncPdfLink();
+        syncExcelLink();
         refreshPrinterStatus();
 
         if (config.autoPrint) {

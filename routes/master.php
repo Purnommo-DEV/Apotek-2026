@@ -6,7 +6,12 @@ use App\Http\Controllers\Master\AttendanceController;
 use App\Http\Controllers\Master\AuditTrailController;
 use App\Http\Controllers\Master\BranchController;
 use App\Http\Controllers\Master\CashController;
+use App\Http\Controllers\Master\CreditNoteController;
+use App\Http\Controllers\Master\DocumentRegistryController;
+use App\Http\Controllers\Master\DocumentSignatureController;
+use App\Http\Controllers\Master\DocumentTemplateController;
 use App\Http\Controllers\Master\DoctorController;
+use App\Http\Controllers\Master\ExpiredProductController;
 use App\Http\Controllers\Master\FinancialRecordController;
 use App\Http\Controllers\Master\ImportExportController;
 use App\Http\Controllers\Master\LoyaltyPointController;
@@ -15,19 +20,22 @@ use App\Http\Controllers\Master\MedicalRecordController;
 use App\Http\Controllers\Master\MedicineController;
 use App\Http\Controllers\Master\MedicineSupportController;
 use App\Http\Controllers\Master\MembershipController;
+use App\Http\Controllers\Master\OpeningStockController;
 use App\Http\Controllers\Master\PatientController;
 use App\Http\Controllers\Master\PatientQueueController;
 use App\Http\Controllers\Master\PatientReceivableController;
 use App\Http\Controllers\Master\PharmacistController;
 use App\Http\Controllers\Master\PrescriptionController;
-use App\Http\Controllers\Master\OpeningStockController;
+use App\Http\Controllers\Master\ProcurementLetterController;
 use App\Http\Controllers\Master\PromotionController;
 use App\Http\Controllers\Master\PurchaseController;
 use App\Http\Controllers\Master\ReportController;
+use App\Http\Controllers\Master\ReturnReasonController;
 use App\Http\Controllers\Master\ReturnOrderController;
 use App\Http\Controllers\Master\SaleController;
 use App\Http\Controllers\Master\ShiftController;
 use App\Http\Controllers\Master\StockController;
+use App\Http\Controllers\Master\SupplierAccountStatementController;
 use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Master\SupplierDebtController;
 use App\Http\Controllers\Master\UserController;
@@ -43,10 +51,74 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         Route::get('{type}/{id}/preview', [PrintController::class, 'preview'])->name('preview');
         Route::get('{type}/{id}/html', [PrintController::class, 'html'])->name('html');
         Route::get('{type}/{id}/pdf', [PrintController::class, 'pdf'])->name('pdf');
+        Route::get('{type}/{id}/excel', [PrintController::class, 'excel'])->name('excel');
         Route::post('{type}/{id}/activity', [PrintController::class, 'activity'])->name('activity');
         Route::post('{type}/{id}/network', [PrintController::class, 'network'])->name('network');
         Route::post('{type}/{id}/reprint', [PrintController::class, 'reprint'])->name('reprint');
     });
+
+    Route::get('documents', [DocumentRegistryController::class, 'index'])
+        ->middleware('permission:documents.view')
+        ->name('documents.index');
+    Route::get('documents/dashboard', [DocumentRegistryController::class, 'dashboard'])
+        ->middleware('permission:documents.view')
+        ->name('documents.dashboard');
+    Route::get('documents/datatable', [DocumentRegistryController::class, 'datatable'])
+        ->middleware('permission:documents.view')
+        ->name('documents.datatable');
+    Route::get('documents/print-history/datatable', [DocumentRegistryController::class, 'printHistoryDatatable'])
+        ->middleware('permission:documents.view')
+        ->name('documents.print-history.datatable');
+    Route::get('documents/{documentRegistry}', [DocumentRegistryController::class, 'show'])
+        ->middleware('permission:documents.view')
+        ->name('documents.show');
+    Route::get('documents/{documentRegistry}/download', [DocumentRegistryController::class, 'download'])
+        ->middleware('permission:documents.view')
+        ->name('documents.download');
+    Route::post('documents/{documentRegistry}/archive', [DocumentRegistryController::class, 'archive'])
+        ->middleware('permission:documents.delete')
+        ->name('documents.archive');
+
+    Route::get('document-templates', [DocumentTemplateController::class, 'index'])
+        ->middleware('permission:documents.view')
+        ->name('document-templates.index');
+    Route::get('document-templates/datatable', [DocumentTemplateController::class, 'datatable'])
+        ->middleware('permission:documents.view')
+        ->name('document-templates.datatable');
+    Route::post('document-templates', [DocumentTemplateController::class, 'store'])
+        ->middleware('permission:documents.create')
+        ->name('document-templates.store');
+    Route::get('document-templates/{documentTemplate}', [DocumentTemplateController::class, 'show'])
+        ->middleware('permission:documents.view')
+        ->name('document-templates.show');
+    Route::put('document-templates/{documentTemplate}', [DocumentTemplateController::class, 'update'])
+        ->middleware('permission:documents.edit')
+        ->name('document-templates.update');
+    Route::get('document-templates/{documentTemplate}/download', [DocumentTemplateController::class, 'download'])
+        ->middleware('permission:documents.view')
+        ->name('document-templates.download');
+    Route::get('document-templates/{documentTemplate}/pdf', [DocumentTemplateController::class, 'pdf'])
+        ->middleware('permission:documents.view')
+        ->name('document-templates.pdf');
+
+    Route::get('document-signatures', [DocumentSignatureController::class, 'index'])
+        ->middleware('permission:documents.view')
+        ->name('document-signatures.index');
+    Route::get('document-signatures/datatable', [DocumentSignatureController::class, 'datatable'])
+        ->middleware('permission:documents.view')
+        ->name('document-signatures.datatable');
+    Route::post('document-signatures', [DocumentSignatureController::class, 'store'])
+        ->middleware('permission:documents.create')
+        ->name('document-signatures.store');
+    Route::get('document-signatures/{documentSignature}', [DocumentSignatureController::class, 'show'])
+        ->middleware('permission:documents.view')
+        ->name('document-signatures.show');
+    Route::put('document-signatures/{documentSignature}', [DocumentSignatureController::class, 'update'])
+        ->middleware('permission:documents.edit')
+        ->name('document-signatures.update');
+    Route::delete('document-signatures/{documentSignature}', [DocumentSignatureController::class, 'destroy'])
+        ->middleware('permission:documents.delete')
+        ->name('document-signatures.destroy');
 
     Route::get('users', [UserController::class, 'index'])
         ->middleware('permission:users.view')
@@ -158,6 +230,44 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         ->middleware('permission:suppliers.delete')
         ->name('suppliers.destroy');
 
+    Route::get('procurement-letters', [ProcurementLetterController::class, 'index'])
+        ->middleware('permission:procurement-letters.view')
+        ->name('procurement-letters.index');
+    Route::get('procurement-letters/datatable', [ProcurementLetterController::class, 'datatable'])
+        ->middleware('permission:procurement-letters.view')
+        ->name('procurement-letters.datatable');
+    Route::post('procurement-letters', [ProcurementLetterController::class, 'store'])
+        ->middleware('permission:procurement-letters.create')
+        ->name('procurement-letters.store');
+    Route::get('procurement-letters/{procurementLetter}', [ProcurementLetterController::class, 'show'])
+        ->middleware('permission:procurement-letters.view')
+        ->name('procurement-letters.show');
+    Route::put('procurement-letters/{procurementLetter}', [ProcurementLetterController::class, 'update'])
+        ->middleware('permission:procurement-letters.edit')
+        ->name('procurement-letters.update');
+    Route::delete('procurement-letters/{procurementLetter}', [ProcurementLetterController::class, 'destroy'])
+        ->middleware('permission:procurement-letters.delete')
+        ->name('procurement-letters.destroy');
+
+    Route::get('return-reasons', [ReturnReasonController::class, 'index'])
+        ->middleware('permission:return-reasons.view')
+        ->name('return-reasons.index');
+    Route::get('return-reasons/datatable', [ReturnReasonController::class, 'datatable'])
+        ->middleware('permission:return-reasons.view')
+        ->name('return-reasons.datatable');
+    Route::post('return-reasons', [ReturnReasonController::class, 'store'])
+        ->middleware('permission:return-reasons.create')
+        ->name('return-reasons.store');
+    Route::get('return-reasons/{returnReason}', [ReturnReasonController::class, 'show'])
+        ->middleware('permission:return-reasons.view')
+        ->name('return-reasons.show');
+    Route::put('return-reasons/{returnReason}', [ReturnReasonController::class, 'update'])
+        ->middleware('permission:return-reasons.edit')
+        ->name('return-reasons.update');
+    Route::delete('return-reasons/{returnReason}', [ReturnReasonController::class, 'destroy'])
+        ->middleware('permission:return-reasons.delete')
+        ->name('return-reasons.destroy');
+
     Route::get('supplier-debts', [SupplierDebtController::class, 'index'])
         ->middleware('permission:supplier-debts.view')
         ->name('supplier-debts.index');
@@ -182,6 +292,40 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('supplier-debts/{debt}/payments', [SupplierDebtController::class, 'pay'])
         ->middleware('permission:supplier-debts.edit')
         ->name('supplier-debts.payments.store');
+
+    Route::get('credit-notes', [CreditNoteController::class, 'index'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.index');
+    Route::get('credit-notes/dashboard', [CreditNoteController::class, 'dashboard'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.dashboard');
+    Route::get('credit-notes/datatable', [CreditNoteController::class, 'datatable'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.datatable');
+    Route::get('credit-notes/ledger/datatable', [CreditNoteController::class, 'ledgerDatatable'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.ledger.datatable');
+    Route::get('credit-notes/export/excel', [CreditNoteController::class, 'exportExcel'])
+        ->middleware('permission:credit-notes.export')
+        ->name('credit-notes.export.excel');
+    Route::get('credit-notes/export/pdf', [CreditNoteController::class, 'exportPdf'])
+        ->middleware('permission:credit-notes.export')
+        ->name('credit-notes.export.pdf');
+    Route::get('credit-notes/suppliers/{supplier}/balance', [CreditNoteController::class, 'supplierBalance'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.suppliers.balance');
+    Route::post('credit-notes', [CreditNoteController::class, 'store'])
+        ->middleware('permission:credit-notes.create')
+        ->name('credit-notes.store');
+    Route::post('credit-notes/expire', [CreditNoteController::class, 'expire'])
+        ->middleware('permission:credit-notes.edit')
+        ->name('credit-notes.expire');
+    Route::get('credit-notes/{creditNote}', [CreditNoteController::class, 'show'])
+        ->middleware('permission:credit-notes.view')
+        ->name('credit-notes.show');
+    Route::post('credit-notes/{creditNote}/cancel', [CreditNoteController::class, 'cancel'])
+        ->middleware('permission:credit-notes.delete')
+        ->name('credit-notes.cancel');
 
     Route::get('products', [MedicineController::class, 'index'])
         ->middleware('permission:medicines.view')
@@ -359,6 +503,15 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('stocks/movements/datatable', [StockController::class, 'movementsDatatable'])
         ->middleware('permission:stocks.view')
         ->name('stocks.movements.datatable');
+    Route::get('expired-products', [ExpiredProductController::class, 'index'])
+        ->middleware('permission:stocks.view')
+        ->name('expired-products.index');
+    Route::get('expired-products/summary', [ExpiredProductController::class, 'summary'])
+        ->middleware('permission:stocks.view')
+        ->name('expired-products.summary');
+    Route::get('expired-products/datatable', [ExpiredProductController::class, 'datatable'])
+        ->middleware('permission:stocks.view')
+        ->name('expired-products.datatable');
     Route::get('opening-stocks', [OpeningStockController::class, 'index'])
         ->middleware('permission:stocks.view')
         ->name('opening-stocks.index');
@@ -645,6 +798,21 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('purchases', [PurchaseController::class, 'store'])
         ->middleware('permission:purchases.create')
         ->name('purchases.store');
+    Route::post('purchases/{purchase}/submit', [PurchaseController::class, 'submit'])
+        ->middleware('permission:purchases.edit')
+        ->name('purchases.submit');
+    Route::post('purchases/{purchase}/approve', [PurchaseController::class, 'approve'])
+        ->middleware('permission:purchases.edit')
+        ->name('purchases.approve');
+    Route::post('purchases/{purchase}/order', [PurchaseController::class, 'markOrdered'])
+        ->middleware('permission:purchases.edit')
+        ->name('purchases.order');
+    Route::post('purchases/{purchase}/close', [PurchaseController::class, 'close'])
+        ->middleware('permission:purchases.edit')
+        ->name('purchases.close');
+    Route::post('purchases/{purchase}/reconciliation/verify', [PurchaseController::class, 'verifyReconciliation'])
+        ->middleware('permission:purchases.view')
+        ->name('purchases.reconciliation.verify');
     Route::get('purchases/{purchase}', [PurchaseController::class, 'show'])
         ->middleware('permission:purchases.view')
         ->name('purchases.show');
@@ -737,12 +905,34 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
         ->middleware('permission:analytics.view')
         ->name('analytics.summary');
 
+    Route::get('supplier-account-statements', [SupplierAccountStatementController::class, 'index'])
+        ->middleware('permission:reports.view')
+        ->name('supplier-account-statements.index');
+    Route::get('supplier-account-statements/summary', [SupplierAccountStatementController::class, 'summary'])
+        ->middleware('permission:reports.view')
+        ->name('supplier-account-statements.summary');
+    Route::get('supplier-account-statements/preview', [SupplierAccountStatementController::class, 'preview'])
+        ->middleware('permission:reports.view')
+        ->name('supplier-account-statements.preview');
+    Route::get('supplier-account-statements/print', [SupplierAccountStatementController::class, 'print'])
+        ->middleware('permission:reports.view')
+        ->name('supplier-account-statements.print');
+    Route::get('supplier-account-statements/export/excel', [SupplierAccountStatementController::class, 'exportExcel'])
+        ->middleware('permission:reports.export')
+        ->name('supplier-account-statements.export.excel');
+    Route::get('supplier-account-statements/export/pdf', [SupplierAccountStatementController::class, 'exportPdf'])
+        ->middleware('permission:reports.export')
+        ->name('supplier-account-statements.export.pdf');
+
     Route::get('reports', [ReportController::class, 'index'])
         ->middleware('permission:reports.view')
         ->name('reports.index');
     Route::get('reports/summary', [ReportController::class, 'summary'])
         ->middleware('permission:reports.view')
         ->name('reports.summary');
+    Route::get('reports/registry/datatable', [ReportController::class, 'registryDatatable'])
+        ->middleware('permission:reports.view')
+        ->name('reports.registry.datatable');
     Route::get('reports/sales/datatable', [ReportController::class, 'salesDatatable'])
         ->middleware('permission:reports.view')
         ->name('reports.sales.datatable');
@@ -800,6 +990,9 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('import-export/import', [ImportExportController::class, 'import'])
         ->middleware('permission:import-export.import')
         ->name('import-export.import');
+    Route::get('import-export/export/{target}/{id}/{format}', [ImportExportController::class, 'exportDetail'])
+        ->middleware('permission:import-export.export')
+        ->name('import-export.export.detail');
     Route::get('import-export/export/{target}/{format}', [ImportExportController::class, 'export'])
         ->middleware('permission:import-export.export')
         ->name('import-export.export');
@@ -810,9 +1003,15 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::get('returns/datatable', [ReturnOrderController::class, 'datatable'])
         ->middleware('permission:returns.view')
         ->name('returns.datatable');
+    Route::get('returns/dashboard', [ReturnOrderController::class, 'dashboard'])
+        ->middleware('permission:returns.view')
+        ->name('returns.dashboard');
     Route::post('returns', [ReturnOrderController::class, 'store'])
         ->middleware('permission:returns.create')
         ->name('returns.store');
+    Route::post('returns/{returnOrder}/submit', [ReturnOrderController::class, 'submit'])
+        ->middleware('permission:returns.edit')
+        ->name('returns.submit');
     Route::get('returns/{returnOrder}', [ReturnOrderController::class, 'show'])
         ->middleware('permission:returns.view')
         ->name('returns.show');
@@ -822,6 +1021,18 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('returns/{returnOrder}/reject', [ReturnOrderController::class, 'reject'])
         ->middleware('permission:returns.approve')
         ->name('returns.reject');
+    Route::post('returns/{returnOrder}/send', [ReturnOrderController::class, 'send'])
+        ->middleware('permission:returns.approve')
+        ->name('returns.send');
+    Route::post('returns/{returnOrder}/receive', [ReturnOrderController::class, 'receive'])
+        ->middleware('permission:returns.approve')
+        ->name('returns.receive');
+    Route::post('returns/{returnOrder}/credit-note', [ReturnOrderController::class, 'creditNote'])
+        ->middleware('permission:returns.approve')
+        ->name('returns.credit-note');
+    Route::post('returns/{returnOrder}/complete', [ReturnOrderController::class, 'complete'])
+        ->middleware('permission:returns.approve')
+        ->name('returns.complete');
     Route::delete('returns/{returnOrder}', [ReturnOrderController::class, 'destroy'])
         ->middleware('permission:returns.delete')
         ->name('returns.destroy');

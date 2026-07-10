@@ -54,6 +54,18 @@
         $input.val(value);
     }
 
+    function numericValue($input) {
+        if (window.App?.numeric && $input.is('[data-numeric-input]')) {
+            return window.App.numeric.number($input);
+        }
+
+        return Number(String($input.val() || '0').replace(/\./g, '').replace(',', '.')) || 0;
+    }
+
+    function money(value) {
+        return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
+    }
+
     function badge(value) {
         const classes = {
             Lunas: 'bg-green-50 text-green-700 border-green-200',
@@ -89,10 +101,18 @@
         $button.prop('disabled', false);
     }
 
+    function universalExportUrl(target, id, format) {
+        return [String(config.universalExportBaseUrl || '').replace(/\/$/, ''), encodeURIComponent(target), encodeURIComponent(id), encodeURIComponent(format)].join('/');
+    }
+
     function renderActions(row) {
         const buttons = [];
+        if (config.canUniversalExport && config.universalExportBaseUrl) {
+            buttons.push('<a href="' + universalExportUrl('supplier-debts', row.id, 'excel') + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Excel</a>');
+            buttons.push('<a href="' + universalExportUrl('supplier-debts', row.id, 'pdf') + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">PDF</a>');
+        }
         if (row.can_edit) {
-            buttons.push('<button type="button" data-debt-pay="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Bayar</button>');
+            buttons.push('<button type="button" data-debt-pay="' + row.id + '" data-supplier-id="' + row.supplier_id + '" data-remaining="' + row.remaining_amount + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Bayar</button>');
             buttons.push('<button type="button" data-debt-edit="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Edit</button>');
         }
         if (row.can_delete) {
@@ -149,7 +169,8 @@
                 { data: 'invoice_number', name: 'debt.invoice_number', orderable: false },
                 { data: 'supplier_name', name: 'debt.supplier.name', orderable: false },
                 { data: 'amount_label', name: 'amount', searchable: false },
-                { data: 'payment_method', name: 'payment_method' },
+                { data: 'payment_method_label', name: 'payment_method' },
+                { data: 'credit_note_usage_label', name: 'credit_note_usage', orderable: false, searchable: false },
                 { data: 'reference_number', name: 'reference_number', defaultContent: '-' },
                 { data: 'paid_by_name', name: 'payer.name', orderable: false },
                 { data: 'notes', name: 'notes', defaultContent: '-' },
@@ -184,6 +205,70 @@
                 setNumericValue($field, data[key] || '');
             }
         });
+    }
+
+    function renderCreditBalance(data) {
+        const notes = data.credit_notes || [];
+        const balance = Number(data.balance || 0);
+
+        $paymentForm.data('credit-balance', balance);
+        $('[data-payment-credit-balance]').text(money(balance));
+
+        if (!notes.length) {
+            $('[data-payment-credit-note-list]').html('<p>Belum ada credit note aktif untuk supplier ini.</p>');
+            return;
+        }
+
+        $('[data-payment-credit-note-list]').html(notes.map(function (note) {
+            return '<p class="flex items-center justify-between gap-2 rounded border border-emerald-100 bg-white px-2 py-1">' +
+                '<span>' + (note.credit_note_number || '-') + '</span>' +
+                '<span class="font-semibold">' + money(note.balance || 0) + '</span>' +
+                '</p>';
+        }).join(''));
+    }
+
+    function loadCreditBalance(supplierId) {
+        renderCreditBalance({ balance: 0, credit_notes: [] });
+        if (!supplierId || !config.supplierCreditBalanceUrl) {
+            return;
+        }
+
+        $.ajax({
+            url: config.supplierCreditBalanceUrl + '/' + supplierId + '/balance',
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            success: function (response) {
+                renderCreditBalance(response.data || {});
+                syncCreditUsage();
+            },
+            error: function () {
+                renderCreditBalance({ balance: 0, credit_notes: [] });
+            },
+        });
+    }
+
+    function syncCreditUsage() {
+        const mode = $paymentForm.find('[name="credit_note_usage_mode"]').val();
+        const balance = Number($paymentForm.data('credit-balance') || 0);
+        const remaining = Number($paymentForm.data('remaining') || 0);
+        const $amount = $paymentForm.find('[name="amount"]');
+        const $creditAmount = $paymentForm.find('[name="credit_note_usage_amount"]');
+
+        if (mode === 'none') {
+            setNumericValue($creditAmount, 0);
+            if ($paymentForm.find('[name="payment_method"]').val() === 'credit_note') {
+                $paymentForm.find('[name="payment_method"]').val('transfer');
+            }
+            return;
+        }
+
+        const value = mode === 'all'
+            ? Math.min(balance, remaining)
+            : numericValue($creditAmount);
+
+        setNumericValue($amount, value);
+        setNumericValue($creditAmount, value);
+        $paymentForm.find('[name="payment_method"]').val('credit_note');
     }
 
     function loadDebt(id, callback) {
@@ -271,12 +356,32 @@
         });
         $('#supplier-debts-table').on('click', '[data-debt-pay]', function () {
             const id = $(this).data('debt-pay');
+            const supplierId = $(this).data('supplier-id');
+            const remaining = Number($(this).data('remaining') || 0);
             clearErrors($paymentForm);
             $paymentForm[0].reset();
+            $paymentForm.data('supplier-id', supplierId);
+            $paymentForm.data('remaining', remaining);
+            $paymentForm.data('credit-balance', 0);
             $paymentForm.attr('action', debtUrl(id) + '/payments');
             $paymentForm.find('[name="payment_date"]').val(config.today);
             $paymentForm.find('[name="payment_method"]').val('transfer');
+            $paymentForm.find('[name="credit_note_usage_mode"]').val('none');
+            $paymentForm.find('[name="credit_note_usage_amount"]').val(0);
+            loadCreditBalance(supplierId);
             $paymentModal.removeClass('hidden').addClass('flex');
+        });
+        $paymentForm.find('[name="credit_note_usage_mode"]').on('change', syncCreditUsage);
+        $paymentForm.find('[name="credit_note_usage_amount"]').on('input change', function () {
+            if ($paymentForm.find('[name="credit_note_usage_mode"]').val() === 'partial') {
+                syncCreditUsage();
+            }
+        });
+        $paymentForm.find('[name="payment_method"]').on('change', function () {
+            if ($(this).val() === 'credit_note') {
+                $paymentForm.find('[name="credit_note_usage_mode"]').val('partial');
+                syncCreditUsage();
+            }
         });
         $('#supplier-debts-table').on('click', '[data-debt-delete]', function () {
             const id = $(this).data('debt-delete');

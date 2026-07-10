@@ -12,8 +12,15 @@
             baseUrl: @json(url('purchases')),
             supplierComparisonUrl: @json(route('purchases.products.supplier-comparison', ['medicine' => '__ID__'])),
             priceHistoryUrl: @json(route('purchases.products.price-history', ['medicine' => '__ID__'])),
+            supplierCreditBalanceUrl: @json(url('credit-notes/suppliers')),
+            universalExportBaseUrl: @json(url('import-export/export')),
+            canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
             today: @json(now()->toDateString()),
             purchaseTax: @json($purchaseTaxConfig),
+            procurementLetters: @json($procurementLetterOptions),
+            procurementLetterDefaults: @json($procurementLetterDefaultMap),
+            orderMethods: @json($orderMethodOptions),
+            workflowTimeline: @json($workflowTimelineOptions),
         };
     </script>
 
@@ -24,11 +31,19 @@
                 <p class="mt-1 text-sm text-gray-500">Kelola draft pembelian, supplier, batch, expired date, diskon, pajak, dan penerimaan stok.</p>
             </div>
 
-            @can('create', App\Models\PurchaseOrder::class)
-                <button type="button" data-purchase-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                    Buat Draft
-                </button>
-            @endcan
+            <div class="flex flex-wrap gap-2">
+                @can('permission', 'import-export.export')
+                    <a href="{{ route('import-export.export', ['purchases', 'excel']) }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Purchase Excel</a>
+                    <a href="{{ route('import-export.export', ['purchases', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Purchase PDF</a>
+                    <a href="{{ route('import-export.export', ['receives', 'excel']) }}" class="rounded border border-sky-200 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50">Receive Excel</a>
+                    <a href="{{ route('import-export.export', ['receives', 'pdf']) }}" class="rounded border border-amber-200 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">Receive PDF</a>
+                @endcan
+                @can('create', App\Models\PurchaseOrder::class)
+                    <button type="button" data-purchase-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                        Buat Draft
+                    </button>
+                @endcan
+            </div>
         </div>
 
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
@@ -65,10 +80,12 @@
             </div>
 
             <div class="overflow-x-auto">
-                <table id="purchases-table" class="w-full min-w-[1840px] text-left text-sm">
+                <table id="purchases-table" class="w-full min-w-[1920px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">No. PO</th>
+                            <th class="px-3 py-3">Surat</th>
+                            <th class="px-3 py-3">Metode Order</th>
                             <th class="px-3 py-3">No. Faktur</th>
                             <th class="px-3 py-3">Tanggal PO</th>
                             <th class="px-3 py-3">Tanggal Faktur</th>
@@ -103,6 +120,17 @@
             <form method="POST" action="{{ route('purchases.store') }}" data-purchase-form class="space-y-5 p-5">
                 @csrf
                 <input type="hidden" name="_method" value="POST" data-purchase-method>
+
+                <section class="rounded border border-blue-100 bg-blue-50 p-4">
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-blue-950">Timeline Status</p>
+                            <p class="mt-1 text-xs text-blue-800">Timeline hanya menampilkan posisi workflow dokumen pembelian.</p>
+                        </div>
+                        <span class="rounded border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-700">Read Only</span>
+                    </div>
+                    <div data-purchase-form-timeline class="grid gap-2 md:grid-cols-4 xl:grid-cols-7"></div>
+                </section>
 
                 <section class="rounded border border-gray-200 bg-white p-4">
                     <div class="mb-3">
@@ -181,9 +209,31 @@
                         </div>
 
                         <div>
+                            <label for="purchase-procurement-letter-id" class="mb-1 block text-sm font-medium text-gray-700">Procurement Letter</label>
+                            <select id="purchase-procurement-letter-id" name="procurement_letter_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                                <option value="">Otomatis sesuai kategori produk</option>
+                                @foreach ($procurementLetters as $letter)
+                                    <option value="{{ $letter->id }}">{{ $letter->code }} - {{ $letter->name }}</option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="procurement_letter_id"></p>
+                        </div>
+
+                        <div>
                             <label for="purchase-salesman" class="mb-1 block text-sm font-medium text-gray-700">Salesman</label>
                             <input id="purchase-salesman" name="salesman_name" type="text" placeholder="Nama salesman supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <p class="mt-1 hidden text-sm text-red-600" data-error-for="salesman_name"></p>
+                        </div>
+
+                        <div>
+                            <label for="purchase-order-method" class="mb-1 block text-sm font-medium text-gray-700">Metode Order</label>
+                            <select id="purchase-order-method" name="order_method" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                                @foreach ($orderMethodOptions as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-xs text-gray-500">Informasi administratif cara order, bukan integrasi komunikasi otomatis.</p>
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="order_method"></p>
                         </div>
 
                         <div>
@@ -244,6 +294,35 @@
                             <label for="purchase-payment-reference" class="mb-1 block text-sm font-medium text-gray-700">Referensi Pembayaran</label>
                             <input id="purchase-payment-reference" name="payment_reference_number" type="text" placeholder="Nomor transfer, QRIS, atau bukti bayar" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <p class="mt-1 hidden text-sm text-red-600" data-error-for="payment_reference_number"></p>
+                        </div>
+
+                        <div class="md:col-span-2 rounded border border-emerald-100 bg-emerald-50 p-3">
+                            <div class="mb-3 flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm font-semibold text-emerald-950">Credit Note Supplier</p>
+                                    <p class="mt-1 text-xs text-emerald-800">Saldo dihitung dari credit ledger supplier.</p>
+                                </div>
+                                <span class="rounded bg-white px-2 py-1 text-xs font-semibold text-emerald-700" data-purchase-credit-balance>Rp0</span>
+                            </div>
+                            <div class="grid gap-3 md:grid-cols-2">
+                                <div>
+                                    <label for="purchase-credit-note-mode" class="mb-1 block text-sm font-medium text-emerald-900">Penggunaan</label>
+                                    <select id="purchase-credit-note-mode" name="credit_note_usage_mode" class="w-full rounded border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                                        <option value="none">Tidak menggunakan</option>
+                                        <option value="all">Gunakan seluruh saldo tersedia</option>
+                                        <option value="partial">Gunakan sebagian</option>
+                                    </select>
+                                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="credit_note_usage_mode"></p>
+                                </div>
+                                <div>
+                                    <label for="purchase-credit-note-amount" class="mb-1 block text-sm font-medium text-emerald-900">Nominal Credit Note</label>
+                                    <input id="purchase-credit-note-amount" name="credit_note_usage_amount" type="number" min="0" step="0.01" value="0" data-numeric-input class="w-full rounded border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="credit_note_usage_amount"></p>
+                                </div>
+                            </div>
+                            <div class="mt-3 space-y-1 text-xs text-emerald-800" data-purchase-credit-note-list>
+                                <p>Belum ada credit note aktif untuk supplier ini.</p>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -391,6 +470,7 @@
                             <option value="{{ $medicine->id }}"
                                 data-price="{{ $medicine->last_purchase_price_for_purchase }}"
                                 data-tax-class="{{ $medicine->tax_class?->value ?: 'taxable' }}"
+                                data-product-type="{{ $medicine->product_type?->value ?: 'medicine' }}"
                                 data-unit="{{ $medicine->purchase_unit_id ?: $medicine->medicine_unit_id }}"
                                 data-uses-batch="{{ $medicine->uses_batch ? 1 : 0 }}"
                                 data-uses-expiry="{{ $medicine->uses_expiry ? 1 : 0 }}">
@@ -522,11 +602,13 @@
             <div class="space-y-5 p-5">
                 <div class="grid gap-4 md:grid-cols-4">
                     <div><p class="text-sm text-gray-500">No. PO Internal</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-number>-</p></div>
+                    <div><p class="text-sm text-gray-500">Procurement Letter</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-procurement-letter>-</p></div>
+                    <div><p class="text-sm text-gray-500">Metode Order</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-order-method>-</p></div>
                     <div><p class="text-sm text-gray-500">No. Faktur</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-invoice>-</p></div>
                     <div><p class="text-sm text-gray-500">Tanggal PO</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-date>-</p></div>
-                    <div><p class="text-sm text-gray-500">Tanggal Faktur</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-invoice-date>-</p></div>
                 </div>
                 <div class="grid gap-4 md:grid-cols-4">
+                    <div><p class="text-sm text-gray-500">Tanggal Faktur</p><p class="mt-1 font-semibold text-gray-900" data-purchase-detail-invoice-date>-</p></div>
                     <div><p class="text-sm text-gray-500">Surat Jalan</p><p class="mt-1 text-sm text-gray-800" data-purchase-detail-delivery-note>-</p></div>
                     <div><p class="text-sm text-gray-500">Jatuh Tempo</p><p class="mt-1 text-sm text-gray-800" data-purchase-detail-due-date>-</p></div>
                     <div><p class="text-sm text-gray-500">Salesman</p><p class="mt-1 text-sm text-gray-800" data-purchase-detail-salesman>-</p></div>
@@ -562,8 +644,171 @@
                     <div><p class="text-sm text-gray-500">Diterima</p><p class="mt-1 text-sm text-gray-800" data-purchase-detail-received>-</p></div>
                 </div>
                 <div><p class="text-sm text-gray-500">Catatan</p><p class="mt-1 text-sm text-gray-800" data-purchase-detail-notes>-</p></div>
+
+                <section class="rounded border border-blue-100 bg-blue-50 p-4">
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-blue-950">Workflow Procurement</p>
+                            <p class="mt-1 text-xs text-blue-800">Current Status dan timeline status dokumen.</p>
+                        </div>
+                        <span class="rounded border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-700" data-purchase-detail-current-status>-</span>
+                    </div>
+                    <div data-purchase-detail-timeline class="grid gap-2 md:grid-cols-4 xl:grid-cols-7"></div>
+                </section>
+
+                <section class="rounded border border-gray-200 bg-white">
+                    <div class="border-b border-gray-200 px-4 py-3">
+                        <p class="text-sm font-semibold text-gray-900">Status History</p>
+                        <p class="mt-1 text-xs text-gray-500">Riwayat perubahan status, user, waktu, dan catatan.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[760px] text-left text-sm">
+                            <thead>
+                                <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                    <th class="px-3 py-3">Waktu</th>
+                                    <th class="px-3 py-3">Dari</th>
+                                    <th class="px-3 py-3">Ke</th>
+                                    <th class="px-3 py-3">User</th>
+                                    <th class="px-3 py-3">Catatan</th>
+                                </tr>
+                            </thead>
+                            <tbody data-purchase-detail-status-history></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-emerald-100 bg-white">
+                    <div class="border-b border-emerald-100 px-4 py-3">
+                        <p class="text-sm font-semibold text-gray-900">Receive History</p>
+                        <p class="mt-1 text-xs text-gray-500">Riwayat GRN, qty diterima, qty retur, petugas, dokumen supplier, dan catatan penerimaan.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[1220px] text-left text-sm">
+                            <thead>
+                                <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                    <th class="px-3 py-3">Tanggal</th>
+                                    <th class="px-3 py-3">No. Receive</th>
+                                    <th class="px-3 py-3">Faktur</th>
+                                    <th class="px-3 py-3">Surat Jalan</th>
+                                    <th class="px-3 py-3">Qty Terima</th>
+                                    <th class="px-3 py-3">Qty Retur</th>
+                                    <th class="px-3 py-3">Sisa Retur</th>
+                                    <th class="px-3 py-3">Petugas</th>
+                                    <th class="px-3 py-3">Catatan</th>
+                                    <th class="px-3 py-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody data-purchase-detail-receive-history></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-rose-100 bg-white">
+                    <div class="border-b border-rose-100 px-4 py-3">
+                        <p class="text-sm font-semibold text-gray-900">Supplier Return History</p>
+                        <p class="mt-1 text-xs text-gray-500">Dokumen retur supplier yang diturunkan dari purchase/goods receipt ini.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[1060px] text-left text-sm">
+                            <thead>
+                                <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                    <th class="px-3 py-3">Tanggal</th>
+                                    <th class="px-3 py-3">No. Retur</th>
+                                    <th class="px-3 py-3">Goods Receipt</th>
+                                    <th class="px-3 py-3">Item</th>
+                                    <th class="px-3 py-3">Qty</th>
+                                    <th class="px-3 py-3">Subtotal</th>
+                                    <th class="px-3 py-3">Status</th>
+                                    <th class="px-3 py-3">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody data-purchase-detail-return-history></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-sky-100 bg-white" data-purchase-detail-reconciliation-card>
+                    <div class="flex flex-col gap-3 border-b border-sky-100 px-4 py-3 md:flex-row md:items-center md:justify-between">
+                        <div>
+                            <p class="text-sm font-semibold text-gray-900">Procurement Reconciliation</p>
+                            <p class="mt-1 text-xs text-gray-500">Three-way matching antara Purchase Order, Goods Receive, dan Supplier Invoice.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded border px-2 py-1 text-xs font-semibold" data-purchase-reconciliation-status>Pending</span>
+                            <button type="button" data-purchase-reconciliation-verify class="rounded bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Verifikasi</button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4 p-4">
+                        <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Total Item</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-total-item>0</p>
+                            </div>
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Qty Purchase</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-qty-purchase>0</p>
+                            </div>
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Qty Receive</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-qty-receive>0</p>
+                            </div>
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Qty Invoice</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-qty-invoice>-</p>
+                            </div>
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Jumlah Selisih</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-qty-difference>-</p>
+                            </div>
+                            <div class="rounded border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Nilai Selisih</p>
+                                <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-reconciliation-value-difference>-</p>
+                            </div>
+                        </div>
+
+                        <div class="hidden rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-purchase-reconciliation-warnings></div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full min-w-[1420px] text-left text-sm">
+                                <thead>
+                                    <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                        <th class="px-3 py-3">Produk</th>
+                                        <th class="px-3 py-3">Qty Purchase</th>
+                                        <th class="px-3 py-3">Qty Receive</th>
+                                        <th class="px-3 py-3">Qty Invoice</th>
+                                        <th class="px-3 py-3">Harga Purchase</th>
+                                        <th class="px-3 py-3">Harga Invoice</th>
+                                        <th class="px-3 py-3">Diskon</th>
+                                        <th class="px-3 py-3">Pajak</th>
+                                        <th class="px-3 py-3">Selisih Qty</th>
+                                        <th class="px-3 py-3">Selisih Harga</th>
+                                        <th class="px-3 py-3">Status</th>
+                                        <th class="px-3 py-3">Catatan</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-purchase-reconciliation-details></tbody>
+                            </table>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full min-w-[760px] text-left text-sm">
+                                <thead>
+                                    <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
+                                        <th class="px-3 py-3">Waktu</th>
+                                        <th class="px-3 py-3">Status</th>
+                                        <th class="px-3 py-3">User</th>
+                                        <th class="px-3 py-3">Catatan</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-purchase-reconciliation-history></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[980px] text-left text-sm">
+                    <table class="w-full min-w-[1220px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Produk</th>
@@ -571,6 +816,9 @@
                                 <th class="px-3 py-3">Expired</th>
                                 <th class="px-3 py-3">Qty</th>
                                 <th class="px-3 py-3">Diterima</th>
+                                <th class="px-3 py-3">Retur</th>
+                                <th class="px-3 py-3">Bisa Retur</th>
+                                <th class="px-3 py-3">Sisa</th>
                                 <th class="px-3 py-3">Harga</th>
                                 <th class="px-3 py-3">Diskon</th>
                                 <th class="px-3 py-3">DPP</th>
@@ -591,7 +839,7 @@
                 <h3 class="text-base font-semibold text-gray-900">Receive Pembelian</h3>
                 <button type="button" data-purchase-receive-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
-            <form method="POST" data-purchase-receive-form class="space-y-5 p-5">
+            <form method="POST" enctype="multipart/form-data" data-purchase-receive-form class="space-y-5 p-5">
                 @csrf
                 <section class="rounded border border-emerald-100 bg-emerald-50 p-4">
                     <div class="grid gap-4 md:grid-cols-4">
@@ -609,6 +857,40 @@
                     </p>
                 </section>
 
+                <section class="rounded border border-gray-200 bg-white p-4">
+                    <div class="mb-3">
+                        <p class="text-sm font-semibold text-gray-900">Dokumen Penerimaan</p>
+                        <p class="mt-1 text-xs text-gray-500">Nomor receive otomatis jika dikosongkan. Faktur, surat jalan, dan lampiran dicatat pada GRN.</p>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        <div>
+                            <label for="purchase-receive-number" class="mb-1 block text-sm font-medium text-gray-700">No. Receive</label>
+                            <input id="purchase-receive-number" name="receipt_number" type="text" placeholder="Auto" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="receipt_number"></p>
+                        </div>
+                        <div>
+                            <label for="purchase-receive-date-input" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Receive</label>
+                            <input id="purchase-receive-date-input" name="receipt_date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="receipt_date"></p>
+                        </div>
+                        <div>
+                            <label for="purchase-receive-supplier-invoice" class="mb-1 block text-sm font-medium text-gray-700">No. Faktur Supplier</label>
+                            <input id="purchase-receive-supplier-invoice" name="supplier_invoice_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="supplier_invoice_number"></p>
+                        </div>
+                        <div>
+                            <label for="purchase-receive-delivery-note" class="mb-1 block text-sm font-medium text-gray-700">Surat Jalan</label>
+                            <input id="purchase-receive-delivery-note" name="delivery_note_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="delivery_note_number"></p>
+                        </div>
+                        <div>
+                            <label for="purchase-receive-attachments" class="mb-1 block text-sm font-medium text-gray-700">Lampiran</label>
+                            <input id="purchase-receive-attachments" name="attachments[]" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="attachments"></p>
+                        </div>
+                    </div>
+                </section>
+
                 <section class="grid gap-3 md:grid-cols-5">
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
                         <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Jenis Produk</p>
@@ -619,11 +901,11 @@
                         <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-ordered-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Rencana Diterima</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Sudah Diterima</p>
                         <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-received-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Selisih Qty</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Sisa Qty</p>
                         <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-difference-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
@@ -635,40 +917,49 @@
                 <section class="rounded border border-gray-200 bg-white">
                     <div class="border-b border-gray-200 px-4 py-3">
                         <p class="text-sm font-semibold text-gray-900">Detail Produk Receive</p>
-                        <p class="mt-1 text-xs text-gray-500">Produk dengan batch berbeda ditampilkan sebagai baris terpisah agar stok FEFO dan histori batch tetap jelas.</p>
+                        <p class="mt-1 text-xs text-gray-500">Isi qty yang benar-benar diterima. Stok hanya bertambah sebesar qty receive pada baris ini.</p>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[1040px] text-left text-sm">
+                        <table class="w-full min-w-[1320px] text-left text-sm">
                             <thead>
                                 <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
-                                    <th class="px-3 py-3">Status</th>
                                     <th class="px-3 py-3">Produk</th>
-                                    <th class="px-3 py-3">Batch</th>
-                                    <th class="px-3 py-3">Expired</th>
                                     <th class="px-3 py-3">Qty Dipesan</th>
-                                    <th class="px-3 py-3">Rencana Diterima</th>
-                                    <th class="px-3 py-3">Selisih</th>
+                                    <th class="px-3 py-3">Sudah</th>
+                                    <th class="px-3 py-3">Sisa</th>
+                                    <th class="px-3 py-3">Qty Receive</th>
+                                    <th class="px-3 py-3">Batch Receive</th>
+                                    <th class="px-3 py-3">Expired Receive</th>
                                     <th class="px-3 py-3">Satuan</th>
+                                    <th class="px-3 py-3">Kondisi</th>
                                     <th class="px-3 py-3">Harga Beli</th>
-                                    <th class="px-3 py-3">Subtotal</th>
+                                    <th class="px-3 py-3">Catatan</th>
                                 </tr>
                             </thead>
                             <tbody data-purchase-receive-items>
-                                <tr><td colspan="10" class="px-3 py-3 text-gray-500">Memuat item pembelian...</td></tr>
+                                <tr><td colspan="11" class="px-3 py-3 text-gray-500">Memuat item pembelian...</td></tr>
                             </tbody>
                         </table>
                     </div>
+                    <p class="mt-2 hidden px-4 pb-3 text-sm text-red-600" data-error-for="items"></p>
                 </section>
 
                 <section class="rounded border border-amber-100 bg-amber-50 p-4">
                     <p class="text-sm font-semibold text-amber-950">Checklist Verifikasi Penerimaan</p>
-                    <div class="mt-3 grid gap-2 text-sm text-amber-900 md:grid-cols-2 lg:grid-cols-5">
-                        <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Nama produk sesuai</label>
-                        <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Batch sesuai</label>
-                        <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Expired sesuai</label>
-                        <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Qty sesuai</label>
-                        <label class="flex items-center gap-2"><input type="checkbox" class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Kondisi barang baik</label>
+                    <div class="mt-3 grid gap-2 text-sm text-amber-900 md:grid-cols-2 xl:grid-cols-3">
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_product_match" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Produk sesuai PO</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_qty_match" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Qty sudah diverifikasi</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_batch_match" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Batch sudah dicek</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_expired_match" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Expired sudah dicek</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_packaging_good" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Kemasan baik</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="check_not_damaged" value="1" required class="rounded border-amber-300 text-amber-600 focus:ring-amber-500"> Barang tidak rusak</label>
                     </div>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_product_match"></p>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_qty_match"></p>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_batch_match"></p>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_expired_match"></p>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_packaging_good"></p>
+                    <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_not_damaged"></p>
                     <p class="mt-3 text-xs text-amber-800">Jika ada barang kurang, lebih, rusak, batch berbeda, expired berbeda, atau kemasan rusak, catat detailnya sebelum menekan Receive.</p>
                 </section>
 

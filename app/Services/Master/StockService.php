@@ -13,6 +13,7 @@ use App\Services\Foundation\ApprovalEngine;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\ProductUnitConversionService;
+use App\Services\System\SystemSettingService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,8 @@ class StockService
         private readonly DocumentNumberService $documentNumberService,
         private readonly ProductUnitConversionService $unitConversionService,
         private readonly InventoryEngine $inventoryEngine,
-        private readonly ApprovalEngine $approvalEngine
+        private readonly ApprovalEngine $approvalEngine,
+        private readonly SystemSettingService $systemSettingService
     ) {}
 
     /**
@@ -32,6 +34,8 @@ class StockService
      */
     public function query(?string $branchId = null, ?string $medicineId = null, ?string $expiryStatus = null, string $strategy = 'fefo'): Builder
     {
+        $nearExpiredDays = $this->nearExpiredDays();
+
         $query = MedicineStock::query()
             ->with(['branch:id,code,name', 'warehouse:id,code,name', 'medicine:id,barcode,name,minimum_stock,medicine_unit_id', 'medicine.unit:id,name,symbol'])
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
@@ -39,7 +43,7 @@ class StockService
             ->when($expiryStatus === 'expired', fn (Builder $query) => $query->whereDate('expired_at', '<', now()->toDateString()))
             ->when($expiryStatus === 'near_expiry', fn (Builder $query) => $query
                 ->whereDate('expired_at', '>=', now()->toDateString())
-                ->whereDate('expired_at', '<=', now()->addDays(90)->toDateString()))
+                ->whereDate('expired_at', '<=', now()->addDays($nearExpiredDays)->toDateString()))
             ->when($expiryStatus === 'available', fn (Builder $query) => $query->whereDate('expired_at', '>=', now()->toDateString()));
 
         if ($strategy === 'fifo') {
@@ -244,5 +248,12 @@ class StockService
             null,
             Carbon::now()
         );
+    }
+
+    private function nearExpiredDays(): int
+    {
+        $configured = (int) ($this->systemSettingService->values()['expired_warning_days'] ?? 90);
+
+        return max(1, $configured);
     }
 }

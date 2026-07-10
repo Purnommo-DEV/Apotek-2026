@@ -3,12 +3,17 @@
 namespace App\Services\System;
 
 use App\Models\SystemSetting;
+use App\Services\Master\AuditTrailService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 class SystemSettingService
 {
+    public function __construct(
+        private readonly AuditTrailService $auditTrailService
+    ) {}
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -93,6 +98,9 @@ class SystemSettingService
             'enable_purchase_return' => ['group' => 'purchase_policy', 'label' => 'Retur Pembelian', 'type' => 'boolean', 'default' => true, 'sort' => 30],
             'enable_partial_receiving' => ['group' => 'purchase_policy', 'label' => 'Partial Receiving', 'type' => 'boolean', 'default' => false, 'sort' => 40],
             'enable_price_history' => ['group' => 'purchase_policy', 'label' => 'Price History', 'type' => 'boolean', 'default' => true, 'sort' => 50],
+
+            'credit_note_validity_days' => ['group' => 'purchase_policy', 'label' => 'Masa Berlaku Credit Note (hari)', 'type' => 'number', 'default' => '365', 'sort' => 60],
+            'credit_note_reminder_days' => ['group' => 'purchase_policy', 'label' => 'Reminder Credit Note (hari)', 'type' => 'text', 'default' => '90,60,30,7', 'sort' => 70],
 
             'selling_price_policy' => ['group' => 'pricing_policy', 'label' => 'Mode Harga Jual', 'type' => 'select', 'default' => 'recommendation', 'options' => ['manual', 'recommendation', 'automatic'], 'sort' => 10],
             'default_markup_type' => ['group' => 'pricing_policy', 'label' => 'Jenis Markup Default', 'type' => 'select', 'default' => 'percent', 'options' => ['percent', 'nominal'], 'sort' => 20],
@@ -291,6 +299,11 @@ class SystemSettingService
                 'example' => 'up naik, down turun, math mengikuti pembulatan matematis.',
                 'impact' => 'Berpengaruh pada hasil akhir pricing engine.',
             ],
+            'expired_warning_days' => [
+                'description' => 'Menentukan jumlah hari sebelum tanggal ED yang diklasifikasikan sebagai Near Expired.',
+                'example' => 'Gunakan 90, 60, atau 30 hari sesuai SOP rotasi stok.',
+                'impact' => 'Berpengaruh pada Monitoring ED, label status batch, dan laporan stok dekat expired tanpa mengubah stok atau transaksi.',
+            ],
         ];
     }
 
@@ -404,9 +417,24 @@ class SystemSettingService
                 continue;
             }
 
+            $before = $setting->value;
+
             $setting->forceFill([
                 'value' => $this->stringValue($data[$key]),
             ])->save();
+
+            if ($key === 'expired_warning_days' && $before !== $setting->value) {
+                $this->auditTrailService->record(
+                    'system.expired_warning_days.updated',
+                    'updated',
+                    auth()->id(),
+                    'system-settings',
+                    $setting,
+                    ['expired_warning_days' => $before],
+                    ['expired_warning_days' => $setting->value],
+                    'Konfigurasi Hari menuju Near Expired diperbarui.'
+                );
+            }
         }
     }
 

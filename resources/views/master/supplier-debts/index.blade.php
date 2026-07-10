@@ -10,6 +10,9 @@
             paymentDatatableUrl: @json(route('supplier-debts.payments.datatable')),
             storeUrl: @json(route('supplier-debts.store')),
             baseUrl: @json(url('supplier-debts')),
+            supplierCreditBalanceUrl: @json(url('credit-notes/suppliers')),
+            universalExportBaseUrl: @json(url('import-export/export')),
+            canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
             today: @json(now()->toDateString()),
         };
     </script>
@@ -21,11 +24,17 @@
                 <p class="mt-1 text-sm text-gray-500">Kelola termin, jatuh tempo, pembayaran bertahap, riwayat pembayaran, dan status lunas.</p>
             </div>
 
-            @can('create', App\Models\SupplierDebt::class)
-                <button type="button" data-debt-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                    Tambah Hutang
-                </button>
-            @endcan
+            <div class="flex flex-wrap gap-2">
+                @can('permission', 'import-export.export')
+                    <a href="{{ route('import-export.export', ['supplier-debts', 'excel']) }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Export Excel</a>
+                    <a href="{{ route('import-export.export', ['supplier-debts', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Export PDF</a>
+                @endcan
+                @can('create', App\Models\SupplierDebt::class)
+                    <button type="button" data-debt-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                        Tambah Hutang
+                    </button>
+                @endcan
+            </div>
         </div>
 
         <div class="rounded border border-gray-200 bg-white shadow-sm">
@@ -93,7 +102,7 @@
 
             <div data-debt-panel="payments" class="hidden space-y-4 p-4">
                 <div class="overflow-x-auto">
-                    <table id="supplier-debt-payments-table" class="w-full min-w-[960px] text-left text-sm">
+                    <table id="supplier-debt-payments-table" class="w-full min-w-[1120px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Tanggal</th>
@@ -101,6 +110,7 @@
                                 <th class="px-3 py-3">Supplier</th>
                                 <th class="px-3 py-3">Nominal</th>
                                 <th class="px-3 py-3">Metode</th>
+                                <th class="px-3 py-3">Credit Note</th>
                                 <th class="px-3 py-3">Referensi</th>
                                 <th class="px-3 py-3">Dibayar Oleh</th>
                                 <th class="px-3 py-3">Catatan</th>
@@ -222,6 +232,7 @@
                             <option value="cash">Tunai</option>
                             <option value="qris">QRIS</option>
                             <option value="card">Kartu</option>
+                            <option value="credit_note">Credit Note</option>
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="payment_method"></p>
                     </div>
@@ -229,6 +240,34 @@
                         <label class="mb-1 block text-sm font-medium text-gray-700">Referensi</label>
                         <input name="reference_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="reference_number"></p>
+                    </div>
+                </div>
+                <div class="rounded border border-emerald-100 bg-emerald-50 p-3">
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                        <div>
+                            <p class="text-sm font-semibold text-emerald-950">Credit Note Supplier</p>
+                            <p class="mt-1 text-xs text-emerald-800">Credit note hanya dapat digunakan untuk supplier yang sama.</p>
+                        </div>
+                        <span class="rounded bg-white px-2 py-1 text-xs font-semibold text-emerald-700" data-payment-credit-balance>Rp0</span>
+                    </div>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-sm font-medium text-emerald-900">Penggunaan</label>
+                            <select name="credit_note_usage_mode" class="w-full rounded border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                                <option value="none">Tidak menggunakan</option>
+                                <option value="all">Gunakan seluruh saldo tersedia</option>
+                                <option value="partial">Gunakan sebagian</option>
+                            </select>
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="credit_note_usage_mode"></p>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-sm font-medium text-emerald-900">Nominal Credit Note</label>
+                            <input name="credit_note_usage_amount" type="number" min="0" step="0.01" value="0" class="w-full rounded border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="credit_note_usage_amount"></p>
+                        </div>
+                    </div>
+                    <div class="mt-3 space-y-1 text-xs text-emerald-800" data-payment-credit-note-list>
+                        <p>Belum ada credit note aktif untuk supplier ini.</p>
                     </div>
                 </div>
                 <div>

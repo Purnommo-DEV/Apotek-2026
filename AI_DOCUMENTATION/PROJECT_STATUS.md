@@ -16,6 +16,15 @@ Dokumen ini menjelaskan status final aplikasi saat ini.
 
 Sistem berada pada status enterprise MVP lengkap. Modul inti apotek, klinik, POS, stok, transaksi, membership, warehouse, reporting, API, formatter, UI/UX, dan Receipt Engine tersedia dan terintegrasi.
 
+Update 2026-07-09:
+
+- Post Baseline Enhancement Phase 1 selesai dan PASS.
+- Credit Note Supplier table, Return form UX, Document Template Management, print-preview Excel download, dan Universal Export list/detail telah disinkronkan dengan source code.
+- Regression target: `CreditNoteTest`, `DocumentTemplateTest`, dan `ImportExportTest` PASS dengan 12 tests / 67 assertions.
+- Extended regression: Purchase, Return, Credit Note, Supplier Debt, Document Registry, Document Template, Report Governance, Report, Analytics, Import Export, dan Authentication PASS dengan 71 tests / 501 assertions.
+- Full backend regression: `php artisan test` PASS dengan 317 tests / 1938 assertions.
+- Frontend production build: `npm.cmd run build` PASS dengan warning chunk size Vite non-blocking.
+
 Kondisi teknis:
 
 - Laravel application berjalan dengan service layer.
@@ -88,6 +97,7 @@ Reporting dan system:
 - Report summary.
 - Sales export.
 - Low stock dan near expiry.
+- Supplier Account Statement read-only inquiry untuk supplier debt, credit note, purchase, supplier return, aging, timeline, dan ledger.
 - Import/export.
 - System setting.
 - Database backup/restore.
@@ -160,10 +170,12 @@ Status verifikasi terakhir:
 - Report targeted test passed: 6 tests, 33 assertions.
 - Purchase and sale regression targeted tests passed: 19 tests, 101 assertions.
 - Stock, return, medicine, and system setting targeted tests passed.
-- Backend test suite passed: 235 tests, 1257 assertions.
+- Backend test suite passed: 317 tests, 1938 assertions.
 - Vite build passed dengan warning chunk size.
 - Receipt print test passed.
 - Receipt PDF sample valid: satu halaman untuk struk pendek, QR tampil, sisi kanan tidak terpotong.
+- Post Baseline Enhancement Phase 1 full backend suite passed: 317 tests, 1938 assertions.
+- Frontend production build passed via `npm.cmd run build` dengan warning chunk size Vite.
 
 ## Rencana Pengembangan Berikutnya
 

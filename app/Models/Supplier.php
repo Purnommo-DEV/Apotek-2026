@@ -27,6 +27,13 @@ class Supplier extends Model
         'tax_number',
         'is_pkp',
         'default_tax_mode',
+        'supports_expired_return',
+        'return_expired_allowed',
+        'minimal_remaining_ed_days',
+        'return_window_days',
+        'required_return_documents',
+        'maximum_return_days',
+        'special_return_note',
         'lead_time_days',
         'is_favorite',
         'priority_score',
@@ -40,6 +47,12 @@ class Supplier extends Model
         return [
             'payment_term_days' => 'integer',
             'is_pkp' => 'boolean',
+            'supports_expired_return' => 'boolean',
+            'return_expired_allowed' => 'boolean',
+            'minimal_remaining_ed_days' => 'integer',
+            'return_window_days' => 'integer',
+            'required_return_documents' => 'array',
+            'maximum_return_days' => 'integer',
             'lead_time_days' => 'integer',
             'is_favorite' => 'boolean',
             'priority_score' => 'integer',
@@ -53,6 +66,22 @@ class Supplier extends Model
     public function debts(): HasMany
     {
         return $this->hasMany(SupplierDebt::class);
+    }
+
+    /**
+     * @return HasMany<CreditNote, $this>
+     */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class);
+    }
+
+    /**
+     * @return HasMany<CreditNoteLedger, $this>
+     */
+    public function creditNoteLedgers(): HasMany
+    {
+        return $this->hasMany(CreditNoteLedger::class);
     }
 
     /**

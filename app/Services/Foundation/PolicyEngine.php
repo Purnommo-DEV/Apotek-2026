@@ -126,6 +126,32 @@ class PolicyEngine
         return $this->string('transaction_rounding', 'nearest_100', ['none', 'nearest_100', 'nearest_500', 'nearest_1000']);
     }
 
+    public function supplierReturnPolicyWarningEnabled(): bool
+    {
+        return $this->bool('supplier_return_policy_warning_enabled', true);
+    }
+
+    public function creditNoteValidityDays(): int
+    {
+        return max((int) $this->number('credit_note_validity_days', 365), 0);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function creditNoteReminderDays(): array
+    {
+        $raw = $this->string('credit_note_reminder_days', '90,60,30,7');
+
+        return collect(explode(',', $raw))
+            ->map(fn (string $value): int => (int) trim($value))
+            ->filter(fn (int $value): bool => $value > 0)
+            ->unique()
+            ->sortDesc()
+            ->values()
+            ->all() ?: [90, 60, 30, 7];
+    }
+
     public function bool(string $key, bool $default = false): bool
     {
         $value = $this->settings()[$key] ?? null;

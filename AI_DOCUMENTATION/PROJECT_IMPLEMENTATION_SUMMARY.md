@@ -9,7 +9,7 @@
 | Framework | Laravel |
 | Tujuan Sistem | Mengelola operasional apotek dan klinik multi cabang dari master data, penjualan, pembelian, persediaan, pelayanan klinik, keuangan, approval, reporting, audit, hingga receipt printing. |
 | Status Pengembangan | Implementasi enterprise internal sudah tersedia dan lulus regresi terakhir. |
-| Last Update | 2026-07-06 |
+| Last Update | 2026-07-09 |
 | Sumber Audit | Source code aplikasi: migration, model, controller, service, request validation, policy, middleware, route, Blade, JavaScript module, seeder, config, test, dan dokumentasi internal. |
 
 Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan roadmap sebagai fitur selesai. Fitur yang belum penuh diberi status parsial atau dicatat sebagai future improvement.
@@ -23,16 +23,16 @@ Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan r
 | In Progress Module | 0 |
 | Pending Module | 0 |
 | Partial Module | 1 |
-| Total Route | 309 |
-| Total Migration | 49 |
-| Total Model | 71 |
-| Total Controller | 53 |
-| Total Service | 48 |
-| Total Policy | 28 |
-| Total Feature Test File | 43 |
+| Total Route | 375 |
+| Total Migration | 59 |
+| Total Model | 85 |
+| Total Controller | 61 |
+| Total Service | 54 |
+| Total Policy | 38 |
+| Total Feature Test File | 50 |
 | Total Unit Test File | 2 |
 | Total Seeder | 22 |
-| Regression Test Terakhir | PASS, 276 tests / 1540 assertions |
+| Regression Test Terakhir | PASS, full backend suite 317 tests / 1938 assertions |
 | Frontend Build Terakhir | PASS, dengan warning chunk size Vite |
 | Production Ready | YES, dengan catatan deployment environment tetap harus dikonfigurasi sesuai server produksi. |
 
@@ -77,10 +77,29 @@ Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan r
 | 35 | Shift Management | Completed | 100% | Shift dan shift session. |
 | 36 | Attendance | Completed | 100% | Absensi, request attendance, status approval. |
 | 37 | Membership & Loyalty | Completed | 100% | Level membership, membership pasien, histori, loyalty point. |
-| 38 | Reporting & Import Export | Completed | 100% | Laporan operasional, export, import master data. |
-| 39 | Receipt & Printing Engine | Completed | 100% | Preview, HTML, PDF, network print, printer status, reprint, print activity. |
+| 38 | Reporting & Import Export | Completed | 100% | Laporan operasional, Supplier Account Statement, universal export list/detail, import master data. |
+| 39 | Receipt & Printing Engine | Completed | 100% | Preview, HTML, PDF, active-template Excel download, network print, printer status, reprint, print activity. |
 | 40 | REST API v1 | Partial | 70% | Auth API dan endpoint read untuk dokter, obat, pasien, penjualan, stok; belum seluruh modul memiliki write API. |
 | 41 | Production Readiness & Health Check | Completed | 95% | Health/readiness endpoint, backup, security middleware, index migration; final server setup tetap bergantung environment. |
+
+### Latest Value-Added Enhancement
+
+Supplier Account Statement telah tersedia sebagai inquiry/report read-only.
+
+- Menggabungkan data existing Supplier Debt, Credit Note, Purchase, Supplier Return, dan Credit Note Ledger.
+- Menampilkan header supplier, financial summary, purchase summary, supplier return summary, credit note summary, aging, timeline, quick actions, preview, print, PDF export, dan Excel-compatible CSV export.
+- Menggunakan existing service layer: `PurchaseService`, `SupplierDebtService`, `CreditNoteService`, `ReturnOrderService`, `AnalyticsService`, `ReportService`, dan `AuditTrailService`.
+- Tidak membuat migration, tidak mengubah business rule, tidak mengubah transaksi, dan tidak membuat engine baru.
+
+### Latest Post Baseline Enhancement
+
+Post Baseline Enhancement Phase 1 telah selesai.
+
+- Credit Note Supplier table sudah diperbaiki pada sisi server-side DataTables untuk search/order relasi, summary footer, dan outstanding balance.
+- Return form memiliki grouping Supplier Return dan Customer Return dengan field aktif/nonaktif sesuai tipe return.
+- Document Template Management tersedia untuk upload template Excel resmi, versioning, active/default status, mapping metadata, history, Excel download, PDF metadata preview, dan print-preview Excel download dari active managed template.
+- Universal Export diperluas untuk modul utama procurement, finance, reporting, document registry, BI, dan dashboard list/detail melalui `ImportExportService` dan `ReportService`.
+- Tidak mengubah business rule, transaction lifecycle, financial posting, inventory, pricing, tax, atau membuat engine baru.
 
 ## 4. Detail Implementasi Per Modul
 
@@ -1202,6 +1221,7 @@ Fitur tersedia:
 - Export laporan.
 - Import/export master data.
 - Import targets untuk data utama seperti pasien, supplier, dan medicine.
+- Universal export list/detail untuk target procurement, receiving, supplier return, credit note, supplier debt, supplier account statement, report registry, document registry, BI, dan dashboard.
 
 Business rule:
 
@@ -1232,6 +1252,7 @@ Fitur tersedia:
 - Preview.
 - HTML receipt.
 - PDF receipt.
+- Excel download dari active managed document template untuk dokumen print yang didukung.
 - Network print.
 - Printer status.
 - Reprint.
@@ -1435,9 +1456,9 @@ Catatan UI:
 
 Test suite tersedia:
 
-- Feature test: 43 file.
+- Feature test: 50 file.
 - Unit test: 2 file.
-- Regresi terakhir: PASS, 276 tests / 1540 assertions.
+- Regresi terakhir: PASS, 317 tests / 1938 assertions.
 
 Coverage test berdasarkan file:
 
@@ -1457,8 +1478,8 @@ Quality status:
 
 | Area | Status | Catatan |
 | --- | --- | --- |
-| Backend regression | PASS | 276 tests / 1540 assertions pada regresi terakhir. |
-| Feature tests | PASS | 43 feature test files tersedia. |
+| Backend regression | PASS | 317 tests / 1938 assertions pada regresi terakhir. |
+| Feature tests | PASS | 50 feature test files tersedia. |
 | Unit tests | PASS | 2 unit test files tersedia. |
 | Frontend build | PASS with warning | Warning chunk size Vite masih ada. |
 | API tests | PASS | Scope API masih parsial. |
@@ -1513,4 +1534,3 @@ Implementasi paling penting yang menjadi pusat konsistensi bisnis adalah:
 - `ReceiptService` untuk semua workflow receipt.
 
 Status keseluruhan: PASS untuk regresi terakhir dan siap untuk tahap UAT/operasional terbatas dengan catatan production environment harus dikonfigurasi sesuai standar deployment.
-

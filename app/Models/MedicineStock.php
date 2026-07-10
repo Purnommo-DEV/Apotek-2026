@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MedicineStock extends Model
 {
@@ -70,6 +71,22 @@ class MedicineStock extends Model
     public function opnameItems(): HasMany
     {
         return $this->hasMany(StockOpnameItem::class);
+    }
+
+    /**
+     * @return HasMany<GoodsReceiptItem, $this>
+     */
+    public function goodsReceiptItems(): HasMany
+    {
+        return $this->hasMany(GoodsReceiptItem::class);
+    }
+
+    /**
+     * @return HasOne<GoodsReceiptItem, $this>
+     */
+    public function latestGoodsReceiptItem(): HasOne
+    {
+        return $this->hasOne(GoodsReceiptItem::class)->latestOfMany();
     }
 
     public function isExpired(): bool

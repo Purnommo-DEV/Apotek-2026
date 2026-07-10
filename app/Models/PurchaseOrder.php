@@ -18,6 +18,7 @@ class PurchaseOrder extends Model
     protected $fillable = [
         'branch_id',
         'supplier_id',
+        'procurement_letter_id',
         'created_by',
         'received_by',
         'purchase_number',
@@ -28,6 +29,7 @@ class PurchaseOrder extends Model
         'received_date',
         'due_date',
         'salesman_name',
+        'order_method',
         'received_at',
         'subtotal',
         'discount_total',
@@ -38,6 +40,8 @@ class PurchaseOrder extends Model
         'paid_amount',
         'cash_amount',
         'bank_amount',
+        'credit_note_amount',
+        'credit_note_usage',
         'payment_reference_number',
         'admin_fee',
         'shipping_cost',
@@ -60,6 +64,8 @@ class PurchaseOrder extends Model
             'paid_amount' => 'decimal:2',
             'cash_amount' => 'decimal:2',
             'bank_amount' => 'decimal:2',
+            'credit_note_amount' => 'decimal:2',
+            'credit_note_usage' => 'array',
             'admin_fee' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
             'status' => PurchaseStatus::class,
@@ -80,6 +86,14 @@ class PurchaseOrder extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * @return BelongsTo<ProcurementLetter, $this>
+     */
+    public function procurementLetter(): BelongsTo
+    {
+        return $this->belongsTo(ProcurementLetter::class);
     }
 
     /**
@@ -114,8 +128,71 @@ class PurchaseOrder extends Model
         return $this->hasMany(SupplierDebt::class);
     }
 
+    /**
+     * @return HasMany<PurchaseOrderStatusHistory, $this>
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderStatusHistory::class)->latest('changed_at')->latest('id');
+    }
+
+    /**
+     * @return HasMany<GoodsReceipt, $this>
+     */
+    public function goodsReceipts(): HasMany
+    {
+        return $this->hasMany(GoodsReceipt::class)->latest('receipt_date')->latest('id');
+    }
+
+    /**
+     * @return HasMany<ReturnOrder, $this>
+     */
+    public function returnOrders(): HasMany
+    {
+        return $this->hasMany(ReturnOrder::class)->latest('return_date')->latest('id');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === PurchaseStatus::Draft;
+    }
+
+    public function canBeSubmitted(): bool
+    {
+        return $this->status === PurchaseStatus::Draft;
+    }
+
+    public function canBeApproved(): bool
+    {
+        return $this->status === PurchaseStatus::Submitted;
+    }
+
+    public function canBeOrdered(): bool
+    {
+        return $this->status === PurchaseStatus::Approved;
+    }
+
+    public function canBeReceived(): bool
+    {
+        return in_array($this->status, [
+            PurchaseStatus::Approved,
+            PurchaseStatus::Ordered,
+            PurchaseStatus::PartiallyReceived,
+        ], true);
+    }
+
+    public function canBeClosed(): bool
+    {
+        return $this->status?->isReceivedEquivalent() ?? false;
+    }
+
+    public function canBeCancelled(): bool
+    {
+        return in_array($this->status, [
+            PurchaseStatus::Draft,
+            PurchaseStatus::Submitted,
+            PurchaseStatus::Approved,
+            PurchaseStatus::Ordered,
+        ], true);
     }
 }

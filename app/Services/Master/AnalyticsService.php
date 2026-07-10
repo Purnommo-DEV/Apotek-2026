@@ -24,16 +24,21 @@ class AnalyticsService
         $salesByDate = $this->salesByDate($fromDate, $toDate, $branchId);
         $examinationsByDate = $this->examinationsByDate($fromDate, $toDate, $branchId);
         $patientsByDate = $this->patientsByDate($fromDate, $toDate);
+        $topMedicines = $this->topMedicines($fromDate, $toDate, $branchId);
+        $topDoctors = $this->topDoctors($fromDate, $toDate, $branchId);
+        $lowStocks = $this->lowStocks($branchId);
+        $expiredStocks = $this->expiredStocks($branchId);
+        $cards = [
+            'sales_count' => (int) $salesByDate->sum('count'),
+            'revenue_total' => round((float) $salesByDate->sum('revenue'), 2),
+            'examinations_count' => (int) $examinationsByDate->sum('count'),
+            'patients_count' => (int) $patientsByDate->sum('count'),
+            'low_stock_count' => $lowStocks->count(),
+            'expired_stock_count' => $expiredStocks->count(),
+        ];
 
         return [
-            'cards' => [
-                'sales_count' => (int) $salesByDate->sum('count'),
-                'revenue_total' => round((float) $salesByDate->sum('revenue'), 2),
-                'examinations_count' => (int) $examinationsByDate->sum('count'),
-                'patients_count' => (int) $patientsByDate->sum('count'),
-                'low_stock_count' => $this->lowStocks($branchId)->count(),
-                'expired_stock_count' => $this->expiredStocks($branchId)->count(),
-            ],
+            'cards' => $cards,
             'charts' => [
                 'sales' => $this->chartRows($salesByDate, 'count'),
                 'revenue' => $this->chartRows($salesByDate, 'revenue'),
@@ -41,11 +46,12 @@ class AnalyticsService
                 'patients' => $this->chartRows($patientsByDate, 'count'),
             ],
             'tables' => [
-                'top_medicines' => $this->topMedicines($fromDate, $toDate, $branchId),
-                'top_doctors' => $this->topDoctors($fromDate, $toDate, $branchId),
-                'low_stocks' => $this->lowStocks($branchId)->take(10)->values(),
-                'expired_stocks' => $this->expiredStocks($branchId)->take(10)->values(),
+                'top_medicines' => $topMedicines,
+                'top_doctors' => $topDoctors,
+                'low_stocks' => $lowStocks->take(10)->values(),
+                'expired_stocks' => $expiredStocks->take(10)->values(),
             ],
+            'recommendations' => $this->recommendations($cards, $topMedicines, $lowStocks, $expiredStocks),
         ];
     }
 
@@ -151,5 +157,55 @@ class AnalyticsService
             ->orderBy('medicine_stocks.expired_at')
             ->limit(20)
             ->get();
+    }
+
+    /**
+     * @param  array<string, int|float>  $cards
+     * @return array<int, array<string, mixed>>
+     */
+    private function recommendations(array $cards, Collection $topMedicines, Collection $lowStocks, Collection $expiredStocks): array
+    {
+        $recommendations = [];
+
+        if ((int) $cards['expired_stock_count'] > 0) {
+            $firstExpired = $expiredStocks->first();
+            $recommendations[] = [
+                'recommendation' => 'Prioritaskan review dan tindak lanjut produk expired.',
+                'reason' => 'Stok expired tidak boleh dibiarkan menjadi stok operasional.',
+                'evidence' => (int) $cards['expired_stock_count'].' batch expired terdeteksi'.($firstExpired ? ', contoh '.$firstExpired->medicine_name.' di '.$firstExpired->branch_name : '').'.',
+                'confidence' => 'High',
+            ];
+        }
+
+        if ((int) $cards['low_stock_count'] > 0) {
+            $firstLowStock = $lowStocks->first();
+            $recommendations[] = [
+                'recommendation' => 'Buat daftar pembelian untuk produk yang sudah mencapai minimum stock.',
+                'reason' => 'Quantity stok berada di bawah atau sama dengan minimum stock.',
+                'evidence' => (int) $cards['low_stock_count'].' stok menipis terdeteksi'.($firstLowStock ? ', contoh '.$firstLowStock->medicine_name.' di '.$firstLowStock->branch_name : '').'.',
+                'confidence' => (int) $cards['low_stock_count'] >= 5 ? 'High' : 'Medium',
+            ];
+        }
+
+        $topMedicine = $topMedicines->first();
+        if ($topMedicine !== null) {
+            $recommendations[] = [
+                'recommendation' => 'Pantau ketersediaan produk terlaris pada cycle pembelian berikutnya.',
+                'reason' => 'Produk dengan penjualan tinggi lebih berisiko stockout bila tidak dipantau.',
+                'evidence' => $topMedicine->name.' terjual '.number($topMedicine->quantity ?? 0, 2).' dengan nilai '.currency($topMedicine->total ?? 0).'.',
+                'confidence' => 'Medium',
+            ];
+        }
+
+        if ((float) $cards['revenue_total'] <= 0 && (int) $cards['sales_count'] <= 0) {
+            $recommendations[] = [
+                'recommendation' => 'Review aktivitas penjualan pada periode filter.',
+                'reason' => 'Tidak ada penjualan paid pada rentang tanggal yang dipilih.',
+                'evidence' => 'Jumlah penjualan 0 dan pendapatan '.currency(0).'.',
+                'confidence' => 'Medium',
+            ];
+        }
+
+        return $recommendations;
     }
 }

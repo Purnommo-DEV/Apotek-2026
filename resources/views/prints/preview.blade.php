@@ -470,6 +470,7 @@
             autoPrint: @json($autoPrint),
             reprintUrl: @json($document['actions']['reprint_url']),
             pdfUrl: @json($document['actions']['pdf_url']),
+            excelUrl: @json($document['actions']['excel_url'] ?? null),
             previewUrl: @json($document['actions']['preview_url']),
             activityUrl: @json($document['actions']['activity_url']),
             networkUrl: @json($document['actions']['network_url']),
@@ -532,6 +533,7 @@
             <div class="print-preview-actions">
                 <button type="button" data-print-browser data-print-action class="print-button print-button-primary">Cetak</button>
                 <a href="{{ $document['actions']['pdf_url'] }}" data-print-pdf class="print-link print-button-info">Download PDF</a>
+                <a href="{{ $document['actions']['excel_url'] ?? '#' }}" data-print-excel class="print-link print-button-info">Download Excel</a>
                 <button type="button" data-print-reprint data-print-action class="print-button print-button-warning">Cetak Ulang</button>
                 <a href="{{ url()->previous() }}" class="print-link print-button-neutral">Kembali</a>
             </div>

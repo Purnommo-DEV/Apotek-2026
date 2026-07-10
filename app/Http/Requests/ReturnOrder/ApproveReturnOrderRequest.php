@@ -10,9 +10,10 @@ class ApproveReturnOrderRequest extends FormRequest
     public function authorize(): bool
     {
         $returnOrder = $this->route('returnOrder');
+        $ability = $this->routeIs('returns.reject') ? 'reject' : 'approve';
 
         return $returnOrder instanceof ReturnOrder
-            && ($this->user()?->can('approve', $returnOrder) ?? false);
+            && ($this->user()?->can($ability, $returnOrder) ?? false);
     }
 
     public function rules(): array

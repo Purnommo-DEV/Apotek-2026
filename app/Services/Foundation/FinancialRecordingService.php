@@ -11,6 +11,8 @@ use App\Enums\OperationalExpenseCategory;
 use App\Enums\ReturnOrderType;
 use App\Enums\SalePaymentMethod;
 use App\Models\FinancialRecord;
+use App\Models\CreditNote;
+use App\Models\CreditNoteLedger;
 use App\Models\PatientReceivable;
 use App\Models\PatientReceivablePayment;
 use App\Models\PurchaseOrder;
@@ -231,7 +233,7 @@ class FinancialRecordingService
             'account_type' => $this->accountTypeForMethod($method),
             'payment_method' => $method,
             'payment_status' => FinancialPaymentStatus::Paid,
-            'transaction_date' => $returnOrder->approved_at ?? $returnOrder->return_date ?? now(),
+            'transaction_date' => $returnOrder->completed_at ?? $returnOrder->approved_at ?? $returnOrder->return_date ?? now(),
             'party_type' => $returnOrder->type === ReturnOrderType::Purchase ? 'supplier' : 'patient',
             'party_id' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->supplier_id : $returnOrder->patient_id,
             'party_name' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->supplier?->name : ($returnOrder->patient?->name ?? 'Umum'),
@@ -305,6 +307,69 @@ class FinancialRecordingService
             'audit_note' => 'Pembayaran hutang supplier mengurangi kas/bank.',
             'notes' => $payment->notes,
             'meta' => ['supplier_debt_id' => $payment->supplier_debt_id],
+        ]);
+    }
+
+    public function recordCreditNoteRegistered(CreditNote $creditNote, User $actor): FinancialRecord
+    {
+        $creditNote->loadMissing(['supplier:id,code,name', 'returnOrder:id,return_number']);
+        $amount = $this->money($creditNote->initial_amount);
+
+        return $this->recordForReference($creditNote, FinancialRecordType::CreditNoteRegistered, [
+            'branch_id' => $creditNote->branch_id,
+            'created_by' => $actor->id,
+            'reference_number' => $creditNote->credit_note_number,
+            'direction' => FinancialRecordDirection::Receivable,
+            'account_type' => FinancialAccountType::Receivable,
+            'payment_method' => 'credit_note',
+            'payment_status' => FinancialPaymentStatus::Unpaid,
+            'transaction_date' => $creditNote->issued_date ?? now(),
+            'party_type' => 'supplier',
+            'party_id' => $creditNote->supplier_id,
+            'party_name' => $creditNote->supplier?->name,
+            'grand_total' => $amount,
+            'outstanding_amount' => $amount,
+            'receivable_amount' => $amount,
+            'audit_note' => 'Credit note supplier dicatat sebagai hak kredit administratif.',
+            'notes' => $creditNote->notes,
+            'meta' => [
+                'return_order_id' => $creditNote->return_order_id,
+                'return_number' => $creditNote->returnOrder?->return_number,
+                'expired_at' => $creditNote->expired_at?->toDateString(),
+            ],
+        ]);
+    }
+
+    public function recordCreditNoteUsage(CreditNoteLedger $ledger, User $actor): FinancialRecord
+    {
+        $ledger->loadMissing(['creditNote.supplier:id,code,name', 'purchaseOrder:id,purchase_number']);
+        $amount = $this->money($ledger->debit_amount);
+
+        return $this->recordForReference($ledger, FinancialRecordType::CreditNoteUsage, [
+            'branch_id' => $ledger->creditNote?->branch_id,
+            'created_by' => $actor->id,
+            'reference_number' => $ledger->reference_number ?: $ledger->creditNote?->credit_note_number,
+            'direction' => FinancialRecordDirection::Reversal,
+            'account_type' => FinancialAccountType::Payable,
+            'payment_method' => 'credit_note',
+            'payment_status' => FinancialPaymentStatus::Paid,
+            'transaction_date' => $ledger->entry_date ?? now(),
+            'party_type' => 'supplier',
+            'party_id' => $ledger->supplier_id,
+            'party_name' => $ledger->creditNote?->supplier?->name,
+            'grand_total' => $amount,
+            'paid_amount' => $amount,
+            'payable_amount' => $amount,
+            'audit_note' => 'Credit note supplier digunakan untuk mengurangi payable supplier.',
+            'notes' => $ledger->notes,
+            'meta' => [
+                'credit_note_id' => $ledger->credit_note_id,
+                'credit_note_number' => $ledger->creditNote?->credit_note_number,
+                'purchase_order_id' => $ledger->purchase_order_id,
+                'purchase_number' => $ledger->purchaseOrder?->purchase_number,
+                'ledger_meta' => $ledger->meta,
+                'balance_after' => $ledger->balance_after,
+            ],
         ]);
     }
 
@@ -475,6 +540,7 @@ class FinancialRecordingService
 
                 if ($payment->payment_method === SalePaymentMethod::Cash) {
                     $cashRaw += $amount;
+
                     return;
                 }
 

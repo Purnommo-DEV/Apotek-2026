@@ -24,6 +24,7 @@ class PurchaseOrderFactory extends Factory
         return [
             'branch_id' => Branch::factory(),
             'supplier_id' => Supplier::factory(),
+            'procurement_letter_id' => null,
             'created_by' => User::factory(),
             'received_by' => null,
             'purchase_number' => strtoupper(fake()->unique()->bothify('PO-######')),

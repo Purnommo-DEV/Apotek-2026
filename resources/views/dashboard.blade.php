@@ -66,6 +66,16 @@
                                 {{ $shortcut['label'] }}
                             </a>
                         @endforeach
+                        @if ($canOpen('import-export.export'))
+                            <a href="{{ route('import-export.export', ['dashboard', 'excel']) }}" class="inline-flex items-center gap-2 rounded-xl border border-emerald-200/40 bg-emerald-400/15 px-3 py-2 text-sm font-bold text-emerald-50 transition hover:bg-emerald-500">
+                                <x-ui.icon name="file-text" class="size-4" />
+                                Export Excel
+                            </a>
+                            <a href="{{ route('import-export.export', ['dashboard', 'pdf']) }}" class="inline-flex items-center gap-2 rounded-xl border border-rose-200/40 bg-rose-400/15 px-3 py-2 text-sm font-bold text-rose-50 transition hover:bg-rose-500">
+                                <x-ui.icon name="file-text" class="size-4" />
+                                Export PDF
+                            </a>
+                        @endif
                     </div>
                 </div>
 

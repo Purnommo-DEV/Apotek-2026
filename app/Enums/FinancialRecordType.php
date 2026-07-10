@@ -14,6 +14,8 @@ enum FinancialRecordType: string
     case SupplierDebtPayment = 'supplier_debt_payment';
     case PatientReceivablePayment = 'patient_receivable_payment';
     case OperationalExpense = 'operational_expense';
+    case CreditNoteRegistered = 'credit_note_registered';
+    case CreditNoteUsage = 'credit_note_usage';
 
     public function label(): string
     {
@@ -28,6 +30,8 @@ enum FinancialRecordType: string
             self::SupplierDebtPayment => 'Pembayaran Hutang Supplier',
             self::PatientReceivablePayment => 'Pembayaran Piutang Pasien',
             self::OperationalExpense => 'Pengeluaran Operasional',
+            self::CreditNoteRegistered => 'Credit Note Supplier',
+            self::CreditNoteUsage => 'Penggunaan Credit Note',
         };
     }
 }

@@ -7,8 +7,11 @@
     <script>
         window.ReturnModule = {
             datatableUrl: @json(route('returns.datatable')),
+            dashboardUrl: @json($dashboardUrl),
             storeUrl: @json(route('returns.store')),
             baseUrl: @json(url('returns')),
+            universalExportBaseUrl: @json(url('import-export/export')),
+            canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
             today: @json($today),
         };
     </script>
@@ -19,9 +22,58 @@
                 <h2 class="text-base font-semibold text-gray-900">Retur</h2>
                 <p class="mt-1 text-sm text-gray-500">Retur penjualan, retur pembelian, approval, dan histori stok.</p>
             </div>
-            @can('create', App\Models\ReturnOrder::class)
-                <button type="button" data-return-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Buat Retur</button>
-            @endcan
+            <div class="flex flex-wrap gap-2">
+                @can('permission', 'import-export.export')
+                    <a href="{{ route('import-export.export', ['supplier-returns', 'excel']) }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Export Excel</a>
+                    <a href="{{ route('import-export.export', ['supplier-returns', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Export PDF</a>
+                @endcan
+                @can('create', App\Models\ReturnOrder::class)
+                    <button type="button" data-return-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Buat Retur</button>
+                @endcan
+            </div>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-4 xl:grid-cols-7" data-return-dashboard>
+            <div class="rounded border border-amber-200 bg-amber-50 p-3">
+                <p class="text-xs font-semibold uppercase text-amber-700">Waiting Pickup</p>
+                <p class="mt-2 text-2xl font-semibold text-amber-900" data-return-card="waiting_pickup">0</p>
+            </div>
+            <div class="rounded border border-sky-200 bg-sky-50 p-3">
+                <p class="text-xs font-semibold uppercase text-sky-700">Shipping</p>
+                <p class="mt-2 text-2xl font-semibold text-sky-900" data-return-card="shipping">0</p>
+            </div>
+            <div class="rounded border border-blue-200 bg-blue-50 p-3">
+                <p class="text-xs font-semibold uppercase text-blue-700">Waiting Credit Note</p>
+                <p class="mt-2 text-2xl font-semibold text-blue-900" data-return-card="waiting_credit_note">0</p>
+            </div>
+            <div class="rounded border border-emerald-200 bg-emerald-50 p-3">
+                <p class="text-xs font-semibold uppercase text-emerald-700">Completed</p>
+                <p class="mt-2 text-2xl font-semibold text-emerald-900" data-return-card="completed">0</p>
+            </div>
+            <div class="rounded border border-rose-200 bg-rose-50 p-3">
+                <p class="text-xs font-semibold uppercase text-rose-700">Rejected</p>
+                <p class="mt-2 text-2xl font-semibold text-rose-900" data-return-card="rejected">0</p>
+            </div>
+            <div class="rounded border border-slate-200 bg-slate-50 p-3 xl:col-span-2">
+                <p class="text-xs font-semibold uppercase text-slate-700">Monthly Return Value</p>
+                <p class="mt-2 text-xl font-semibold text-slate-900" data-return-card="monthly_return_value">Rp0</p>
+                <p class="mt-1 text-xs text-slate-500">Avg completion: <span data-return-card="average_completion_hours">0</span> jam</p>
+            </div>
+        </div>
+
+        <div class="grid gap-4 lg:grid-cols-2">
+            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+                <h3 class="text-sm font-semibold text-gray-900">Supplier Return Ranking</h3>
+                <div class="mt-3 space-y-2 text-sm" data-return-supplier-ranking>
+                    <p class="text-gray-500">Belum ada data.</p>
+                </div>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+                <h3 class="text-sm font-semibold text-gray-900">Top Return Reason</h3>
+                <div class="mt-3 space-y-2 text-sm" data-return-top-reasons>
+                    <p class="text-gray-500">Belum ada data.</p>
+                </div>
+            </div>
         </div>
 
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
@@ -84,13 +136,18 @@
                 <h3 class="text-base font-semibold text-gray-900">Buat Retur</h3>
                 <button type="button" data-return-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
-            <form data-return-form class="space-y-5 p-5">
+            <form data-return-form enctype="multipart/form-data" class="space-y-5 p-5">
                 @csrf
                 <div class="grid gap-4 md:grid-cols-4">
                     <div>
                         <label class="mb-1 block text-sm font-medium text-gray-700">No. Retur</label>
                         <input name="return_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="return_number"></p>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-sm font-medium text-gray-700">No. Return Note</label>
+                        <input name="return_note_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="return_note_number"></p>
                     </div>
                     <div>
                         <label class="mb-1 block text-sm font-medium text-gray-700">Tanggal</label>
@@ -104,38 +161,130 @@
                                 <option value="{{ $type->value }}">{{ $type->label() }}</option>
                             @endforeach
                         </select>
+                        <p class="mt-1 text-xs text-gray-500" data-return-type-helper>Supplier Return aktif. Field Customer otomatis dinonaktifkan.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="type"></p>
                     </div>
-                    <div data-sale-reference>
-                        <label class="mb-1 block text-sm font-medium text-gray-700">Penjualan</label>
-                        <select name="sale_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            <option value="">Pilih penjualan</option>
-                            @foreach ($sales as $sale)
-                                <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="sale_id"></p>
-                    </div>
-                    <div data-purchase-reference class="hidden">
-                        <label class="mb-1 block text-sm font-medium text-gray-700">Pembelian</label>
-                        <select name="purchase_order_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            <option value="">Pilih pembelian</option>
-                            @foreach ($purchases as $purchase)
-                                <option value="{{ $purchase->id }}">{{ $purchase->purchase_number }} - {{ $purchase->supplier?->name }} - {{ date_id($purchase->purchase_date) }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="purchase_order_id"></p>
-                    </div>
-                    <div data-exchange-reference>
-                        <label class="mb-1 block text-sm font-medium text-gray-700">Invoice Exchange</label>
-                        <select name="exchange_sale_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            <option value="">Pilih penjualan pengganti</option>
-                            @foreach ($exchangeSales as $sale)
-                                <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="exchange_sale_id"></p>
-                    </div>
+                </div>
+
+                <div class="grid gap-4 lg:grid-cols-2">
+                    <fieldset data-return-section="supplier" data-return-supplier-fields class="rounded border border-blue-200 bg-blue-50/60 p-4 transition">
+                        <div class="mb-4 flex items-start gap-3">
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded bg-blue-600 text-white">
+                                <x-ui.icon name="truck" class="size-5" />
+                            </span>
+                            <div>
+                                <p class="flex items-center gap-2 text-sm font-semibold text-blue-950">
+                                    Supplier Return
+                                    <span data-return-section-state="supplier" class="rounded border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-700">Aktif</span>
+                                </p>
+                                <p class="mt-1 text-xs text-blue-800">Untuk retur pembelian, invoice supplier, policy retur, dan proses credit note supplier.</p>
+                            </div>
+                        </div>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div data-purchase-reference class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Pembelian</label>
+                                <select name="purchase_order_id" class="w-full rounded border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                                    <option value="">Pilih pembelian</option>
+                                    @foreach ($purchases as $purchase)
+                                        <option
+                                            value="{{ $purchase->id }}"
+                                            data-supplier-ed-return="{{ $purchase->supplier?->supports_expired_return ? 1 : 0 }}"
+                                            data-supplier="{{ $purchase->supplier?->name }}"
+                                        >{{ $purchase->purchase_number }} - {{ $purchase->supplier?->name }} - {{ date_id($purchase->purchase_date) }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 hidden text-sm text-red-600" data-error-for="purchase_order_id"></p>
+                            </div>
+                            <div data-goods-receipt-reference class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Goods Receipt / Receive</label>
+                                <select name="goods_receipt_id" class="w-full rounded border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                                    <option value="">Pilih goods receipt</option>
+                                    @foreach ($goodsReceipts as $receipt)
+                                        <option
+                                            value="{{ $receipt['id'] }}"
+                                            data-purchase="{{ $receipt['purchase_order_id'] }}"
+                                            data-date="{{ $receipt['receipt_date_label'] }}"
+                                            data-invoice="{{ $receipt['supplier_invoice_number'] ?: '-' }}"
+                                            data-supplier="{{ $receipt['supplier_name'] ?: '-' }}"
+                                            data-supplier-ed-return="{{ $receipt['supplier_supports_expired_return'] ? 1 : 0 }}"
+                                        >{{ $receipt['receipt_number'] }} - {{ $receipt['supplier_name'] }} - {{ $receipt['receipt_date_label'] }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 hidden text-sm text-red-600" data-error-for="goods_receipt_id"></p>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Supplier</label>
+                                <input type="text" data-return-supplier-name readonly value="-" class="w-full rounded border border-blue-100 bg-white/80 px-3 py-2 text-sm text-blue-950">
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Invoice Supplier</label>
+                                <input type="text" data-return-supplier-invoice readonly value="-" class="w-full rounded border border-blue-100 bg-white/80 px-3 py-2 text-sm text-blue-950">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Return Reason</label>
+                                <p class="rounded border border-blue-100 bg-white/80 px-3 py-2 text-xs text-blue-800">Alasan supplier return dipilih per item agar policy supplier, batch, dan expired date tetap akurat.</p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Supplier Policy</label>
+                                <div data-supplier-return-indicator class="rounded border border-blue-100 bg-white/80 px-3 py-2 text-sm text-blue-900">
+                                    Pilih pembelian atau goods receipt untuk melihat policy retur supplier.
+                                </div>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-blue-950">Credit Note</label>
+                                <p class="rounded border border-blue-100 bg-white/80 px-3 py-2 text-xs text-blue-800">Credit note dibuat setelah supplier menerima retur melalui aksi lifecycle pada tabel retur.</p>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <fieldset data-return-section="customer" data-return-customer-fields class="rounded border border-emerald-200 bg-emerald-50/60 p-4 transition">
+                        <div class="mb-4 flex items-start gap-3">
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded bg-emerald-600 text-white">
+                                <x-ui.icon name="users" class="size-5" />
+                            </span>
+                            <div>
+                                <p class="flex items-center gap-2 text-sm font-semibold text-emerald-950">
+                                    Customer Return
+                                    <span data-return-section-state="customer" class="rounded border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Placeholder</span>
+                                </p>
+                                <p class="mt-1 text-xs text-emerald-800">Placeholder UI untuk domain customer return berikutnya. Field Supplier otomatis dinonaktifkan saat tipe ini dipilih.</p>
+                            </div>
+                        </div>
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div data-sale-reference class="md:col-span-2">
+                                <label class="mb-1 block text-sm font-medium text-emerald-950">Sales Invoice</label>
+                                <select name="sale_id" class="w-full rounded border border-emerald-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                                    <option value="">Pilih penjualan</option>
+                                    @foreach ($sales as $sale)
+                                        <option value="{{ $sale->id }}" data-customer="{{ $sale->patient?->name }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 hidden text-sm text-red-600" data-error-for="sale_id"></p>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-emerald-950">Customer</label>
+                                <input type="text" data-return-customer-name readonly value="-" class="w-full rounded border border-emerald-100 bg-white/80 px-3 py-2 text-sm text-emerald-950">
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-emerald-950">Kasir</label>
+                                <input type="text" readonly value="Sesuai transaksi penjualan" class="w-full rounded border border-emerald-100 bg-white/80 px-3 py-2 text-sm text-emerald-950">
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-emerald-950">Refund</label>
+                                <input type="text" readonly value="Mengikuti approval retur" class="w-full rounded border border-emerald-100 bg-white/80 px-3 py-2 text-sm text-emerald-950">
+                            </div>
+                            <div data-exchange-reference>
+                                <label class="mb-1 block text-sm font-medium text-emerald-950">Exchange</label>
+                                <select name="exchange_sale_id" class="w-full rounded border border-emerald-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                                    <option value="">Pilih penjualan pengganti</option>
+                                    @foreach ($exchangeSales as $sale)
+                                        <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 hidden text-sm text-red-600" data-error-for="exchange_sale_id"></p>
+                            </div>
+                        </div>
+                    </fieldset>
                 </div>
 
                 <div>
@@ -151,6 +300,19 @@
                     <label class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
                     <textarea name="notes" rows="2" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">Lampiran</label>
+                    <input name="attachments[]" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4,.mov,.webm" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <p class="mt-1 text-xs text-gray-500">Foto barang, video, surat retur, invoice supplier, atau dokumen pendukung. Maksimal 5 file.</p>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="attachments"></p>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700">Catatan Dokumen</label>
+                    <textarea name="document_notes" rows="2" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="document_notes"></p>
                 </div>
 
                 <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
@@ -193,15 +355,17 @@
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.quantity"></p>
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Item Pembelian</label>
-                    <select name="items[__INDEX__][purchase_order_item_id]" data-purchase-item-select class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <option value="">Pilih item purchase</option>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Item Goods Receipt</label>
+                    <select name="items[__INDEX__][goods_receipt_item_id]" data-purchase-item-select class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Pilih item GRN</option>
                         @foreach ($purchaseItems as $item)
                             <option
                                 value="{{ $item['id'] }}"
                                 data-reference="{{ $item['reference_id'] }}"
+                                data-goods-receipt="{{ $item['goods_receipt_id'] }}"
+                                data-receipt="{{ $item['goods_receipt_number'] }}"
                                 data-invoice="{{ $item['reference_number'] }}"
-                                data-date="{{ $item['reference_date_label'] }}"
+                                data-date="{{ $item['receipt_date_label'] }}"
                                 data-product="{{ $item['medicine_name'] }}"
                                 data-quantity="{{ $item['quantity_label'] }}"
                                 data-returned="{{ $item['returned_quantity_label'] }}"
@@ -211,7 +375,7 @@
                                 data-price="{{ $item['unit_price_label'] }}"
                                 data-batch="{{ $item['batch_number'] ?: '-' }}"
                                 data-expired="{{ $item['expired_at_label'] }}"
-                            >{{ $item['reference_number'] }} - {{ $item['medicine_name'] }} - Maks {{ $item['max_return_quantity_label'] }} {{ $item['unit_symbol'] }}</option>
+                            >{{ $item['goods_receipt_number'] }} - {{ $item['medicine_name'] }} - Maks {{ $item['max_return_quantity_label'] }} {{ $item['unit_symbol'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -231,7 +395,23 @@
                     <div><span class="font-semibold">Batch / Expired</span><br><span data-info-batch>-</span></div>
                 </div>
             </div>
-            <textarea name="items[__INDEX__][reason]" rows="1" placeholder="Alasan item" class="mt-3 w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+            <div class="mt-3 grid gap-3 md:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Alasan Supplier Return</label>
+                    <select name="items[__INDEX__][reason_code]" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Pilih alasan</option>
+                        @foreach ($reasons as $reason)
+                            <option value="{{ $reason->code }}">{{ $reason->name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 hidden text-sm text-red-600" data-error-for="items.__INDEX__.reason_code"></p>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-gray-600">Catatan Item</label>
+                    <input name="items[__INDEX__][notes]" type="text" placeholder="Kondisi barang, surat supplier, atau catatan batch" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                </div>
+            </div>
+            <textarea name="items[__INDEX__][reason]" rows="1" placeholder="Alasan tambahan" class="mt-3 w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
         </div>
     </template>
 

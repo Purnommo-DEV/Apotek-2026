@@ -14,6 +14,7 @@ use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\StockMovement;
 use App\Services\Master\StockService;
+use App\Services\System\SystemSettingService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,9 +46,14 @@ class StockController extends Controller
         ]);
     }
 
-    public function datatable(Request $request, StockService $stockService): JsonResponse
-    {
+    public function datatable(
+        Request $request,
+        StockService $stockService,
+        SystemSettingService $systemSettingService
+    ): JsonResponse {
         Gate::authorize('viewAny', MedicineStock::class);
+
+        $nearExpiredDays = $this->nearExpiredDays($systemSettingService);
 
         return DataTables::eloquent($stockService->query(
             $request->string('branch_id')->toString(),
@@ -64,7 +70,7 @@ class StockController extends Controller
             ->addColumn('expired_at_label', fn (MedicineStock $stock): string => date_id($stock->expired_at))
             ->addColumn('received_at_label', fn (MedicineStock $stock): string => date_id($stock->received_at))
             ->addColumn('stock_status_label', fn (MedicineStock $stock): string => $this->stockStatusLabel($stock))
-            ->addColumn('expiry_status_label', fn (MedicineStock $stock): string => $this->expiryStatusLabel($stock))
+            ->addColumn('expiry_status_label', fn (MedicineStock $stock): string => $this->expiryStatusLabel($stock, $nearExpiredDays))
             ->addColumn('can_opname', fn (MedicineStock $stock): bool => $request->user()->can('opname', $stock))
             ->toJson();
     }
@@ -92,12 +98,12 @@ class StockController extends Controller
             ->toJson();
     }
 
-    public function show(MedicineStock $stock): JsonResponse
+    public function show(MedicineStock $stock, SystemSettingService $systemSettingService): JsonResponse
     {
         Gate::authorize('view', $stock);
 
         return response()->json([
-            'data' => $this->payload($stock->load(['branch', 'medicine.unit'])),
+            'data' => $this->payload($stock->load(['branch', 'medicine.unit']), $this->nearExpiredDays($systemSettingService)),
         ]);
     }
 
@@ -161,8 +167,10 @@ class StockController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function payload(MedicineStock $stock): array
+    private function payload(MedicineStock $stock, ?int $nearExpiredDays = null): array
     {
+        $nearExpiredDays ??= $this->nearExpiredDays(app(SystemSettingService::class));
+
         return [
             'id' => $stock->id,
             'branch_id' => $stock->branch_id,
@@ -182,7 +190,7 @@ class StockController extends Controller
             'minimum_stock' => $stock->medicine?->minimum_stock ?? 0,
             'minimum_stock_label' => $this->quantity($stock->medicine?->minimum_stock ?? 0),
             'stock_status_label' => $this->stockStatusLabel($stock),
-            'expiry_status_label' => $this->expiryStatusLabel($stock),
+            'expiry_status_label' => $this->expiryStatusLabel($stock, $nearExpiredDays),
         ];
     }
 
@@ -213,7 +221,7 @@ class StockController extends Controller
         return 'Aman';
     }
 
-    private function expiryStatusLabel(MedicineStock $stock): string
+    private function expiryStatusLabel(MedicineStock $stock, int $nearExpiredDays): string
     {
         if ($stock->expired_at === null) {
             return '-';
@@ -223,11 +231,18 @@ class StockController extends Controller
             return 'Expired';
         }
 
-        if ($stock->expired_at->lte(now()->addDays(90))) {
+        if ($stock->expired_at->lte(now()->addDays($nearExpiredDays))) {
             return 'Mendekati Expired';
         }
 
         return 'Aktif';
+    }
+
+    private function nearExpiredDays(SystemSettingService $systemSettingService): int
+    {
+        $configured = (int) ($systemSettingService->values()['expired_warning_days'] ?? 90);
+
+        return max(1, $configured);
     }
 
     private function quantity(mixed $value): string

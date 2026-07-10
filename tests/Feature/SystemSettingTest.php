@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\DatabaseBackup;
 use App\Models\Role;
 use App\Models\SystemSetting;
@@ -57,6 +58,7 @@ class SystemSettingTest extends TestCase
                 'price_rounding_method' => 'up',
                 'default_fefo' => false,
                 'allow_minus_stock' => true,
+                'expired_warning_days' => 60,
             ]))
             ->assertOk()
             ->assertJsonPath('message', 'Pengaturan sistem berhasil disimpan.');
@@ -105,6 +107,19 @@ class SystemSettingTest extends TestCase
             'key' => 'allow_minus_stock',
             'value' => '1',
         ]);
+        $this->assertDatabaseHas('system_settings', [
+            'key' => 'expired_warning_days',
+            'value' => '60',
+        ]);
+
+        $audit = AuditLog::query()
+            ->where('event', 'system.expired_warning_days.updated')
+            ->firstOrFail();
+
+        $this->assertSame((int) $user->id, $audit->user_id);
+        $this->assertSame('system-settings', $audit->module);
+        $this->assertSame('90', $audit->before['expired_warning_days']);
+        $this->assertSame('60', $audit->after['expired_warning_days']);
     }
 
     public function test_setting_image_upload_is_stored(): void

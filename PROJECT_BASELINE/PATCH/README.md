@@ -26,5 +26,7 @@ Jika patch mengubah business rule, buat BA terlebih dahulu.
 
 ## Current Official Patch Index
 
-No official patch document has been added to this baseline folder yet. Previous working patch notes remain in `AI_DOCUMENTATION/`.
-
+| Patch | Status | Date |
+| --- | --- | --- |
+| `POST_BASELINE_ENHANCEMENT_PHASE_1.md` | CLOSED | 2026-07-09 |
+| `BA-PATCH-000_INTERVIEW_ALIGNMENT_CORRECTION.md` | CLOSED | 2026-07-09 |

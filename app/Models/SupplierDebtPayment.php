@@ -19,6 +19,7 @@ class SupplierDebtPayment extends Model
         'amount',
         'payment_method',
         'reference_number',
+        'credit_note_usage',
         'notes',
     ];
 
@@ -27,6 +28,7 @@ class SupplierDebtPayment extends Model
         return [
             'payment_date' => 'date',
             'amount' => 'decimal:2',
+            'credit_note_usage' => 'array',
         ];
     }
 

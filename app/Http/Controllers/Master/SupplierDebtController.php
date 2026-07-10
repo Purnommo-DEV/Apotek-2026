@@ -67,6 +67,8 @@ class SupplierDebtController extends Controller
             ->addColumn('supplier_name', fn (SupplierDebtPayment $payment): string => $payment->debt?->supplier?->name ?? '-')
             ->addColumn('payment_label', fn (SupplierDebtPayment $payment): string => $this->dateValue($payment->payment_date))
             ->addColumn('amount_label', fn (SupplierDebtPayment $payment): string => $this->money($payment->amount))
+            ->addColumn('payment_method_label', fn (SupplierDebtPayment $payment): string => $this->paymentMethodLabel($payment->payment_method))
+            ->addColumn('credit_note_usage_label', fn (SupplierDebtPayment $payment): string => $this->creditNoteUsageLabel($payment->credit_note_usage ?? []))
             ->addColumn('paid_by_name', fn (SupplierDebtPayment $payment): string => $payment->payer?->name ?? '-')
             ->toJson();
     }
@@ -118,6 +120,8 @@ class SupplierDebtController extends Controller
                 'supplier_debt_id' => $payment->supplier_debt_id,
                 'amount' => $payment->amount,
                 'payment_date' => $payment->payment_date?->toDateString(),
+                'payment_method' => $payment->payment_method,
+                'credit_note_usage' => $payment->credit_note_usage ?? [],
             ],
         ], 201);
     }
@@ -157,5 +161,31 @@ class SupplierDebtController extends Controller
         }
 
         return '-';
+    }
+
+    private function paymentMethodLabel(?string $method): string
+    {
+        return match ($method) {
+            'cash' => 'Tunai',
+            'transfer' => 'Transfer',
+            'qris' => 'QRIS',
+            'card' => 'Kartu',
+            'credit_note' => 'Credit Note',
+            default => $method ? str($method)->replace('_', ' ')->title()->toString() : '-',
+        };
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $usage
+     */
+    private function creditNoteUsageLabel(array $usage): string
+    {
+        if ($usage === []) {
+            return '-';
+        }
+
+        return collect($usage)
+            ->map(fn (array $entry): string => ($entry['credit_note_number'] ?? '-').' ('.$this->money($entry['amount'] ?? 0).')')
+            ->implode(', ');
     }
 }

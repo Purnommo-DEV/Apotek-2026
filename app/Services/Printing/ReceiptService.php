@@ -1100,6 +1100,7 @@ class ReceiptService
         return [
             'preview_url' => route('prints.preview', ['type' => $type, 'id' => $id]),
             'pdf_url' => route('prints.pdf', ['type' => $type, 'id' => $id]),
+            'excel_url' => route('prints.excel', ['type' => $type, 'id' => $id]),
             'activity_url' => route('prints.activity', ['type' => $type, 'id' => $id]),
             'network_url' => route('prints.network', ['type' => $type, 'id' => $id]),
             'reprint_url' => route('prints.reprint', ['type' => $type, 'id' => $id]),

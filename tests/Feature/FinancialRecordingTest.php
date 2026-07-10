@@ -16,6 +16,8 @@ use App\Enums\SupplierDebtStatus;
 use App\Enums\TaxClass;
 use App\Models\Branch;
 use App\Models\FinancialRecord;
+use App\Models\GoodsReceipt;
+use App\Models\GoodsReceiptItem;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\Patient;
@@ -25,7 +27,6 @@ use App\Models\PurchaseOrderItem;
 use App\Models\ReturnOrder;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
 use App\Models\User;
@@ -421,6 +422,32 @@ class FinancialRecordingTest extends TestCase
             'tax_amount' => 0,
             'line_total' => 50000,
         ]);
+        $receipt = GoodsReceipt::query()->create([
+            'purchase_order_id' => $purchase->id,
+            'branch_id' => $refs['branch']->id,
+            'supplier_id' => $refs['supplier']->id,
+            'received_by' => $actor->id,
+            'receipt_number' => 'GR-FIN-001',
+            'receipt_date' => '2026-07-03',
+            'total_ordered_qty' => 5,
+            'total_received_qty' => 5,
+            'total_remaining_qty' => 0,
+        ]);
+        $receiptItem = GoodsReceiptItem::query()->create([
+            'goods_receipt_id' => $receipt->id,
+            'purchase_order_id' => $purchase->id,
+            'purchase_order_item_id' => $purchaseItem->id,
+            'medicine_id' => $refs['medicine']->id,
+            'medicine_stock_id' => $stock->id,
+            'unit_id' => $purchaseItem->unit_id,
+            'ordered_quantity' => 5,
+            'received_quantity' => 5,
+            'remaining_quantity' => 0,
+            'base_received_quantity' => 5,
+            'conversion_factor' => 1,
+            'batch_number' => $stock->batch_number ?: 'FIN-RET-BATCH-001',
+            'expired_at' => $stock->expired_at?->toDateString() ?: '2027-07-03',
+        ]);
 
         $response = $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -428,10 +455,12 @@ class FinancialRecordingTest extends TestCase
                 'return_number' => 'RT-FIN-001',
                 'type' => ReturnOrderType::Purchase->value,
                 'purchase_order_id' => $purchase->id,
+                'goods_receipt_id' => $receipt->id,
                 'return_date' => '2026-07-03',
                 'items' => [[
-                    'purchase_order_item_id' => $purchaseItem->id,
+                    'goods_receipt_item_id' => $receiptItem->id,
                     'quantity' => 2,
+                    'reason_code' => 'damaged',
                     'reason' => 'Barang rusak.',
                 ]],
             ])
@@ -441,9 +470,33 @@ class FinancialRecordingTest extends TestCase
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
-            ->postJson(route('returns.approve', $returnOrder), ['approval_notes' => 'Setuju retur.'])
+            ->postJson(route('returns.submit', $returnOrder))
             ->assertOk()
-            ->assertJsonPath('data.status', ReturnOrderStatus::Approved->value);
+            ->assertJsonPath('data.status', ReturnOrderStatus::WaitingApproval->value);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.approve', $returnOrder->refresh()), ['approval_notes' => 'Setuju retur.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', ReturnOrderStatus::WaitingPickup->value);
+
+        $this->assertDatabaseMissing('financial_records', [
+            'reference_type' => ReturnOrder::class,
+            'reference_id' => $returnOrder->id,
+            'transaction_type' => FinancialRecordType::PurchaseReturn->value,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.send', $returnOrder->refresh()))
+            ->assertOk()
+            ->assertJsonPath('data.status', ReturnOrderStatus::Shipping->value);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.complete', $returnOrder->refresh()), ['approval_notes' => 'Selesai retur.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', ReturnOrderStatus::Completed->value);
 
         $this->assertDatabaseHas('financial_records', [
             'reference_type' => ReturnOrder::class,

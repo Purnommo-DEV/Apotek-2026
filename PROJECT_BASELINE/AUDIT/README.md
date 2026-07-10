@@ -26,5 +26,8 @@ Gunakan AUDIT untuk:
 
 ## Current Official Audit Index
 
-No official audit document has been added to this baseline folder yet. Previous working audit notes remain in `AI_DOCUMENTATION/`.
+- `REG-001A_PROCUREMENT_MANAGEMENT_REGRESSION.md`
+- `REG-001B_SUPPLIER_RETURN_LIFECYCLE_CREDIT_SETTLEMENT.md`
+- `REG-001C_CREDIT_NOTE_MANAGEMENT_SUPPLIER_SETTLEMENT.md`
 
+Previous working audit notes remain in `AI_DOCUMENTATION/`.

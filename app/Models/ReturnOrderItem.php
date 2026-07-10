@@ -16,10 +16,13 @@ class ReturnOrderItem extends Model
         'return_order_id',
         'sale_item_id',
         'purchase_order_item_id',
+        'goods_receipt_item_id',
         'medicine_id',
         'unit_id',
         'medicine_stock_id',
         'quantity',
+        'sent_quantity',
+        'completed_quantity',
         'conversion_factor',
         'base_quantity',
         'unit_price',
@@ -29,13 +32,17 @@ class ReturnOrderItem extends Model
         'tax_mode',
         'tax_amount',
         'line_total',
+        'reason_code',
         'reason',
+        'notes',
     ];
 
     protected function casts(): array
     {
         return [
             'quantity' => 'decimal:2',
+            'sent_quantity' => 'decimal:2',
+            'completed_quantity' => 'decimal:2',
             'conversion_factor' => 'decimal:6',
             'base_quantity' => 'decimal:2',
             'unit_price' => 'decimal:2',
@@ -60,6 +67,11 @@ class ReturnOrderItem extends Model
     public function purchaseOrderItem(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrderItem::class);
+    }
+
+    public function goodsReceiptItem(): BelongsTo
+    {
+        return $this->belongsTo(GoodsReceiptItem::class);
     }
 
     public function medicine(): BelongsTo

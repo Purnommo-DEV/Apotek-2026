@@ -13,6 +13,7 @@ use App\Models\MedicineCategory;
 use App\Models\MedicineManufacturer;
 use App\Models\MedicineStock;
 use App\Models\MedicineUnit;
+use App\Models\ReportRegistry;
 use App\Models\Sale;
 use App\Services\Master\ReportService;
 use DateTimeInterface;
@@ -25,7 +26,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ReportController extends Controller
 {
-    public function index(): View
+    public function index(ReportService $reportService): View
     {
         Gate::authorize('permission', 'reports.view');
 
@@ -56,6 +57,8 @@ class ReportController extends Controller
                 ->where('status', MedicineStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
+            'reportCategories' => $reportService->registries()->pluck('report_category')->unique()->sort()->values(),
+            'reportModules' => $reportService->registries()->pluck('source_module')->unique()->sort()->values(),
             'dateFrom' => now()->startOfMonth()->toDateString(),
             'dateTo' => now()->toDateString(),
         ]);
@@ -71,7 +74,8 @@ class ReportController extends Controller
                 $request->string('date_to')->toString(),
                 $request->string('branch_id')->toString(),
                 $this->stockFilters($request),
-                $request->string('customer_type_id')->toString()
+                $request->string('customer_type_id')->toString(),
+                $request->user()
             ),
         ]);
     }
@@ -79,6 +83,7 @@ class ReportController extends Controller
     public function salesDatatable(Request $request, ReportService $reportService): JsonResponse
     {
         Gate::authorize('permission', 'reports.view');
+        $reportService->markGenerated('reports.sales', $request->user());
 
         return DataTables::eloquent($reportService->salesQuery(
             $request->string('date_from')->toString(),
@@ -101,6 +106,7 @@ class ReportController extends Controller
     public function lowStocksDatatable(Request $request, ReportService $reportService): JsonResponse
     {
         Gate::authorize('permission', 'reports.view');
+        $reportService->markGenerated('reports.low-stocks', $request->user());
 
         return DataTables::eloquent($reportService->lowStocksQuery($request->string('branch_id')->toString(), $this->stockFilters($request)))
             ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
@@ -117,6 +123,7 @@ class ReportController extends Controller
     public function nearExpiryDatatable(Request $request, ReportService $reportService): JsonResponse
     {
         Gate::authorize('permission', 'reports.view');
+        $reportService->markGenerated('reports.near-expiry', $request->user());
 
         return DataTables::eloquent($reportService->nearExpiryQuery($request->string('branch_id')->toString(), $this->stockFilters($request)))
             ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
@@ -132,6 +139,7 @@ class ReportController extends Controller
     public function exportSales(Request $request, ReportService $reportService): StreamedResponse
     {
         Gate::authorize('permission', 'reports.export');
+        $reportService->recordExport('reports.sales', 'csv', $request->user(), $request->only(['date_from', 'date_to', 'branch_id', 'customer_type_id']));
 
         $query = $reportService->salesQuery(
             $request->string('date_from')->toString(),
@@ -163,6 +171,22 @@ class ReportController extends Controller
         }, 'laporan-penjualan-'.now()->format('YmdHis').'.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    public function registryDatatable(Request $request, ReportService $reportService): JsonResponse
+    {
+        Gate::authorize('permission', 'reports.view');
+        $filters = $request->only(['category', 'source_module']);
+        $filters['search'] = $request->input('search.value', $request->input('search'));
+
+        return DataTables::eloquent($reportService->registryQuery($filters))
+            ->addColumn('filters_label', fn (ReportRegistry $registry): string => collect($registry->available_filters ?? [])->implode(', ') ?: '-')
+            ->addColumn('export_formats_label', fn (ReportRegistry $registry): string => collect($registry->export_formats ?? [])->map(fn (string $format): string => strtoupper($format))->implode(', ') ?: '-')
+            ->addColumn('last_generated_at_label', fn (ReportRegistry $registry): string => $this->dateTimeValue($registry->last_generated_at))
+            ->addColumn('last_exported_at_label', fn (ReportRegistry $registry): string => $this->dateTimeValue($registry->last_exported_at))
+            ->addColumn('generated_by_name', fn (ReportRegistry $registry): string => $registry->generator?->name ?? '-')
+            ->addColumn('last_exported_by_name', fn (ReportRegistry $registry): string => $registry->lastExporter?->name ?? '-')
+            ->toJson();
     }
 
     private function money(mixed $value): string

@@ -20,6 +20,7 @@
     let salesTable = null;
     let lowStocksTable = null;
     let nearExpiryTable = null;
+    let registryTable = null;
 
     function money(value) {
         return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
@@ -54,6 +55,17 @@
             zeroRecords: 'Data tidak ditemukan',
             paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' },
         };
+    }
+
+    function registryFilters() {
+        return {
+            category: $('#report-registry-category-filter').val(),
+            source_module: $('#report-registry-module-filter').val(),
+        };
+    }
+
+    function universalExportUrl(target, id, format) {
+        return [String(config.universalExportBaseUrl || '').replace(/\/$/, ''), encodeURIComponent(target), encodeURIComponent(id), encodeURIComponent(format)].join('/');
     }
 
     function loadSummary() {
@@ -157,11 +169,58 @@
         });
     }
 
+    function initRegistryTable() {
+        if (!config.registryUrl || !$('#report-registry-table').length) {
+            return;
+        }
+
+        registryTable = $('#report-registry-table').DataTable({
+            processing: true,
+            serverSide: true,
+            ajax: {
+                url: config.registryUrl,
+                data: function (params) {
+                    Object.assign(params, registryFilters());
+                },
+            },
+            order: [[1, 'asc'], [0, 'asc']],
+            columns: [
+                { data: 'report_name', name: 'report_name' },
+                { data: 'report_category', name: 'report_category' },
+                { data: 'source_module', name: 'source_module' },
+                { data: 'filters_label', name: 'available_filters', orderable: false, searchable: false },
+                { data: 'export_formats_label', name: 'export_formats', orderable: false, searchable: false },
+                { data: 'permission', name: 'permission' },
+                { data: 'last_generated_at_label', name: 'last_generated_at' },
+                { data: 'generated_by_name', name: 'generator.name', orderable: false },
+                { data: 'last_exported_at_label', name: 'last_exported_at' },
+                { data: 'last_exported_by_name', name: 'lastExporter.name', orderable: false },
+                {
+                    data: null,
+                    orderable: false,
+                    searchable: false,
+                    render: function (_data, _type, row) {
+                        if (!config.canUniversalExport || !config.universalExportBaseUrl) {
+                            return '-';
+                        }
+
+                        return '<div class="flex flex-wrap gap-1">' +
+                            '<a href="' + universalExportUrl('reports', row.id, 'excel') + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Excel</a>' +
+                            '<a href="' + universalExportUrl('reports', row.id, 'pdf') + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">PDF</a>' +
+                        '</div>';
+                    },
+                },
+            ],
+            language: dataTableLanguage('Belum ada metadata report.'),
+        });
+    }
+
     function reloadReports() {
         loadSummary();
         salesTable.ajax.reload();
         lowStocksTable.ajax.reload();
         nearExpiryTable.ajax.reload();
+        registryTable?.ajax.reload(null, false);
         updateExportUrl();
     }
 
@@ -174,10 +233,17 @@
         initSalesTable();
         initLowStocksTable();
         initNearExpiryTable();
+        initRegistryTable();
         loadSummary();
         updateExportUrl();
 
         $('[data-report-refresh]').on('click', reloadReports);
+        $('[data-report-registry-refresh]').on('click', function () {
+            registryTable?.ajax.reload(null, false);
+        });
+        $('#report-registry-category-filter, #report-registry-module-filter').on('change', function () {
+            registryTable?.ajax.reload(null, false);
+        });
         $('#report-date-from, #report-date-to, #report-branch-filter, #report-customer-type-filter, #report-medicine-filter, #report-product-type-filter, #report-category-filter, #report-manufacturer-filter, #report-unit-filter, #report-expired-to-filter').on('change', reloadReports);
         $('#report-brand-filter, #report-batch-filter').on('input', function () {
             window.clearTimeout($(this).data('report-timer'));

@@ -32,6 +32,14 @@ class StoreSupplierRequest extends FormRequest
             'tax_number' => ['nullable', 'string', 'max:80'],
             'is_pkp' => ['nullable', 'boolean'],
             'default_tax_mode' => [Rule::requiredIf(fn (): bool => $this->boolean('is_pkp')), 'nullable', Rule::in(['include', 'exclude', 'none'])],
+            'supports_expired_return' => ['nullable', 'boolean'],
+            'return_expired_allowed' => ['nullable', 'boolean'],
+            'minimal_remaining_ed_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'return_window_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'maximum_return_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'required_return_documents' => ['nullable', 'array', 'max:20'],
+            'required_return_documents.*' => ['nullable', 'string', 'max:120'],
+            'special_return_note' => ['nullable', 'string', 'max:2000'],
             'lead_time_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'is_favorite' => ['nullable', 'boolean'],
             'priority_score' => ['nullable', 'integer', 'min:0', 'max:1000'],
@@ -49,6 +57,13 @@ class StoreSupplierRequest extends FormRequest
             'default_tax_mode' => $this->input('default_tax_mode') ?: null,
             'lead_time_days' => $this->input('lead_time_days', 0),
             'is_favorite' => $this->boolean('is_favorite'),
+            'supports_expired_return' => $this->boolean('supports_expired_return'),
+            'return_expired_allowed' => $this->boolean('return_expired_allowed') || $this->boolean('supports_expired_return'),
+            'minimal_remaining_ed_days' => $this->input('minimal_remaining_ed_days', 0),
+            'return_window_days' => $this->input('return_window_days', 0),
+            'maximum_return_days' => $this->input('maximum_return_days', 0),
+            'required_return_documents' => $this->documents($this->input('required_return_documents')),
+            'special_return_note' => $this->input('special_return_note') ?: null,
             'priority_score' => $this->input('priority_score', 100),
         ];
 
@@ -57,5 +72,29 @@ class StoreSupplierRequest extends FormRequest
         }
 
         $this->merge($data);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function documents(mixed $value): array
+    {
+        if (is_array($value)) {
+            return collect($value)
+                ->map(fn (mixed $item): string => trim((string) $item))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        $items = preg_split('/[\n,]+/', str_replace(["\r\n", "\r"], "\n", (string) $value)) ?: [];
+
+        return collect($items)
+            ->map(fn (mixed $item): string => trim((string) $item))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\BranchStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Services\Master\AnalyticsService;
+use App\Services\Master\ReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,8 +25,10 @@ class AnalyticsController extends Controller
         ]);
     }
 
-    public function summary(Request $request, AnalyticsService $service): JsonResponse
+    public function summary(Request $request, AnalyticsService $service, ReportService $reportService): JsonResponse
     {
+        $reportService->markGenerated('analytics.dashboard', $request->user());
+
         return response()->json([
             'data' => $service->summary(
                 $request->string('from')->toString(),

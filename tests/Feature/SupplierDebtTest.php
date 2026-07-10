@@ -2,8 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CreditNoteLedgerType;
+use App\Enums\ReturnOrderStatus;
+use App\Enums\ReturnOrderType;
 use App\Enums\SupplierDebtStatus;
 use App\Models\Branch;
+use App\Models\CreditNote;
+use App\Models\CreditNoteLedger;
+use App\Models\ReturnOrder;
 use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
@@ -12,6 +18,7 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SupplierDebtTest extends TestCase
@@ -122,6 +129,77 @@ class SupplierDebtTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('amount');
+    }
+
+    public function test_supplier_debt_can_be_paid_with_supplier_credit_note(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $supplier = Supplier::factory()->create();
+        $debt = SupplierDebt::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'amount' => 100000,
+            'paid_amount' => 0,
+            'remaining_amount' => 100000,
+            'status' => SupplierDebtStatus::Unpaid,
+        ]);
+        $returnOrder = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'type' => ReturnOrderType::Purchase,
+            'status' => ReturnOrderStatus::WaitingCreditNote,
+            'return_date' => '2026-07-09',
+            'subtotal' => 60000,
+            'credit_note_amount' => 60000,
+            'credit_note_date' => '2026-07-09',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('credit-notes.store'), [
+                'return_order_id' => $returnOrder->id,
+                'credit_note_number' => 'CN-DEBT-001',
+                'issued_date' => '2026-07-09',
+                'effective_date' => '2026-07-09',
+                'credit_note_amount' => 60000,
+            ])
+            ->assertOk();
+
+        $creditNote = CreditNote::query()->where('credit_note_number', 'CN-DEBT-001')->firstOrFail();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-debts.payments.store', $debt), [
+                'payment_date' => '2026-07-09',
+                'amount' => 40000,
+                'payment_method' => 'credit_note',
+                'credit_note_usage_mode' => 'partial',
+                'credit_note_usage_amount' => 40000,
+                'reference_number' => 'PAY-CN-001',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.payment_method', 'credit_note');
+
+        $debt->refresh();
+        $this->assertSame(SupplierDebtStatus::Partial, $debt->status);
+        $this->assertSame('40000.00', $debt->paid_amount);
+        $this->assertSame('60000.00', $debt->remaining_amount);
+
+        $this->assertDatabaseHas('supplier_debt_payments', [
+            'supplier_debt_id' => $debt->id,
+            'payment_method' => 'credit_note',
+            'amount' => 40000,
+        ]);
+        $this->assertDatabaseHas('credit_note_ledgers', [
+            'credit_note_id' => $creditNote->id,
+            'entry_type' => CreditNoteLedgerType::Usage->value,
+            'debit_amount' => 40000,
+            'reference_number' => $debt->invoice_number,
+        ]);
+        $this->assertSame(20000.0, round((float) CreditNoteLedger::query()
+            ->where('credit_note_id', $creditNote->id)
+            ->sum(DB::raw('credit_amount - debit_amount')), 2));
     }
 
     public function test_supplier_debt_datatables_return_json(): void

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Master;
 
 use App\Enums\MedicineStatus;
 use App\Enums\ProductType;
+use App\Enums\PurchaseStatus;
 use App\Enums\TaxClass;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Medicine\SimulateMedicinePricingRequest;
@@ -22,6 +23,7 @@ use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Master\MedicineService;
 use App\Services\Master\MedicineSupportService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -126,7 +128,7 @@ class MedicineController extends Controller
         $data = $request->validated();
         $medicine = isset($data['medicine_id'])
             ? Medicine::query()->findOrFail((int) $data['medicine_id'])
-            : new Medicine();
+            : new Medicine;
 
         $classification = (string) ($data['classification'] ?? $medicine->classification ?? 'produk_lainnya');
         $existingTaxClass = $medicine->tax_class instanceof TaxClass
@@ -497,7 +499,7 @@ class MedicineController extends Controller
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<PurchaseOrderItem>
+     * @return Builder<PurchaseOrderItem>
      */
     private function purchaseHistoryQuery(Medicine $medicine)
     {
@@ -510,7 +512,7 @@ class MedicineController extends Controller
             ->join('purchase_orders', 'purchase_order_items.purchase_order_id', '=', 'purchase_orders.id')
             ->where('purchase_order_items.medicine_id', $medicine->id)
             ->whereNull('purchase_orders.deleted_at')
-            ->where('purchase_orders.status', 'received')
+            ->whereIn('purchase_orders.status', PurchaseStatus::receivedValues())
             ->orderByDesc('purchase_orders.received_at')
             ->orderByDesc('purchase_orders.received_date')
             ->orderByDesc('purchase_orders.invoice_date')

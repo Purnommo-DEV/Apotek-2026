@@ -5,20 +5,17 @@ namespace App\Http\Controllers\Master;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ImportExport\ImportMasterDataRequest;
 use App\Services\Master\ImportExportService;
+use App\Services\Master\ReportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ImportExportController extends Controller
 {
-    public function index(): View
+    public function index(ImportExportService $service): View
     {
         return view('master.import-export.index', [
-            'targets' => [
-                'patients' => 'Pasien',
-                'medicines' => 'Produk',
-                'suppliers' => 'Supplier',
-            ],
+            'targets' => $service->exportTargets(),
         ]);
     }
 
@@ -32,14 +29,58 @@ class ImportExportController extends Controller
         ]);
     }
 
-    public function export(Request $request, string $target, string $format, ImportExportService $service)
+    public function export(Request $request, string $target, string $format, ImportExportService $service, ReportService $reportService)
     {
         abort_unless($request->user()?->hasPermission('import-export.export'), 403);
-        abort_unless(in_array($target, ['patients', 'medicines', 'suppliers'], true), 404);
+        abort_unless(array_key_exists($target, $service->exportTargets()), 404);
         abort_unless(in_array($format, ['csv', 'excel', 'pdf'], true), 404);
 
-        $export = $service->exportRows($target);
+        $export = $service->exportRows($target, $request->query());
         $filename = $export['filename'].'-'.now()->format('YmdHis');
+        $reportService->recordExport($service->reportKeyForTarget($target), $format, $request->user(), [
+            'target' => $target,
+            'format' => $format,
+        ] + $request->query());
+
+        if ($format === 'csv') {
+            return response($service->csv($export['headers'], $export['rows']), 200, [
+                'Content-Type' => 'text/csv',
+                'Content-Disposition' => "attachment; filename=\"{$filename}.csv\"",
+            ]);
+        }
+
+        if ($format === 'excel') {
+            return response($service->excelHtml($export['headers'], $export['rows']), 200, [
+                'Content-Type' => 'application/vnd.ms-excel',
+                'Content-Disposition' => "attachment; filename=\"{$filename}.xls\"",
+            ]);
+        }
+
+        return response($service->pdf($export['headers'], $export['rows']), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}.pdf\"",
+        ]);
+    }
+
+    public function exportDetail(Request $request, string $target, string $id, string $format, ImportExportService $service, ReportService $reportService)
+    {
+        abort_unless($request->user()?->hasPermission('import-export.export'), 403);
+        abort_unless(array_key_exists($target, $service->exportTargets()), 404);
+        abort_unless(in_array($format, ['csv', 'excel', 'pdf'], true), 404);
+
+        try {
+            $export = $service->exportDetailRows($target, $id);
+        } catch (\InvalidArgumentException) {
+            abort(404);
+        }
+
+        $filename = $export['filename'].'-detail-'.now()->format('YmdHis');
+        $reportService->recordExport($service->reportKeyForTarget($target), $format, $request->user(), [
+            'target' => $target,
+            'scope' => 'detail',
+            'id' => $id,
+            'format' => $format,
+        ]);
 
         if ($format === 'csv') {
             return response($service->csv($export['headers'], $export['rows']), 200, [
