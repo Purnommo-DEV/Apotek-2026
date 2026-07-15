@@ -92,7 +92,7 @@ class MedicalRecordTest extends TestCase
 
     public function test_attachment_can_be_uploaded_updated_and_archived_without_deleting_record(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $actor = $this->superAdmin();
         $references = $this->references();
@@ -114,7 +114,7 @@ class MedicalRecordTest extends TestCase
 
         $attachment = MedicalRecordAttachment::query()->findOrFail($response->json('data.id'));
 
-        Storage::disk('public')->assertExists($attachment->file_path);
+        Storage::disk('local')->assertExists($attachment->file_path);
         $this->assertDatabaseHas('medical_record_audits', [
             'patient_id' => $references['patient']->id,
             'medical_record_attachment_id' => $attachment->id,

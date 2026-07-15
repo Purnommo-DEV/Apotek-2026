@@ -144,6 +144,7 @@ class SystemSettingTest extends TestCase
     public function test_database_backup_can_be_created(): void
     {
         Storage::fake('local');
+        Storage::fake('public');
 
         $user = $this->superAdmin();
         $this->seed(SystemSettingSeeder::class);
@@ -163,7 +164,7 @@ class SystemSettingTest extends TestCase
         Storage::disk('local')->assertExists($backup->path);
     }
 
-    public function test_database_backup_file_can_be_restored(): void
+    public function test_unregistered_legacy_backup_is_rejected_before_database_change(): void
     {
         $user = $this->superAdmin();
         $this->seed(SystemSettingSeeder::class);
@@ -205,12 +206,12 @@ class SystemSettingTest extends TestCase
             ->postJson(route('settings.restore'), [
                 'backup_file' => $file,
             ])
-            ->assertOk()
-            ->assertJsonPath('message', 'Restore database berhasil diproses.');
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('backup_file');
 
         $this->assertDatabaseHas('system_settings', [
             'key' => 'company_name',
-            'value' => 'After Restore',
+            'value' => 'Before Restore',
         ]);
     }
 
@@ -325,6 +326,17 @@ class SystemSettingTest extends TestCase
             'health_worker_default_discount_percent' => 5,
             'enable_sales_discount' => true,
             'enable_keyboard_shortcut' => true,
+            'customer_return_same_day_only' => true,
+            'customer_return_window_days' => 1,
+            'customer_return_requires_invoice' => true,
+            'customer_return_requires_receipt' => true,
+            'customer_return_requires_packaging' => true,
+            'customer_return_requires_seal' => true,
+            'customer_return_requires_box' => true,
+            'customer_return_requires_accessories' => true,
+            'customer_return_requires_pharmacist' => true,
+            'customer_return_requires_owner' => true,
+            'customer_return_owner_threshold' => '1000000',
             'dashboard_show_stock_alert' => true,
             'dashboard_show_expired_alert' => true,
             'dashboard_show_sales' => true,

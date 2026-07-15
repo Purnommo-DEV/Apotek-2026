@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Sale;
 
+use App\Enums\MedicineStatus;
 use App\Enums\SalePaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -19,6 +20,7 @@ class StoreSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'patient_id' => ['nullable', 'integer', Rule::exists('patients', 'id')->whereNull('deleted_at')],
             'customer_type_id' => ['nullable', 'integer', Rule::exists('customer_types', 'id')->whereNull('deleted_at')],
@@ -39,7 +41,13 @@ class StoreSaleRequest extends FormRequest
             'credit_due_date' => ['nullable', 'date', 'after_or_equal:sale_date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.medicine_id' => ['required', 'integer', Rule::exists('medicines', 'id')->whereNull('deleted_at')],
+            'items.*.medicine_id' => [
+                'required',
+                'integer',
+                Rule::exists('medicines', 'id')
+                    ->where('status', MedicineStatus::Active->value)
+                    ->whereNull('deleted_at'),
+            ],
             'items.*.unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
             'items.*.prescription_item_id' => ['nullable', 'integer', Rule::exists('prescription_items', 'id')],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99'],

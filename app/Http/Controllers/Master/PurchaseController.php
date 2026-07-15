@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Master;
 
-use App\Enums\BranchStatus;
 use App\Enums\MedicineStatus;
+use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\SupplierStatus;
@@ -11,7 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchase\ReceivePurchaseRequest;
 use App\Http\Requests\Purchase\StorePurchaseRequest;
 use App\Http\Requests\Purchase\UpdatePurchaseRequest;
-use App\Models\Branch;
+use App\Models\AuditLog;
 use App\Models\GoodsReceipt;
 use App\Models\GoodsReceiptItem;
 use App\Models\Medicine;
@@ -20,33 +20,79 @@ use App\Models\ProcurementLetter;
 use App\Models\ProductPriceHistory;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\PurchaseRequest;
 use App\Models\ReturnOrder;
 use App\Models\ReturnOrderItem;
 use App\Models\Supplier;
+use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Foundation\CostReferenceEngine;
 use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\TaxEngine;
 use App\Services\Master\ProcurementLetterService;
+use App\Services\Master\PurchaseRequestService;
 use App\Services\Master\PurchaseService;
 use App\Services\Master\ReportService;
+use App\Services\Master\SupplierService;
+use App\Support\TransactionRetry;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class PurchaseController extends Controller
 {
-    public function index(PolicyEngine $policyEngine, CostReferenceEngine $costReferenceEngine, ProcurementLetterService $procurementLetterService): View
+    public function downloadReceiptAttachment(
+        string $purchase,
+        string $receipt,
+        int $attachment,
+        AttachmentLifecycleService $attachmentLifecycleService
+    ): StreamedResponse {
+        $purchase = PurchaseOrder::withoutGlobalScope('accessible_branch')->findOrFail($purchase);
+        Gate::authorize('view', $purchase);
+        $receipt = GoodsReceipt::withoutGlobalScope('accessible_branch')->findOrFail($receipt);
+
+        abort_unless((int) $receipt->purchase_order_id === (int) $purchase->id, 404);
+
+        $file = data_get($receipt->attachments, $attachment);
+        abort_unless(is_array($file) && is_string($file['path'] ?? null), 404);
+        $path = $file['path'];
+
+        if (! Storage::disk('local')->exists($path) && Storage::disk('public')->exists($path)) {
+            abort_unless($attachmentLifecycleService->relocateVerified('public', 'local', $path), 503);
+        }
+
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, (string) ($file['original_name'] ?? basename($path)));
+    }
+
+    public function index(Request $request, PolicyEngine $policyEngine, CostReferenceEngine $costReferenceEngine, ProcurementLetterService $procurementLetterService, SupplierService $supplierService): View
     {
         Gate::authorize('viewAny', PurchaseOrder::class);
 
         $suppliers = Supplier::query()
             ->where('status', SupplierStatus::Active)
             ->orderBy('name')
-            ->get(['id', 'code', 'name', 'tax_number', 'is_pkp', 'default_tax_mode']);
+            ->get([
+                'id',
+                'code',
+                'name',
+                'tax_number',
+                'is_pkp',
+                'default_tax_mode',
+                'lead_time_days',
+                'is_favorite',
+                'priority_score',
+                'payment_term_days',
+                'status',
+            ]);
         $medicines = Medicine::query()
             ->with(['unit:id,name,symbol', 'baseUnit:id,name,symbol', 'purchaseUnit:id,name,symbol'])
             ->where('status', MedicineStatus::Active)
@@ -56,17 +102,33 @@ class PurchaseController extends Controller
             $medicine->setAttribute('last_purchase_price_for_purchase', $costReferenceEngine->costFor($medicine) ?? 0);
         });
         $procurementLetters = $procurementLetterService->activeOptions();
+        $purchaseRequests = PurchaseRequest::query()
+            ->with([
+                'branch:id,code,name',
+                'warehouse:id,code,name',
+                'requester:id,name',
+                'items.medicine:id,code,name,product_type,medicine_unit_id,purchase_unit_id,uses_batch,uses_expiry',
+                'items.unit:id,name,symbol',
+            ])
+            ->where('status', PurchaseRequestStatus::Approved->value)
+            ->whereNull('converted_purchase_order_id')
+            ->oldest('estimated_needed_date')
+            ->oldest('request_date')
+            ->limit(200)
+            ->get();
 
         return view('master.purchases.index', [
             'statuses' => collect(PurchaseStatus::cases())
                 ->reject(fn (PurchaseStatus $status): bool => $status === PurchaseStatus::Received)
                 ->values()
                 ->all(),
-            'branches' => Branch::query()
-                ->where('status', BranchStatus::Active)
-                ->orderBy('name')
-                ->get(['id', 'code', 'name']),
+            'branches' => $request->user()->accessibleBranches(),
             'suppliers' => $suppliers,
+            'supplierSnapshots' => $supplierService->procurementSnapshots($suppliers),
+            'purchaseRequestOptions' => $purchaseRequests
+                ->map(fn (PurchaseRequest $purchaseRequest): array => $this->purchaseRequestOptionPayload($purchaseRequest))
+                ->values()
+                ->all(),
             'medicines' => $medicines,
             'units' => MedicineUnit::query()
                 ->where('status', MedicineStatus::Active)
@@ -217,7 +279,7 @@ class PurchaseController extends Controller
         Gate::authorize('viewAny', PurchaseOrder::class);
 
         $validated = $request->validate([
-            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('status', SupplierStatus::Active->value)->whereNull('deleted_at')],
             'admin_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'paid_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
@@ -227,7 +289,7 @@ class PurchaseController extends Controller
             'credit_note_usage_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'items' => ['nullable', 'array'],
             'items.*.row_index' => ['required_with:items', 'integer', 'min:0'],
-            'items.*.medicine_id' => ['nullable', 'integer', 'exists:medicines,id'],
+            'items.*.medicine_id' => ['nullable', 'integer', Rule::exists('medicines', 'id')->where('status', MedicineStatus::Active->value)->whereNull('deleted_at')],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -337,12 +399,42 @@ class PurchaseController extends Controller
         ]);
     }
 
-    public function store(StorePurchaseRequest $request, PurchaseService $purchaseService): JsonResponse
+    public function store(StorePurchaseRequest $request, PurchaseService $purchaseService, PurchaseRequestService $purchaseRequestService, TransactionRetry $transactionRetry): JsonResponse
     {
-        $purchase = $purchaseService->create($request->validated(), $request->user());
+        $purchase = $transactionRetry->run(function () use ($request, $purchaseService, $purchaseRequestService): PurchaseOrder {
+            $data = $request->validated();
+            $purchaseRequest = null;
+
+            if (($data['source_mode'] ?? 'manual') === 'purchase_request') {
+                $purchaseRequest = PurchaseRequest::query()
+                    ->with('items')
+                    ->lockForUpdate()
+                    ->findOrFail((int) $data['purchase_request_id']);
+                Gate::authorize('view', $purchaseRequest);
+
+                if (! $purchaseRequest->canConvert()) {
+                    throw ValidationException::withMessages([
+                        'purchase_request_id' => 'Purchase Request harus berstatus Disetujui dan belum pernah dibuatkan Purchase Order.',
+                    ]);
+                }
+
+                $data = $this->mergePurchaseRequestSource($data, $purchaseRequest);
+            }
+
+            unset($data['source_mode'], $data['purchase_request_id']);
+            $purchase = $purchaseService->create($data, $request->user());
+
+            if ($purchaseRequest instanceof PurchaseRequest) {
+                $purchaseRequestService->convertToPurchaseOrder($purchaseRequest, $purchase, $request->user());
+            }
+
+            return $purchase->refresh();
+        }, 'purchase_number');
 
         return response()->json([
-            'message' => 'Draft pembelian berhasil dibuat.',
+            'message' => $purchase->purchaseRequest()->exists()
+                ? 'Draft Purchase Order berhasil dibuat dari Purchase Request.'
+                : 'Draft pembelian berhasil dibuat.',
             'data' => $this->payload($purchase),
         ], 201);
     }
@@ -368,13 +460,26 @@ class PurchaseController extends Controller
                 'goodsReceipts.receiver',
                 'returnOrders.items',
                 'statusHistories.user',
+                'purchaseRequest.branch',
+                'purchaseRequest.warehouse',
+                'purchaseRequest.requester',
+                'purchaseRequest.items.medicine',
+                'purchaseRequest.items.unit',
+                'creditNotes',
             ])),
         ]);
     }
 
     public function update(UpdatePurchaseRequest $request, PurchaseOrder $purchase, PurchaseService $purchaseService): JsonResponse
     {
-        $purchase = $purchaseService->update($purchase, $request->validated());
+        $data = $request->validated();
+        $purchaseRequest = $purchase->purchaseRequest()->with('items')->first();
+
+        if ($purchaseRequest instanceof PurchaseRequest) {
+            $data = $this->mergePurchaseRequestSource($data, $purchaseRequest);
+        }
+
+        $purchase = $purchaseService->update($purchase, $data, $request->user());
 
         return response()->json([
             'message' => 'Draft pembelian berhasil diperbarui.',
@@ -396,6 +501,20 @@ class PurchaseController extends Controller
         return response()->json([
             'message' => 'Pembelian berhasil diterima dan stok diperbarui.',
             'data' => $this->payload($purchase),
+        ]);
+    }
+
+    public function supplierReturnShortcut(Request $request, PurchaseOrder $purchase, PurchaseService $purchaseService): JsonResponse
+    {
+        Gate::authorize('view', $purchase);
+        Gate::authorize('create', ReturnOrder::class);
+
+        return response()->json([
+            'message' => 'Shortcut supplier return dari selisih over delivery siap digunakan.',
+            'data' => [
+                'url' => route('returns.index'),
+                'prefill' => $purchaseService->supplierReturnShortcut($purchase, $request->user()),
+            ],
         ]);
     }
 
@@ -485,10 +604,32 @@ class PurchaseController extends Controller
             'goodsReceipts.items.returnItems.returnOrder',
             'goodsReceipts.receiver',
             'returnOrders.items',
+            'purchaseRequest.branch',
+            'purchaseRequest.warehouse',
+            'purchaseRequest.requester',
+            'purchaseRequest.items.medicine',
+            'purchaseRequest.items.unit',
+            'creditNotes',
         ]);
         $defaultProcurementLetterId = $purchase->procurement_letter_id ?? $this->defaultProcurementLetterId($purchase);
         $effectiveProcurementLetter = $purchase->procurementLetter
             ?? ($defaultProcurementLetterId !== null ? ProcurementLetter::query()->find($defaultProcurementLetterId) : null);
+        $supplierSnapshot = $purchase->supplier instanceof Supplier
+            ? app(SupplierService::class)->procurementSnapshot($purchase->supplier)
+            : [];
+        $auditQuery = AuditLog::query()
+            ->where('auditable_type', PurchaseOrder::class)
+            ->where('auditable_id', $purchase->id);
+        $auditCount = (clone $auditQuery)->count();
+        $auditLogs = $auditQuery
+            ->with('user:id,name')
+            ->latest('created_at')
+            ->latest('id')
+            ->limit(50)
+            ->get();
+        $purchaseRequestPayload = $purchase->purchaseRequest instanceof PurchaseRequest
+            ? $this->purchaseRequestOptionPayload($purchase->purchaseRequest)
+            : null;
 
         return [
             'id' => $purchase->id,
@@ -498,6 +639,8 @@ class PurchaseController extends Controller
             'supplier_id' => $purchase->supplier_id,
             'supplier_name' => $purchase->supplier?->name,
             'supplier_code' => $purchase->supplier?->code,
+            'supplier_snapshot' => $supplierSnapshot,
+            'purchase_request' => $purchaseRequestPayload,
             'procurement_letter_id' => $purchase->procurement_letter_id,
             'procurement_letter_code' => $effectiveProcurementLetter?->code,
             'procurement_letter_name' => $effectiveProcurementLetter?->name,
@@ -551,17 +694,41 @@ class PurchaseController extends Controller
             'status' => $purchase->status->value,
             'status_label' => $purchase->status->label(),
             'workflow_timeline' => $this->workflowTimeline($purchase),
+            'procurement_timeline' => $this->procurementTimeline($purchase),
             'status_histories' => $this->statusHistoryPayload($purchase),
             'receive_summary' => $this->receiveSummaryPayload($purchase),
             'goods_receipts' => $this->goodsReceiptPayload($purchase),
             'supplier_returns' => $this->supplierReturnPayload($purchase),
             'reconciliation' => app(PurchaseService::class)->reconciliation($purchase),
+            'procurement_summary' => [
+                'purchase_request_label' => $purchaseRequestPayload['request_number'] ?? 'PO Manual',
+                'goods_receipt_count' => $purchase->goodsReceipts->count(),
+                'goods_receipt_quantity_label' => number($purchase->goodsReceipts->sum('total_received_qty'), 2),
+                'supplier_invoice_label' => $purchase->supplier_invoice_number ?: 'Belum Dicatat',
+                'supplier_return_count' => $purchase->returnOrders->count(),
+                'credit_note_count' => $purchase->creditNotes->count(),
+                'credit_note_amount_label' => currency($purchase->creditNotes->sum('initial_amount')),
+                'audit_count' => $auditCount,
+                'status_label' => $purchase->status->label(),
+            ],
+            'audit_logs' => $auditLogs->map(fn (AuditLog $audit): array => [
+                'id' => $audit->id,
+                'event' => $audit->event,
+                'action' => $audit->action,
+                'description' => $audit->description,
+                'user_name' => $audit->user?->name ?? 'System',
+                'created_at' => datetime_id($audit->created_at),
+            ])->values(),
             'created_by_name' => $purchase->creator?->name,
             'received_by_name' => $purchase->receiver?->name,
             'notes' => $purchase->notes,
             'items' => $purchase->items->map(function (PurchaseOrderItem $item): array {
                 $returnedQuantity = $this->returnedQuantityForPurchaseItem($item);
                 $receivedQuantity = (float) $item->received_quantity;
+                $netReceiveQuantity = max(round($receivedQuantity - $returnedQuantity, 2), 0);
+                $outstandingQuantity = max(round((float) $item->quantity - $netReceiveQuantity, 2), 0);
+                $overReceiveQuantity = max(round($netReceiveQuantity - (float) $item->quantity, 2), 0);
+                $deliveryStatus = $this->deliveryStatus((float) $item->quantity, $receivedQuantity, $returnedQuantity);
 
                 return [
                     'id' => $item->id,
@@ -582,6 +749,14 @@ class PurchaseController extends Controller
                     'received_quantity_label' => number($item->received_quantity, 2),
                     'returned_quantity' => $returnedQuantity,
                     'returned_quantity_label' => number($returnedQuantity, 2),
+                    'net_received_quantity' => $netReceiveQuantity,
+                    'net_received_quantity_label' => number($netReceiveQuantity, 2),
+                    'outstanding_quantity' => $outstandingQuantity,
+                    'outstanding_quantity_label' => number($outstandingQuantity, 2),
+                    'over_receive_quantity' => $overReceiveQuantity,
+                    'over_receive_quantity_label' => number($overReceiveQuantity, 2),
+                    'delivery_status' => $deliveryStatus,
+                    'delivery_status_label' => $this->deliveryStatusLabel($deliveryStatus),
                     'returnable_quantity' => max(round($receivedQuantity - $returnedQuantity, 2), 0),
                     'returnable_quantity_label' => number(max(round($receivedQuantity - $returnedQuantity, 2), 0), 2),
                     'remaining_quantity' => $this->remainingQuantity($item),
@@ -603,15 +778,199 @@ class PurchaseController extends Controller
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function purchaseRequestOptionPayload(PurchaseRequest $purchaseRequest): array
+    {
+        $purchaseRequest->loadMissing([
+            'branch:id,code,name',
+            'warehouse:id,code,name',
+            'requester:id,name',
+            'items.medicine:id,code,name,product_type,medicine_unit_id,purchase_unit_id,uses_batch,uses_expiry',
+            'items.unit:id,name,symbol',
+        ]);
+
+        return [
+            'id' => $purchaseRequest->id,
+            'request_number' => $purchaseRequest->request_number,
+            'request_date' => $purchaseRequest->request_date?->toDateString(),
+            'request_date_label' => date_id($purchaseRequest->request_date),
+            'status' => $purchaseRequest->status->value,
+            'status_label' => $purchaseRequest->status->label(),
+            'requester_name' => $purchaseRequest->requester?->name ?? '-',
+            'branch_id' => $purchaseRequest->branch_id,
+            'branch_name' => $purchaseRequest->branch?->name ?? '-',
+            'branch_code' => $purchaseRequest->branch?->code,
+            'warehouse_id' => $purchaseRequest->warehouse_id,
+            'warehouse_name' => $purchaseRequest->warehouse?->name ?? '-',
+            'warehouse_code' => $purchaseRequest->warehouse?->code,
+            'priority' => $purchaseRequest->priority->value,
+            'priority_label' => $purchaseRequest->priority->label(),
+            'estimated_needed_date' => $purchaseRequest->estimated_needed_date?->toDateString(),
+            'estimated_needed_date_label' => date_id($purchaseRequest->estimated_needed_date),
+            'product_count' => $purchaseRequest->product_count,
+            'total_quantity' => (float) $purchaseRequest->total_quantity,
+            'total_quantity_label' => number($purchaseRequest->total_quantity, 2),
+            'notes' => $purchaseRequest->notes,
+            'detail_url' => route('purchase-requests.index', ['purchase_request_id' => $purchaseRequest->id]),
+            'items' => $purchaseRequest->items->map(fn ($item): array => [
+                'medicine_id' => $item->medicine_id,
+                'medicine_name' => $item->medicine?->name,
+                'medicine_code' => $item->medicine?->code,
+                'unit_id' => $item->unit_id ?: $item->medicine?->purchase_unit_id ?: $item->medicine?->medicine_unit_id,
+                'unit_symbol' => $item->unit?->symbol,
+                'quantity' => (float) $item->requested_quantity,
+                'unit_price' => (float) $item->last_purchase_price_snapshot,
+                'discount_percent' => 0,
+                'batch_number' => '',
+                'expired_at' => null,
+                'notes' => $item->notes,
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Keep PR structural data authoritative while retaining PO commercial input.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function mergePurchaseRequestSource(array $data, PurchaseRequest $purchaseRequest): array
+    {
+        $purchaseRequest->loadMissing('items');
+        $commercialItems = collect($data['items'] ?? [])->keyBy(fn (array $item): int => (int) ($item['medicine_id'] ?? 0));
+
+        $data['branch_id'] = $purchaseRequest->branch_id;
+        $data['notes'] = filled($data['notes'] ?? null) ? $data['notes'] : $purchaseRequest->notes;
+        $data['items'] = $purchaseRequest->items
+            ->map(function ($sourceItem) use ($commercialItems): array {
+                $commercial = (array) ($commercialItems->get((int) $sourceItem->medicine_id) ?? []);
+
+                return [
+                    'medicine_id' => $sourceItem->medicine_id,
+                    'unit_id' => $sourceItem->unit_id ?: ($commercial['unit_id'] ?? null),
+                    'batch_number' => $commercial['batch_number'] ?? null,
+                    'expired_at' => $commercial['expired_at'] ?? null,
+                    'quantity' => (float) $sourceItem->requested_quantity,
+                    'unit_price' => (float) ($commercial['unit_price'] ?? $sourceItem->last_purchase_price_snapshot),
+                    'discount_percent' => (float) ($commercial['discount_percent'] ?? 0),
+                    'notes' => $sourceItem->notes,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return $data;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function procurementTimeline(PurchaseOrder $purchase): array
+    {
+        $purchase->loadMissing(['statusHistories.user', 'goodsReceipts.receiver']);
+        $histories = $purchase->statusHistories->sortBy('changed_at')->values();
+        $historyFor = fn (array $statuses) => $histories->first(fn ($history): bool => in_array($history->to_status, $statuses, true));
+        $created = $historyFor([PurchaseStatus::Draft->value]);
+        $submitted = $historyFor([PurchaseStatus::Submitted->value]);
+        $approved = $historyFor([PurchaseStatus::Approved->value]);
+        $completed = $historyFor([
+            PurchaseStatus::FullyReceived->value,
+            PurchaseStatus::Received->value,
+            PurchaseStatus::Closed->value,
+        ]);
+        $receipt = $purchase->goodsReceipts->sortBy('receipt_date')->first();
+        $invoiceNumber = $purchase->supplier_invoice_number
+            ?: $purchase->goodsReceipts->pluck('supplier_invoice_number')->filter()->first();
+        $invoiceReached = filled($invoiceNumber);
+        $invoiceStageReached = $invoiceReached && $receipt !== null;
+        $completedReached = $purchase->status->isReceivedEquivalent() || $purchase->status === PurchaseStatus::Closed;
+        $currentKey = match (true) {
+            $completedReached => 'completed',
+            $invoiceStageReached => 'supplier_invoice',
+            $receipt !== null => 'goods_receiving',
+            $approved !== null => 'approved',
+            $submitted !== null => 'waiting_approval',
+            default => 'created',
+        };
+        $stages = [
+            [
+                'key' => 'created',
+                'label' => 'Purchase Order Dibuat',
+                'reached' => true,
+                'date' => $created?->changed_at ? datetime_id($created->changed_at) : datetime_id($purchase->created_at),
+                'user_name' => $created?->user?->name ?? $purchase->creator?->name,
+                'notes' => $created?->notes ?: 'Draft Purchase Order dibuat.',
+            ],
+            [
+                'key' => 'waiting_approval',
+                'label' => 'Menunggu Approval',
+                'reached' => $submitted !== null,
+                'date' => $submitted?->changed_at ? datetime_id($submitted->changed_at) : null,
+                'user_name' => $submitted?->user?->name,
+                'notes' => $submitted?->notes ?: 'Belum diajukan untuk persetujuan.',
+            ],
+            [
+                'key' => 'approved',
+                'label' => 'Disetujui',
+                'reached' => $approved !== null,
+                'date' => $approved?->changed_at ? datetime_id($approved->changed_at) : null,
+                'user_name' => $approved?->user?->name,
+                'notes' => $approved?->notes ?: 'Belum disetujui.',
+            ],
+            [
+                'key' => 'goods_receiving',
+                'label' => 'Goods Receiving',
+                'reached' => $receipt !== null,
+                'date' => $receipt?->receipt_date ? date_id($receipt->receipt_date) : null,
+                'user_name' => $receipt?->receiver?->name,
+                'notes' => $receipt ? 'Penerimaan '.$receipt->receipt_number.' telah dicatat.' : 'Barang belum diterima.',
+            ],
+            [
+                'key' => 'supplier_invoice',
+                'label' => 'Invoice Supplier',
+                'reached' => $invoiceStageReached,
+                'date' => $invoiceStageReached ? date_id($purchase->invoice_date) : null,
+                'user_name' => $invoiceStageReached ? $purchase->creator?->name : null,
+                'notes' => match (true) {
+                    $invoiceStageReached => 'Invoice '.$invoiceNumber.' telah direferensikan.',
+                    $invoiceReached => 'Invoice '.$invoiceNumber.' telah direferensikan dan menunggu Goods Receiving.',
+                    default => 'Invoice supplier belum dicatat.',
+                },
+            ],
+            [
+                'key' => 'completed',
+                'label' => 'Selesai',
+                'reached' => $completedReached,
+                'date' => $completed?->changed_at ? datetime_id($completed->changed_at) : null,
+                'user_name' => $completed?->user?->name,
+                'notes' => $completedReached ? 'Proses penerimaan Purchase Order telah selesai.' : 'Proses procurement belum selesai.',
+            ],
+        ];
+
+        return collect($stages)
+            ->map(function (array $stage) use ($currentKey): array {
+                $stage['is_active'] = $stage['key'] === $currentKey;
+                $stage['is_completed'] = $stage['reached'] && ! $stage['is_active'];
+                $stage['is_pending'] = ! $stage['reached'];
+
+                return $stage;
+            })
+            ->values()
+            ->all();
+    }
+
     /**
      * @return array<string, mixed>
      */
     private function receiveSummaryPayload(PurchaseOrder $purchase): array
     {
-        $purchase->loadMissing('items');
+        $purchase->loadMissing(['items.goodsReceiptItems.returnItems.returnOrder', 'goodsReceipts']);
         $totalOrdered = round($purchase->items->sum(fn (PurchaseOrderItem $item): float => (float) $item->quantity), 2);
         $totalReceived = round($purchase->items->sum(fn (PurchaseOrderItem $item): float => (float) $item->received_quantity), 2);
-        $totalRemaining = max(round($totalOrdered - $totalReceived, 2), 0);
+        $totalReturned = round($purchase->items->sum(fn (PurchaseOrderItem $item): float => $this->returnedQuantityForPurchaseItem($item)), 2);
+        $totalNetReceive = max(round($totalReceived - $totalReturned, 2), 0);
+        $totalRemaining = max(round($totalOrdered - $totalNetReceive, 2), 0);
+        $totalOverReceive = max(round($totalNetReceive - $totalOrdered, 2), 0);
+        $totalDifference = round($totalNetReceive - $totalOrdered, 2);
+        $deliveryStatus = $this->deliveryStatus($totalOrdered, $totalReceived, $totalReturned);
 
         return [
             'total_item' => $purchase->items->count(),
@@ -619,8 +978,22 @@ class PurchaseController extends Controller
             'total_qty_label' => number($totalOrdered, 2),
             'total_qty_received' => $totalReceived,
             'total_qty_received_label' => number($totalReceived, 2),
+            'total_qty_returned' => $totalReturned,
+            'total_qty_returned_label' => number($totalReturned, 2),
+            'total_qty_net_receive' => $totalNetReceive,
+            'total_qty_net_receive_label' => number($totalNetReceive, 2),
             'total_qty_remaining' => $totalRemaining,
             'total_qty_remaining_label' => number($totalRemaining, 2),
+            'total_qty_outstanding' => $totalRemaining,
+            'total_qty_outstanding_label' => number($totalRemaining, 2),
+            'total_qty_over_receive' => $totalOverReceive,
+            'total_qty_over_receive_label' => number($totalOverReceive, 2),
+            'total_qty_difference' => $totalDifference,
+            'total_qty_difference_label' => number($totalDifference, 2),
+            'delivery_status' => $deliveryStatus,
+            'delivery_status_label' => $this->deliveryStatusLabel($deliveryStatus),
+            'delivery_warnings' => $this->deliveryWarnings($deliveryStatus),
+            'can_create_supplier_return' => $totalOverReceive > 0,
             'receipt_count' => $purchase->goodsReceipts->count(),
         ];
     }
@@ -635,6 +1008,13 @@ class PurchaseController extends Controller
         return $purchase->goodsReceipts
             ->map(function (GoodsReceipt $receipt): array {
                 $returnedQuantity = $receipt->items->sum(fn (GoodsReceiptItem $item): float => $this->returnedQuantityForGoodsReceiptItem($item));
+                $netReceiveQuantity = max(round((float) $receipt->total_received_qty - $returnedQuantity, 2), 0);
+                $afterReceiveQuantity = round((float) $receipt->total_previous_received_qty + $netReceiveQuantity, 2);
+                $deliveryStatus = (string) data_get($receipt->verification_checklist, 'delivery_exception_status', $this->deliveryStatus(
+                    (float) $receipt->total_ordered_qty,
+                    (float) $receipt->total_previous_received_qty + (float) $receipt->total_received_qty,
+                    $returnedQuantity
+                ));
 
                 return [
                     'id' => $receipt->id,
@@ -652,15 +1032,35 @@ class PurchaseController extends Controller
                     'total_received_qty_label' => number($receipt->total_received_qty, 2),
                     'total_returned_qty' => round($returnedQuantity, 2),
                     'total_returned_qty_label' => number($returnedQuantity, 2),
+                    'total_net_receive_qty' => $netReceiveQuantity,
+                    'total_net_receive_qty_label' => number($netReceiveQuantity, 2),
                     'total_returnable_qty' => max(round((float) $receipt->total_received_qty - $returnedQuantity, 2), 0),
                     'total_returnable_qty_label' => number(max(round((float) $receipt->total_received_qty - $returnedQuantity, 2), 0), 2),
                     'total_remaining_qty' => $receipt->total_remaining_qty,
                     'total_remaining_qty_label' => number($receipt->total_remaining_qty, 2),
+                    'total_after_receive_qty' => $afterReceiveQuantity,
+                    'total_after_receive_qty_label' => number($afterReceiveQuantity, 2),
+                    'total_difference_qty' => round($afterReceiveQuantity - (float) $receipt->total_ordered_qty, 2),
+                    'total_difference_qty_label' => number(round($afterReceiveQuantity - (float) $receipt->total_ordered_qty, 2), 2),
+                    'delivery_status' => $deliveryStatus,
+                    'delivery_status_label' => $this->deliveryStatusLabel($deliveryStatus),
                     'verification_checklist' => $receipt->verification_checklist ?? [],
-                    'attachments' => $receipt->attachments ?? [],
+                    'attachments' => collect($receipt->attachments ?? [])
+                        ->map(fn (array $attachment, int $index): array => array_merge($attachment, [
+                            'url' => route('purchases.receipts.attachments.download', [$receipt->purchase_order_id, $receipt->id, $index]),
+                        ]))
+                        ->values()
+                        ->all(),
                     'notes' => $receipt->notes,
                     'items' => $receipt->items->map(function (GoodsReceiptItem $item): array {
                         $returnedQuantity = $this->returnedQuantityForGoodsReceiptItem($item);
+                        $netReceiveQuantity = max(round((float) $item->received_quantity - $returnedQuantity, 2), 0);
+                        $afterReceiveQuantity = round((float) $item->previous_received_quantity + $netReceiveQuantity, 2);
+                        $deliveryStatus = $this->deliveryStatus(
+                            (float) $item->ordered_quantity,
+                            (float) $item->previous_received_quantity + (float) $item->received_quantity,
+                            $returnedQuantity
+                        );
 
                         return [
                             'id' => $item->id,
@@ -674,10 +1074,18 @@ class PurchaseController extends Controller
                             'received_quantity_label' => number($item->received_quantity, 2),
                             'returned_quantity' => $returnedQuantity,
                             'returned_quantity_label' => number($returnedQuantity, 2),
+                            'net_received_quantity' => $netReceiveQuantity,
+                            'net_received_quantity_label' => number($netReceiveQuantity, 2),
                             'returnable_quantity' => max(round((float) $item->received_quantity - $returnedQuantity, 2), 0),
                             'returnable_quantity_label' => number(max(round((float) $item->received_quantity - $returnedQuantity, 2), 0), 2),
                             'remaining_quantity' => $item->remaining_quantity,
                             'remaining_quantity_label' => number($item->remaining_quantity, 2),
+                            'after_receive_quantity' => $afterReceiveQuantity,
+                            'after_receive_quantity_label' => number($afterReceiveQuantity, 2),
+                            'over_receive_quantity' => max(round($afterReceiveQuantity - (float) $item->ordered_quantity, 2), 0),
+                            'over_receive_quantity_label' => number(max(round($afterReceiveQuantity - (float) $item->ordered_quantity, 2), 0), 2),
+                            'delivery_status' => $deliveryStatus,
+                            'delivery_status_label' => $this->deliveryStatusLabel($deliveryStatus),
                             'batch_number' => $item->batch_number,
                             'expired_at' => $item->expired_at?->toDateString(),
                             'expired_at_label' => date_id($item->expired_at),
@@ -731,6 +1139,50 @@ class PurchaseController extends Controller
         return round($item->returnItems
             ->filter(fn (ReturnOrderItem $returnItem): bool => $returnItem->returnOrder?->status?->isOpenReturnable() === true || $returnItem->returnOrder?->status === ReturnOrderStatus::Completed)
             ->sum(fn (ReturnOrderItem $returnItem): float => (float) $returnItem->quantity), 2);
+    }
+
+    private function deliveryStatus(float|string $ordered, float|string $received, float|string $returned = 0): string
+    {
+        $ordered = round((float) $ordered, 2);
+        $received = round((float) $received, 2);
+        $returned = round((float) $returned, 2);
+        $netReceive = max(round($received - $returned, 2), 0);
+
+        if ($netReceive > $ordered + 0.000001) {
+            return 'over_received';
+        }
+
+        if ($netReceive + 0.000001 < $ordered && $received > 0) {
+            return 'partial_receive';
+        }
+
+        if ($ordered > 0 && $netReceive + 0.000001 >= $ordered) {
+            return 'completed';
+        }
+
+        return 'pending';
+    }
+
+    private function deliveryStatusLabel(string $status): string
+    {
+        return match ($status) {
+            'over_received' => 'Over Received',
+            'partial_receive' => 'Partial Receive',
+            'completed' => 'Completed',
+            default => 'Pending',
+        };
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function deliveryWarnings(string $status): array
+    {
+        return match ($status) {
+            'over_received' => ['Supplier mengirim barang melebihi Purchase Order. Silakan lakukan konfirmasi kepada supplier.'],
+            'partial_receive' => ['Masih terdapat barang yang belum diterima. Purchase masih dapat diproses kembali.'],
+            default => [],
+        };
     }
 
     private function remainingQuantity(PurchaseOrderItem $item): float

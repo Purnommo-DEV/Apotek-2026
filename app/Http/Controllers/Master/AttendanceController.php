@@ -37,8 +37,8 @@ class AttendanceController extends Controller
             'requestStatuses' => AttendanceRequestStatus::cases(),
             'today' => now()->toDateString(),
             'now' => now()->format('Y-m-d\TH:i'),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
-            'branches' => Branch::query()
+            'users' => User::query()->accessibleTo(request()->user())->orderBy('name')->get(['id', 'name', 'email']),
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -112,7 +112,7 @@ class AttendanceController extends Controller
     {
         Gate::authorize('update', $record);
 
-        $record = $service->startBreak($record);
+        $record = $service->startBreak($record, request()->user());
 
         return response()->json([
             'message' => 'Break dimulai.',
@@ -124,7 +124,7 @@ class AttendanceController extends Controller
     {
         Gate::authorize('update', $record);
 
-        $record = $service->endBreak($record);
+        $record = $service->endBreak($record, request()->user());
 
         return response()->json([
             'message' => 'Break selesai.',
@@ -134,7 +134,7 @@ class AttendanceController extends Controller
 
     public function checkOut(CheckOutAttendanceRequest $request, AttendanceRecord $record, AttendanceService $service): JsonResponse
     {
-        $record = $service->checkOut($record, $request->validated());
+        $record = $service->checkOut($record, $request->user(), $request->validated());
 
         return response()->json([
             'message' => 'Check out berhasil dicatat.',

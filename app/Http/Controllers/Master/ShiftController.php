@@ -34,7 +34,7 @@ class ShiftController extends Controller
         return view('master.shifts.index', [
             'statuses' => ShiftStatus::cases(),
             'sessionStatuses' => ShiftSessionStatus::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -42,7 +42,7 @@ class ShiftController extends Controller
                 ->where('status', ShiftStatus::Active)
                 ->orderBy('start_time')
                 ->get(['id', 'code', 'name', 'start_time', 'end_time', 'is_cross_day']),
-            'users' => User::query()
+            'users' => User::query()->accessibleTo(request()->user())
                 ->where('status', UserStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
@@ -69,7 +69,7 @@ class ShiftController extends Controller
 
     public function store(StoreShiftRequest $request, ShiftService $shiftService): JsonResponse
     {
-        $shift = $shiftService->create($request->validated());
+        $shift = $shiftService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Shift berhasil ditambahkan.',
@@ -88,7 +88,7 @@ class ShiftController extends Controller
 
     public function update(UpdateShiftRequest $request, Shift $shift, ShiftService $shiftService): JsonResponse
     {
-        $shift = $shiftService->update($shift, $request->validated());
+        $shift = $shiftService->update($shift, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Shift berhasil diperbarui.',
@@ -100,7 +100,7 @@ class ShiftController extends Controller
     {
         Gate::authorize('delete', $shift);
 
-        $shiftService->delete($shift);
+        $shiftService->delete($shift, request()->user());
 
         return response()->json([
             'message' => 'Shift berhasil dihapus.',
@@ -132,7 +132,7 @@ class ShiftController extends Controller
 
     public function openSession(OpenShiftSessionRequest $request, ShiftService $shiftService): JsonResponse
     {
-        $session = $shiftService->openSession($request->validated());
+        $session = $shiftService->openSession($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Shift harian berhasil dibuka.',
@@ -151,7 +151,7 @@ class ShiftController extends Controller
 
     public function closeSession(CloseShiftSessionRequest $request, ShiftSession $session, ShiftService $shiftService): JsonResponse
     {
-        $session = $shiftService->closeSession($session, $request->validated());
+        $session = $shiftService->closeSession($session, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Shift harian berhasil ditutup.',

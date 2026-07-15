@@ -6,7 +6,6 @@ use App\Enums\BranchStatus;
 use App\Enums\FinancialAccountType;
 use App\Enums\FinancialPaymentStatus;
 use App\Enums\FinancialRecordDirection;
-use App\Enums\FinancialRecordStatus;
 use App\Enums\FinancialRecordType;
 use App\Enums\OperationalExpenseCategory;
 use App\Http\Controllers\Controller;
@@ -21,8 +20,8 @@ use App\Models\ReturnOrder;
 use App\Models\Sale;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
-use App\Services\Printing\ReceiptService;
 use App\Services\Foundation\FinancialRecordingService;
+use App\Services\Printing\ReceiptService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +36,7 @@ class FinancialRecordController extends Controller
         Gate::authorize('permission', 'financial-records.view');
 
         return view('master.financial-records.index', [
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),

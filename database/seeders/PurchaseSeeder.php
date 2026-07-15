@@ -7,7 +7,6 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
-use App\Models\User;
 use App\Services\Foundation\TaxEngine;
 use Illuminate\Database\Seeder;
 
@@ -21,7 +20,7 @@ class PurchaseSeeder extends Seeder
         $branch = Branch::query()->where('code', 'PST-001')->first();
         $supplier = Supplier::query()->first();
         $medicine = Medicine::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $supplier === null || $medicine === null) {
             return;

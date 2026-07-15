@@ -21,6 +21,7 @@ class RoleSeeder extends Seeder
             'dokter' => ['Dokter', 'Mengelola layanan klinik dan resep.'],
             'apoteker' => ['Apoteker', 'Mengelola farmasi dan verifikasi resep.'],
             'kasir' => ['Kasir', 'Mengelola penjualan dan kas harian.'],
+            'purchasing' => ['Purchasing', 'Mengelola proses operasional procurement tanpa akses konfigurasi dan keuangan.'],
             'supervisor' => ['Supervisor', 'Mengawasi operasional dan approval.'],
             'owner' => ['Owner', 'Melihat laporan dan performa bisnis.'],
         ];
@@ -42,7 +43,8 @@ class RoleSeeder extends Seeder
         $permissions = Permission::query()->get();
 
         $this->syncPermissions('super-admin', $permissions);
-        $this->syncPermissions('owner', $this->permissionsForActions($permissions, ['view', 'report', 'export']));
+        $this->syncPermissions('owner', $this->permissionsForActions($permissions, ['view', 'report', 'export'])
+            ->merge($permissions->filter(fn (Permission $permission): bool => $permission->name === 'returns.approve')));
         $this->syncPermissions('admin-pusat', $permissions->reject(
             fn (Permission $permission): bool => in_array($permission->name, ['roles.delete', 'permissions.delete'], true)
         ));
@@ -60,6 +62,9 @@ class RoleSeeder extends Seeder
                 'warehouses',
                 'warehouse-transfers',
                 'purchases',
+                'purchase-requests',
+                'supplier-invoices',
+                'supplier-payments',
                 'supplier-debts',
                 'credit-notes',
                 'documents',
@@ -81,6 +86,37 @@ class RoleSeeder extends Seeder
                 'patients',
                 'prescriptions',
                 'reports',
+            ], true)
+        ));
+        $this->syncPermissions('purchasing', $permissions->filter(
+            fn (Permission $permission): bool => in_array($permission->name, [
+                'dashboard.view',
+                'suppliers.view',
+                'procurement-letters.view',
+                'return-reasons.view',
+                'medicines.view',
+                'stocks.view',
+                'warehouses.view',
+                'purchase-requests.view',
+                'purchase-requests.create',
+                'purchase-requests.edit',
+                'purchase-requests.delete',
+                'purchase-requests.export',
+                'purchases.view',
+                'purchases.create',
+                'purchases.edit',
+                'purchases.delete',
+                'purchases.export',
+                'supplier-invoices.view',
+                'supplier-invoices.create',
+                'supplier-invoices.edit',
+                'supplier-invoices.delete',
+                'supplier-invoices.export',
+                'returns.view',
+                'returns.create',
+                'returns.edit',
+                'returns.delete',
+                'returns.export',
             ], true)
         ));
         $this->syncPermissions('dokter', $permissions->filter(
@@ -112,6 +148,8 @@ class RoleSeeder extends Seeder
                 'dashboard.view',
                 'medicines.view',
                 'stocks.view',
+                'returns.view',
+                'returns.approve',
                 'medical-records.view',
                 'attendance.view',
                 'attendance.create',

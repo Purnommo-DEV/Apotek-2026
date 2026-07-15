@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers\Master;
 
-use App\Enums\BranchStatus;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReturnOrder\ApproveReturnOrderRequest;
 use App\Http\Requests\ReturnOrder\StoreReturnOrderRequest;
-use App\Models\Branch;
 use App\Models\GoodsReceipt;
 use App\Models\GoodsReceiptItem;
 use App\Models\PurchaseOrder;
@@ -17,20 +15,52 @@ use App\Models\ReturnOrderItem;
 use App\Models\ReturnReason;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\Warehouse;
+use App\Services\Foundation\AttachmentLifecycleService;
+use App\Services\Foundation\PolicyEngine;
 use App\Services\Master\ReportService;
 use App\Services\Master\ReturnOrderService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class ReturnOrderController extends Controller
 {
-    public function index(): View
+    public function downloadAttachment(
+        string $returnOrder,
+        string $kind,
+        int $attachment,
+        AttachmentLifecycleService $attachmentLifecycleService
+    ): StreamedResponse {
+        $returnOrder = ReturnOrder::withoutGlobalScope('accessible_branch')->findOrFail($returnOrder);
+        Gate::authorize('view', $returnOrder);
+
+        $attachments = $kind === 'inspection'
+            ? $returnOrder->inspection_attachments
+            : $returnOrder->attachments;
+        $file = data_get($attachments, $attachment);
+        abort_unless(is_array($file) && is_string($file['path'] ?? null), 404);
+        $path = $file['path'];
+
+        if (! Storage::disk('local')->exists($path) && Storage::disk('public')->exists($path)) {
+            abort_unless($attachmentLifecycleService->relocateVerified('public', 'local', $path), 503);
+        }
+
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, (string) ($file['original_name'] ?? basename($path)));
+    }
+
+    public function index(Request $request, PolicyEngine $policyEngine): View
     {
         Gate::authorize('viewAny', ReturnOrder::class);
+        $branchIds = $request->user()->accessibleBranchIds();
 
         return view('master.returns.index', [
             'types' => ReturnOrderType::cases(),
@@ -42,15 +72,22 @@ class ReturnOrderController extends Controller
                 ->get(['code', 'name']),
             'today' => now()->toDateString(),
             'dashboardUrl' => route('returns.dashboard'),
-            'branches' => Branch::query()
-                ->where('status', BranchStatus::Active)
+            'branches' => $request->user()->accessibleBranches(),
+            'customerReturnPolicy' => [
+                'same_day_only' => $policyEngine->customerReturnSameDayOnly(),
+                'window_days' => $policyEngine->customerReturnWindowDays(),
+                'required_checklist' => $policyEngine->customerReturnRequiredChecklist(),
+            ],
+            'warehouses' => Warehouse::query()
+                ->whereIn('branch_id', $branchIds)
+                ->where('status', 'active')
                 ->orderBy('name')
-                ->get(['id', 'code', 'name']),
-            'sales' => Sale::query()->with('patient:id,patient_number,name')->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date']),
-            'exchangeSales' => Sale::query()->with('patient:id,patient_number,name')->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date']),
+                ->get(['id', 'branch_id', 'code', 'name']),
+            'sales' => Sale::query()->whereIn('branch_id', $branchIds)->with(['patient:id,patient_number,name', 'cashier:id,name'])->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'cashier_id', 'sale_number', 'sale_date', 'status']),
+            'exchangeSales' => Sale::query()->whereIn('branch_id', $branchIds)->with('patient:id,patient_number,name')->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date', 'payment_method', 'grand_total', 'status']),
             'purchases' => PurchaseOrder::query()->with('supplier:id,code,name,supports_expired_return')->latest('purchase_date')->limit(200)->get(['id', 'branch_id', 'supplier_id', 'purchase_number', 'purchase_date']),
             'goodsReceipts' => $this->goodsReceiptOptions(),
-            'saleItems' => $this->saleItemOptions(),
+            'saleItems' => $this->saleItemOptions($branchIds),
             'purchaseItems' => $this->purchaseItemOptions(),
         ]);
     }
@@ -68,6 +105,12 @@ class ReturnOrderController extends Controller
             ->addColumn('return_date_label', fn (ReturnOrder $returnOrder): string => date_id($returnOrder->return_date))
             ->addColumn('type_label', fn (ReturnOrder $returnOrder): string => $returnOrder->type->label())
             ->addColumn('status_label', fn (ReturnOrder $returnOrder): string => $returnOrder->status->label())
+            ->addColumn('governance_status', fn (ReturnOrder $returnOrder): string => (string) ($service->governance($returnOrder)['status'] ?? 'valid'))
+            ->addColumn('governance_label', fn (ReturnOrder $returnOrder): string => (string) ($service->governance($returnOrder)['label'] ?? 'Lifecycle Valid'))
+            ->addColumn('governance_warning_count', fn (ReturnOrder $returnOrder): int => count($service->governance($returnOrder)['warnings'] ?? []))
+            ->addColumn('can_generate_customer_document', fn (ReturnOrder $returnOrder): bool => $returnOrder->type === ReturnOrderType::Sale
+                && $returnOrder->status === ReturnOrderStatus::Completed
+                && ($service->governance($returnOrder)['warnings'] ?? []) === [])
             ->addColumn('branch_name', fn (ReturnOrder $returnOrder): string => $returnOrder->branch?->name ?? '-')
             ->addColumn('reference_number', fn (ReturnOrder $returnOrder): string => $returnOrder->sale?->sale_number ?? $returnOrder->purchaseOrder?->purchase_number ?? '-')
             ->addColumn('goods_receipt_number', fn (ReturnOrder $returnOrder): string => $returnOrder->goodsReceipt?->receipt_number ?? '-')
@@ -81,6 +124,8 @@ class ReturnOrderController extends Controller
             ->addColumn('can_receive', fn (ReturnOrder $returnOrder): bool => $request->user()->can('receive', $returnOrder))
             ->addColumn('can_credit_note', fn (ReturnOrder $returnOrder): bool => $request->user()->can('creditNote', $returnOrder))
             ->addColumn('can_complete', fn (ReturnOrder $returnOrder): bool => $request->user()->can('complete', $returnOrder))
+            ->addColumn('can_start_inspection', fn (ReturnOrder $returnOrder): bool => $request->user()->can('startInspection', $returnOrder))
+            ->addColumn('can_complete_inspection', fn (ReturnOrder $returnOrder): bool => $request->user()->can('completeInspection', $returnOrder))
             ->addColumn('can_delete', fn (ReturnOrder $returnOrder): bool => $request->user()->can('delete', $returnOrder))
             ->toJson();
     }
@@ -110,6 +155,10 @@ class ReturnOrderController extends Controller
                 'supplier',
                 'creator',
                 'approver',
+                'pharmacistApprover',
+                'ownerApprover',
+                'inspector',
+                'inventoryPoster',
                 'submitter',
                 'sender',
                 'completer',
@@ -118,6 +167,7 @@ class ReturnOrderController extends Controller
                 'creditNoteCreator',
                 'items.medicine',
                 'items.stock',
+                'items.dispositionWarehouse',
                 'items.goodsReceiptItem.receipt',
             ]), $service),
         ]);
@@ -199,7 +249,17 @@ class ReturnOrderController extends Controller
             'credit_note_number' => ['nullable', 'string', 'max:120'],
             'credit_note_date' => ['nullable', 'date'],
             'credit_note_reference' => ['nullable', 'string', 'max:160'],
-            'credit_note_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'credit_note_amount' => [
+                'nullable',
+                'numeric',
+                'min:0.01',
+                'max:999999999999.99',
+                function (string $attribute, mixed $value, callable $fail) use ($returnOrder): void {
+                    if (round((float) $value, 2) > round((float) $returnOrder->subtotal, 2)) {
+                        $fail('Nilai Credit Note tidak boleh melebihi nilai Supplier Return.');
+                    }
+                },
+            ],
         ]);
 
         $returnOrder = $service->recordCreditNoteReference($returnOrder, $request->user(), $validated);
@@ -226,6 +286,53 @@ class ReturnOrderController extends Controller
         ]);
     }
 
+    public function startInspection(Request $request, ReturnOrder $returnOrder, ReturnOrderService $service): JsonResponse
+    {
+        Gate::authorize('startInspection', $returnOrder);
+
+        $validated = $request->validate([
+            'inspection_notes' => ['required', 'string', 'max:2000'],
+            'inspection_attachments' => ['nullable', 'array', 'max:5'],
+            'inspection_attachments.*' => ['file', 'mimes:jpg,jpeg,png,webp,pdf,mp4,mov,webm', 'max:20480'],
+        ]);
+
+        $attachments = $request->file('inspection_attachments', []);
+        $attachments = is_array($attachments) ? $attachments : ($attachments !== null ? [$attachments] : []);
+
+        $returnOrder = $service->startInspection($returnOrder, $request->user(), $validated['inspection_notes'], $attachments);
+
+        return response()->json([
+            'message' => 'Inspection Customer Return dimulai.',
+            'data' => $this->payload($returnOrder, $service),
+        ]);
+    }
+
+    public function completeInspection(Request $request, ReturnOrder $returnOrder, ReturnOrderService $service): JsonResponse
+    {
+        Gate::authorize('completeInspection', $returnOrder);
+
+        $validated = $request->validate([
+            'inspection_notes' => ['required', 'string', 'max:2000'],
+            'inspection_attachments' => ['nullable', 'array', 'max:5'],
+            'inspection_attachments.*' => ['file', 'mimes:jpg,jpeg,png,webp,pdf,mp4,mov,webm', 'max:20480'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['required', 'integer', Rule::exists('return_order_items', 'id')->where('return_order_id', $returnOrder->id)],
+            'items.*.inspection_result' => ['required', 'string', Rule::in(['LAYAK_JUAL', 'KARANTINA', 'MUSNAH'])],
+            'items.*.inspection_note' => ['required', 'string', 'max:1000'],
+            'items.*.disposition_warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id')],
+        ]);
+
+        $attachments = $request->file('inspection_attachments', []);
+        $attachments = is_array($attachments) ? $attachments : ($attachments !== null ? [$attachments] : []);
+
+        $returnOrder = $service->completeInspection($returnOrder, $validated, $request->user(), $attachments);
+
+        return response()->json([
+            'message' => 'Inspection Customer Return selesai dan inventory posting diproses.',
+            'data' => $this->payload($returnOrder, $service),
+        ]);
+    }
+
     public function dashboard(Request $request, ReturnOrderService $service, ReportService $reportService): JsonResponse
     {
         Gate::authorize('viewAny', ReturnOrder::class);
@@ -240,7 +347,7 @@ class ReturnOrderController extends Controller
     {
         Gate::authorize('delete', $returnOrder);
 
-        $service->cancel($returnOrder);
+        $service->cancel($returnOrder, request()->user());
 
         return response()->json([
             'message' => 'Retur berhasil dibatalkan.',
@@ -250,18 +357,38 @@ class ReturnOrderController extends Controller
     private function payload(ReturnOrder $returnOrder, ?ReturnOrderService $service = null): array
     {
         $reasonLabels = ReturnReason::query()->pluck('name', 'code');
+        $governance = $service?->governance($returnOrder) ?? [
+            'status' => 'valid',
+            'label' => 'Lifecycle Valid',
+            'badge' => 'Lifecycle Valid',
+            'locked' => false,
+            'warnings' => [],
+            'snapshot' => [],
+        ];
 
         return [
             'id' => $returnOrder->id,
+            'branch_id' => $returnOrder->branch_id,
             'return_number' => $returnOrder->return_number,
             'supplier_invoice_number' => $returnOrder->supplier_invoice_number,
             'return_note_number' => $returnOrder->return_note_number,
+            'customer_return_note_number' => $returnOrder->customer_return_note_number,
+            'exchange_settlement_note_number' => $returnOrder->exchange_settlement_note_number,
             'type' => $returnOrder->type->value,
             'type_label' => $returnOrder->type->label(),
             'return_date' => $returnOrder->return_date?->toDateString(),
             'return_date_label' => date_id($returnOrder->return_date),
             'status' => $returnOrder->status->value,
             'status_label' => $returnOrder->status->label(),
+            'governance_status' => $governance['status'],
+            'governance_label' => $governance['label'],
+            'governance_badge' => $governance['badge'],
+            'governance_locked' => $governance['locked'],
+            'governance_warnings' => $governance['warnings'],
+            'governance_snapshot' => $governance['snapshot'],
+            'can_generate_customer_document' => $returnOrder->type === ReturnOrderType::Sale
+                && $returnOrder->status === ReturnOrderStatus::Completed
+                && ($governance['warnings'] ?? []) === [],
             'branch_name' => $returnOrder->branch?->name,
             'reference_number' => $returnOrder->sale?->sale_number ?? $returnOrder->purchaseOrder?->purchase_number,
             'goods_receipt_number' => $returnOrder->goodsReceipt?->receipt_number,
@@ -271,10 +398,47 @@ class ReturnOrderController extends Controller
             'supplier_supports_expired_return_label' => ($returnOrder->supplier?->supports_expired_return ?? false) ? 'Retur ED tersedia' : 'Retur ED tidak tersedia',
             'subtotal' => $returnOrder->subtotal,
             'subtotal_label' => $this->money($returnOrder->subtotal),
+            'return_amount' => $returnOrder->return_amount,
+            'return_amount_label' => $this->money($returnOrder->return_amount),
+            'exchange_amount' => $returnOrder->exchange_amount,
+            'exchange_amount_label' => $this->money($returnOrder->exchange_amount),
+            'difference_amount' => $returnOrder->difference_amount,
+            'difference_amount_label' => $this->money($returnOrder->difference_amount),
+            'difference_type' => $returnOrder->difference_type,
+            'difference_type_label' => $this->differenceTypeLabel($returnOrder->difference_type),
+            'settlement_status' => $returnOrder->settlement_status,
+            'settlement_status_label' => $this->settlementStatusLabel($returnOrder->settlement_status),
+            'settled_at' => $this->dateTimeValue($returnOrder->settled_at),
+            'settlement_notes' => $returnOrder->settlement_notes,
+            'settlement_snapshot' => $returnOrder->settlement_snapshot ?? [],
+            'exchange_items' => $returnOrder->settlement_snapshot['exchange_items'] ?? [],
             'submitted_by_name' => $returnOrder->submitter?->name,
             'submitted_at' => $this->dateTimeValue($returnOrder->submitted_at),
             'approved_by_name' => $returnOrder->approver?->name,
             'approved_at' => $this->dateTimeValue($returnOrder->approved_at),
+            'pharmacist_approved_by_name' => $returnOrder->pharmacistApprover?->name,
+            'pharmacist_approved_at' => $this->dateTimeValue($returnOrder->pharmacist_approved_at),
+            'owner_approved_by_name' => $returnOrder->ownerApprover?->name,
+            'owner_approved_at' => $this->dateTimeValue($returnOrder->owner_approved_at),
+            'approval_snapshot' => $returnOrder->approval_snapshot ?? [],
+            'approval_history' => $returnOrder->approval_snapshot['history'] ?? [],
+            'current_approval_status' => $this->approvalStatusLabel($returnOrder),
+            'current_approver' => $this->currentApproverLabel($returnOrder),
+            'approval_progress' => $this->approvalProgressLabel($returnOrder),
+            'approval_locked' => in_array($returnOrder->status, [ReturnOrderStatus::Approved, ReturnOrderStatus::Completed], true),
+            'inspection_status' => $returnOrder->inspection_status,
+            'inspection_status_label' => $this->inspectionStatusLabel($returnOrder->inspection_status),
+            'inspection_started_at' => $this->dateTimeValue($returnOrder->inspection_started_at),
+            'inspection_completed_at' => $this->dateTimeValue($returnOrder->inspection_completed_at),
+            'inspection_notes' => $returnOrder->inspection_notes,
+            'inspected_by_name' => $returnOrder->inspector?->name,
+            'inventory_posted_by_name' => $returnOrder->inventoryPoster?->name,
+            'inventory_posted_at' => $this->dateTimeValue($returnOrder->inventory_posted_at),
+            'inspection_snapshot' => $returnOrder->inspection_snapshot ?? [],
+            'inspection_history' => $returnOrder->inspection_snapshot['history'] ?? [],
+            'inspection_attachments' => $this->attachmentPayloads($returnOrder, 'inspection'),
+            'disposition_summary' => $returnOrder->disposition_summary ?? [],
+            'disposition_summary_label' => $this->dispositionSummaryLabel($returnOrder->disposition_summary ?? []),
             'sent_by_name' => $returnOrder->sender?->name,
             'sent_at' => $this->dateTimeValue($returnOrder->sent_at),
             'pickup_method' => $returnOrder->pickup_method,
@@ -301,11 +465,14 @@ class ReturnOrderController extends Controller
             'credit_settlement_status' => $returnOrder->credit_settlement_status,
             'completed_by_name' => $returnOrder->completer?->name,
             'completed_at' => $this->dateTimeValue($returnOrder->completed_at),
-            'attachments' => $returnOrder->attachments ?? [],
+            'attachments' => $this->attachmentPayloads($returnOrder, 'general'),
             'policy_warnings' => $returnOrder->policy_warnings ?? [],
             'supporting_documents' => $returnOrder->supporting_documents ?? [],
             'shipping_history' => $returnOrder->shipping_history ?? [],
             'timeline' => $service?->timeline($returnOrder) ?? [],
+            'customer_return_checklist' => $returnOrder->customer_return_checklist ?? [],
+            'customer_return_eligibility' => $returnOrder->customer_return_eligibility ?? [],
+            'eligibility_checked_at' => $this->dateTimeValue($returnOrder->eligibility_checked_at),
             'document_notes' => $returnOrder->document_notes,
             'notes' => $returnOrder->notes,
             'approval_notes' => $returnOrder->approval_notes,
@@ -337,8 +504,31 @@ class ReturnOrderController extends Controller
                 'reason_code_label' => $this->returnReasonLabel($item->reason_code, $reasonLabels->all()),
                 'reason' => $item->reason,
                 'notes' => $item->notes,
+                'inspection_result' => $item->inspection_result,
+                'inspection_result_label' => $this->inspectionResultLabel($item->inspection_result),
+                'disposition' => $item->disposition,
+                'disposition_label' => $this->dispositionLabel($item->disposition),
+                'inspection_note' => $item->inspection_note,
+                'disposition_warehouse_id' => $item->disposition_warehouse_id,
+                'disposition_warehouse_name' => $item->dispositionWarehouse?->name,
+                'inventory_posted_at' => $this->dateTimeValue($item->inventory_posted_at),
             ])->values(),
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function attachmentPayloads(ReturnOrder $returnOrder, string $kind): array
+    {
+        $attachments = $kind === 'inspection'
+            ? $returnOrder->inspection_attachments
+            : $returnOrder->attachments;
+
+        return collect($attachments ?? [])
+            ->map(fn (array $attachment, int $index): array => array_merge($attachment, [
+                'url' => route('returns.attachments.download', [$returnOrder->id, $kind, $index]),
+            ]))
+            ->values()
+            ->all();
     }
 
     /**
@@ -373,15 +563,17 @@ class ReturnOrderController extends Controller
             ->values();
     }
 
-    private function saleItemOptions()
+    /** @param list<int> $branchIds */
+    private function saleItemOptions(array $branchIds)
     {
         $returned = $this->returnedQuantities('sale_item_id');
 
         return SaleItem::query()
+            ->whereHas('sale', fn ($query) => $query->whereIn('branch_id', $branchIds))
             ->with(['sale:id,sale_number,sale_date', 'medicine:id,name', 'unit:id,name,symbol', 'stock:id,batch_number,expired_at'])
             ->latest('id')
             ->limit(500)
-            ->get(['id', 'sale_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'quantity', 'unit_price'])
+            ->get(['id', 'sale_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'quantity', 'unit_price', 'line_total'])
             ->map(function (SaleItem $item) use ($returned): array {
                 $returnedQuantity = round((float) ($returned[$item->id] ?? 0), 2);
                 $sourceQuantity = round((float) $item->quantity, 2);
@@ -402,6 +594,8 @@ class ReturnOrderController extends Controller
                     'unit_symbol' => $item->unit?->symbol,
                     'unit_price' => (float) $item->unit_price,
                     'unit_price_label' => $this->money($item->unit_price),
+                    'line_total' => (float) $item->line_total,
+                    'line_total_label' => $this->money($item->line_total),
                     'batch_number' => $item->batch_number ?: $item->stock?->batch_number,
                     'expired_at_label' => $item->expired_at ? date_id($item->expired_at) : ($item->stock?->expired_at ? date_id($item->stock->expired_at) : '-'),
                 ];
@@ -415,6 +609,7 @@ class ReturnOrderController extends Controller
         $returned = $this->returnedQuantities('goods_receipt_item_id');
 
         return GoodsReceiptItem::query()
+            ->whereHas('receipt')
             ->with([
                 'receipt:id,purchase_order_id,receipt_number,receipt_date,supplier_invoice_number',
                 'purchaseOrder:id,purchase_number,purchase_date',
@@ -465,6 +660,8 @@ class ReturnOrderController extends Controller
             ->whereHas('returnOrder', fn ($query) => $query->whereIn('status', [
                 ReturnOrderStatus::Draft->value,
                 ReturnOrderStatus::Submitted->value,
+                ReturnOrderStatus::WaitingPharmacistApproval->value,
+                ReturnOrderStatus::WaitingOwnerApproval->value,
                 ReturnOrderStatus::Pending->value,
                 ReturnOrderStatus::Approved->value,
                 ReturnOrderStatus::SentToSupplier->value,
@@ -496,5 +693,105 @@ class ReturnOrderController extends Controller
             'courier' => 'Courier',
             default => '-',
         };
+    }
+
+    private function differenceTypeLabel(?string $type): string
+    {
+        return match ($type) {
+            'MORE_EXPENSIVE' => 'Lebih Mahal',
+            'CHEAPER' => 'Lebih Murah',
+            'EQUAL' => 'Seimbang',
+            default => '-',
+        };
+    }
+
+    private function settlementStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'pending' => 'Pending',
+            'balanced' => 'Balanced',
+            'additional_payment_required' => 'Additional Payment Required',
+            'refund_difference' => 'Refund Difference',
+            'completed' => 'Completed',
+            'cancelled' => 'Cancelled',
+            default => '-',
+        };
+    }
+
+    private function approvalStatusLabel(ReturnOrder $returnOrder): string
+    {
+        return match ($returnOrder->status) {
+            ReturnOrderStatus::Draft => 'Draft',
+            ReturnOrderStatus::Submitted => 'Submitted',
+            ReturnOrderStatus::WaitingPharmacistApproval => 'Waiting Pharmacist Approval',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Waiting Owner Approval',
+            ReturnOrderStatus::Approved => 'Approved',
+            ReturnOrderStatus::Rejected => 'Rejected',
+            ReturnOrderStatus::Cancelled => 'Cancelled',
+            default => $returnOrder->status->label(),
+        };
+    }
+
+    private function currentApproverLabel(ReturnOrder $returnOrder): string
+    {
+        return match ($returnOrder->status) {
+            ReturnOrderStatus::WaitingPharmacistApproval => 'Apoteker',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Owner',
+            default => '-',
+        };
+    }
+
+    private function approvalProgressLabel(ReturnOrder $returnOrder): string
+    {
+        return match ($returnOrder->status) {
+            ReturnOrderStatus::Draft => 'Draft',
+            ReturnOrderStatus::Submitted => 'Submitted',
+            ReturnOrderStatus::WaitingPharmacistApproval => 'Menunggu Apoteker',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Owner',
+            ReturnOrderStatus::Approved => 'Approved',
+            ReturnOrderStatus::Rejected => 'Rejected',
+            ReturnOrderStatus::Cancelled => 'Cancelled',
+            default => $returnOrder->status->label(),
+        };
+    }
+
+    private function inspectionStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'waiting_inspection' => 'Waiting Inspection',
+            'inspection_in_progress' => 'Inspection In Progress',
+            'inspection_completed' => 'Inspection Completed',
+            default => '-',
+        };
+    }
+
+    private function inspectionResultLabel(?string $result): string
+    {
+        return match ($result) {
+            'LAYAK_JUAL' => 'Layak Jual',
+            'KARANTINA' => 'Karantina',
+            'MUSNAH' => 'Musnah',
+            default => '-',
+        };
+    }
+
+    private function dispositionLabel(?string $disposition): string
+    {
+        return match ($disposition) {
+            'returned_to_stock' => 'Returned To Stock',
+            'quarantined' => 'Quarantined',
+            'destroyed' => 'Destroyed',
+            default => '-',
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $summary
+     */
+    private function dispositionSummaryLabel(array $summary): string
+    {
+        return 'Layak Jual: '.number((float) ($summary['layak_jual'] ?? 0), 2)
+            .' | Karantina: '.number((float) ($summary['karantina'] ?? 0), 2)
+            .' | Musnah: '.number((float) ($summary['musnah'] ?? 0), 2);
     }
 }

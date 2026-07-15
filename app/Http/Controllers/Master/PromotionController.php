@@ -29,7 +29,7 @@ class PromotionController extends Controller
 
         return view('master.promotions.index', [
             'types' => PromotionType::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -66,7 +66,7 @@ class PromotionController extends Controller
 
     public function store(StorePromotionRequest $request, PromotionService $promotionService): JsonResponse
     {
-        $promotion = $promotionService->create($request->validated());
+        $promotion = $promotionService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Promo berhasil ditambahkan.',
@@ -83,7 +83,7 @@ class PromotionController extends Controller
 
     public function update(UpdatePromotionRequest $request, Promotion $promotion, PromotionService $promotionService): JsonResponse
     {
-        $promotion = $promotionService->update($promotion, $request->validated());
+        $promotion = $promotionService->update($promotion, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Promo berhasil diperbarui.',
@@ -95,7 +95,7 @@ class PromotionController extends Controller
     {
         Gate::authorize('delete', $promotion);
 
-        $promotionService->delete($promotion);
+        $promotionService->delete($promotion, request()->user());
 
         return response()->json(['message' => 'Promo berhasil dihapus.']);
     }

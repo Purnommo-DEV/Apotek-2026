@@ -51,7 +51,7 @@ class ProcurementLetterController extends Controller
 
     public function store(StoreProcurementLetterRequest $request, ProcurementLetterService $service): JsonResponse
     {
-        $letter = $service->create($request->validated());
+        $letter = $service->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Procurement Letter berhasil ditambahkan.',
@@ -70,7 +70,7 @@ class ProcurementLetterController extends Controller
 
     public function update(UpdateProcurementLetterRequest $request, ProcurementLetter $procurementLetter, ProcurementLetterService $service): JsonResponse
     {
-        $letter = $service->update($procurementLetter, $request->validated());
+        $letter = $service->update($procurementLetter, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Procurement Letter berhasil diperbarui.',
@@ -82,7 +82,7 @@ class ProcurementLetterController extends Controller
     {
         Gate::authorize('delete', $procurementLetter);
 
-        $service->delete($procurementLetter);
+        $service->delete($procurementLetter, request()->user());
 
         return response()->json([
             'message' => 'Procurement Letter berhasil dihapus.',

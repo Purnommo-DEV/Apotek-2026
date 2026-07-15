@@ -10,9 +10,9 @@ use App\Enums\FinancialRecordType;
 use App\Enums\OperationalExpenseCategory;
 use App\Enums\ReturnOrderType;
 use App\Enums\SalePaymentMethod;
-use App\Models\FinancialRecord;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
+use App\Models\FinancialRecord;
 use App\Models\PatientReceivable;
 use App\Models\PatientReceivablePayment;
 use App\Models\PurchaseOrder;
@@ -29,7 +29,10 @@ use Illuminate\Support\Facades\DB;
 
 class FinancialRecordingService
 {
-    public function __construct(private readonly DocumentNumberService $documentNumberService) {}
+    public function __construct(
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly IdempotencyService $idempotencyService
+    ) {}
 
     /**
      * @return Builder<FinancialRecord>
@@ -51,6 +54,7 @@ class FinancialRecordingService
 
     public function recordPurchaseReceived(PurchaseOrder $purchase, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($purchase->branch_id);
         $purchase->loadMissing(['supplier:id,code,name', 'branch:id,code,name', 'items:id,purchase_order_id,tax_base']);
         $grandTotal = $this->money($purchase->grand_total);
         $cashAmount = min($this->money($purchase->cash_amount ?? 0), $grandTotal);
@@ -120,6 +124,7 @@ class FinancialRecordingService
 
     public function recordSalePaid(Sale $sale, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($sale->branch_id);
         $sale->loadMissing(['patient:id,patient_number,name', 'branch:id,code,name', 'items:id,sale_id,tax_base', 'payments']);
         $allocation = $this->salePaymentAllocation($sale);
 
@@ -157,6 +162,7 @@ class FinancialRecordingService
 
     public function recordSaleVoid(Sale $sale, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($sale->branch_id);
         $sale->loadMissing(['patient:id,patient_number,name', 'items:id,sale_id,tax_base', 'payments']);
         FinancialRecord::query()
             ->where('reference_type', $sale->getMorphClass())
@@ -205,6 +211,7 @@ class FinancialRecordingService
 
     public function recordReturnApproved(ReturnOrder $returnOrder, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($returnOrder->branch_id);
         $returnOrder->loadMissing([
             'branch:id,code,name',
             'patient:id,patient_number,name',
@@ -258,8 +265,69 @@ class FinancialRecordingService
         ]);
     }
 
+    public function recordExchangeSettlement(ReturnOrder $returnOrder, User $actor): ?FinancialRecord
+    {
+        $actor->authorizeBranch($returnOrder->branch_id);
+
+        if ($returnOrder->type !== ReturnOrderType::Sale || $returnOrder->exchange_sale_id === null) {
+            return null;
+        }
+
+        $returnOrder->loadMissing([
+            'patient:id,patient_number,name',
+            'sale:id,sale_number,payment_method',
+            'exchangeSale:id,sale_number,payment_method,grand_total',
+        ]);
+
+        $difference = $this->money($returnOrder->difference_amount);
+        if (abs($difference) < 0.01) {
+            return null;
+        }
+
+        $amount = abs($difference);
+        $method = $returnOrder->exchangeSale?->payment_method?->value
+            ?? $returnOrder->sale?->payment_method?->value;
+        $isMoreExpensive = $difference > 0;
+
+        return $this->recordForReference($returnOrder, FinancialRecordType::CustomerExchangeSettlement, [
+            'branch_id' => $returnOrder->branch_id,
+            'created_by' => $actor->id,
+            'reference_number' => $returnOrder->return_number,
+            'direction' => $isMoreExpensive ? FinancialRecordDirection::Income : FinancialRecordDirection::Reversal,
+            'account_type' => $this->accountTypeForMethod($method),
+            'payment_method' => $method,
+            'payment_status' => FinancialPaymentStatus::Paid,
+            'transaction_date' => $returnOrder->settled_at ?? $returnOrder->return_date ?? now(),
+            'party_type' => $returnOrder->patient_id ? 'patient' : 'customer',
+            'party_id' => $returnOrder->patient_id,
+            'party_name' => $returnOrder->patient?->name ?? 'Umum',
+            'subtotal' => $amount,
+            'discount_total' => 0,
+            'tax_base_total' => $amount,
+            'tax_total' => 0,
+            'grand_total' => $amount,
+            'paid_amount' => $amount,
+            'cash_amount' => $this->isCashMethod($method) ? $amount : 0,
+            'bank_amount' => $this->isBankMethod($method) ? $amount : 0,
+            'audit_note' => $isMoreExpensive
+                ? 'Selisih exchange customer lebih mahal dicatat sebagai pembayaran tambahan.'
+                : 'Selisih exchange customer lebih murah dicatat sebagai refund difference, tanpa auto refund.',
+            'notes' => $returnOrder->settlement_notes ?? $returnOrder->notes,
+            'meta' => [
+                'source_sale_number' => $returnOrder->sale?->sale_number,
+                'exchange_sale_number' => $returnOrder->exchangeSale?->sale_number,
+                'return_amount' => $this->money($returnOrder->return_amount),
+                'exchange_amount' => $this->money($returnOrder->exchange_amount),
+                'difference_amount' => $difference,
+                'difference_type' => $returnOrder->difference_type,
+                'settlement_status' => $returnOrder->settlement_status,
+            ],
+        ]);
+    }
+
     public function recordSupplierDebtCreated(SupplierDebt $debt, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($debt->branch_id);
         $debt->loadMissing(['supplier:id,code,name']);
 
         return $this->recordForReference($debt, FinancialRecordType::SupplierDebtCreated, [
@@ -286,6 +354,7 @@ class FinancialRecordingService
     public function recordSupplierDebtPayment(SupplierDebtPayment $payment, User $actor): FinancialRecord
     {
         $payment->loadMissing(['debt.supplier:id,code,name']);
+        $actor->authorizeBranch($payment->debt?->branch_id);
         $amount = $this->money($payment->amount);
 
         return $this->recordForReference($payment, FinancialRecordType::SupplierDebtPayment, [
@@ -312,6 +381,7 @@ class FinancialRecordingService
 
     public function recordCreditNoteRegistered(CreditNote $creditNote, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($creditNote->branch_id);
         $creditNote->loadMissing(['supplier:id,code,name', 'returnOrder:id,return_number']);
         $amount = $this->money($creditNote->initial_amount);
 
@@ -343,6 +413,7 @@ class FinancialRecordingService
     public function recordCreditNoteUsage(CreditNoteLedger $ledger, User $actor): FinancialRecord
     {
         $ledger->loadMissing(['creditNote.supplier:id,code,name', 'purchaseOrder:id,purchase_number']);
+        $actor->authorizeBranch($ledger->creditNote?->branch_id);
         $amount = $this->money($ledger->debit_amount);
 
         return $this->recordForReference($ledger, FinancialRecordType::CreditNoteUsage, [
@@ -375,6 +446,7 @@ class FinancialRecordingService
 
     public function recordPatientReceivableCreated(PatientReceivable $receivable, User $actor): FinancialRecord
     {
+        $actor->authorizeBranch($receivable->branch_id);
         $receivable->loadMissing(['patient:id,patient_number,name']);
 
         return $this->recordForReference($receivable, FinancialRecordType::PatientReceivableCreated, [
@@ -401,6 +473,7 @@ class FinancialRecordingService
     public function recordPatientReceivablePayment(PatientReceivablePayment $payment, User $actor): FinancialRecord
     {
         $payment->loadMissing(['receivable.patient:id,patient_number,name']);
+        $actor->authorizeBranch($payment->receivable?->branch_id);
         $amount = $this->money($payment->amount);
 
         return $this->recordForReference($payment, FinancialRecordType::PatientReceivablePayment, [
@@ -430,39 +503,57 @@ class FinancialRecordingService
      */
     public function recordOperationalExpense(array $data, User $actor): FinancialRecord
     {
-        return DB::transaction(function () use ($data, $actor): FinancialRecord {
-            $amount = $this->money($data['amount']);
-            $date = Carbon::parse($data['transaction_date'] ?? now());
+        $actor->authorizeBranch($data['branch_id'] ?? null);
 
-            return FinancialRecord::query()->create([
-                'branch_id' => $data['branch_id'] ?? null,
-                'created_by' => $actor->id,
-                'record_number' => $this->nextRecordNumber($date),
-                'reference_number' => $data['reference_number'] ?? null,
-                'transaction_type' => FinancialRecordType::OperationalExpense,
-                'direction' => FinancialRecordDirection::Expense,
-                'account_type' => $this->accountTypeForMethod($data['payment_method']),
-                'payment_method' => $data['payment_method'],
-                'payment_status' => FinancialPaymentStatus::Paid,
-                'status' => FinancialRecordStatus::Posted,
-                'transaction_date' => $date,
-                'expense_category' => OperationalExpenseCategory::from($data['expense_category']),
-                'grand_total' => $amount,
-                'paid_amount' => $amount,
-                'cash_amount' => $this->isCashMethod($data['payment_method']) ? $amount : 0,
-                'bank_amount' => $this->isBankMethod($data['payment_method']) ? $amount : 0,
-                'audit_note' => 'Pengeluaran operasional dicatat manual oleh user.',
-                'notes' => $data['notes'] ?? null,
-            ]);
-        });
+        /** @var FinancialRecord $record */
+        $record = $this->idempotencyService->execute(
+            'financial:operational-expense',
+            $data['idempotency_key'] ?? null,
+            $actor,
+            $data,
+            function () use ($data, $actor): FinancialRecord {
+                $amount = $this->money($data['amount']);
+                $date = Carbon::parse($data['transaction_date'] ?? now());
+
+                return FinancialRecord::query()->create([
+                    'branch_id' => $data['branch_id'] ?? null,
+                    'created_by' => $actor->id,
+                    'record_number' => $this->nextRecordNumber($date),
+                    'reference_number' => $data['reference_number'] ?? null,
+                    'transaction_type' => FinancialRecordType::OperationalExpense,
+                    'direction' => FinancialRecordDirection::Expense,
+                    'account_type' => $this->accountTypeForMethod($data['payment_method']),
+                    'payment_method' => $data['payment_method'],
+                    'payment_status' => FinancialPaymentStatus::Paid,
+                    'status' => FinancialRecordStatus::Posted,
+                    'transaction_date' => $date,
+                    'expense_category' => OperationalExpenseCategory::from($data['expense_category']),
+                    'grand_total' => $amount,
+                    'paid_amount' => $amount,
+                    'cash_amount' => $this->isCashMethod($data['payment_method']) ? $amount : 0,
+                    'bank_amount' => $this->isBankMethod($data['payment_method']) ? $amount : 0,
+                    'audit_note' => 'Pengeluaran operasional dicatat manual oleh user.',
+                    'notes' => $data['notes'] ?? null,
+                ]);
+            },
+            'reference_number'
+        );
+
+        return $record;
     }
 
-    public function voidReference(Model $reference, FinancialRecordType $type, ?string $note = null): void
+    public function voidReference(Model $reference, FinancialRecordType $type, User $actor, ?string $note = null): void
     {
-        FinancialRecord::query()
+        $records = FinancialRecord::query()
             ->where('reference_type', $reference->getMorphClass())
             ->where('reference_id', $reference->getKey())
             ->where('transaction_type', $type->value)
+            ->get(['id', 'branch_id']);
+
+        $records->each(fn (FinancialRecord $record) => $actor->authorizeBranch($record->branch_id));
+
+        FinancialRecord::query()
+            ->whereKey($records->pluck('id'))
             ->update([
                 'status' => FinancialRecordStatus::Voided->value,
                 'payment_status' => FinancialPaymentStatus::Cancelled->value,

@@ -3,15 +3,21 @@
 namespace App\Services\System;
 
 use App\Models\SystemSetting;
+use App\Models\User;
+use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Master\AuditTrailService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class SystemSettingService
 {
     public function __construct(
-        private readonly AuditTrailService $auditTrailService
+        private readonly AuditTrailService $auditTrailService,
+        private readonly AttachmentLifecycleService $attachmentLifecycleService
     ) {}
 
     /**
@@ -98,6 +104,7 @@ class SystemSettingService
             'enable_purchase_return' => ['group' => 'purchase_policy', 'label' => 'Retur Pembelian', 'type' => 'boolean', 'default' => true, 'sort' => 30],
             'enable_partial_receiving' => ['group' => 'purchase_policy', 'label' => 'Partial Receiving', 'type' => 'boolean', 'default' => false, 'sort' => 40],
             'enable_price_history' => ['group' => 'purchase_policy', 'label' => 'Price History', 'type' => 'boolean', 'default' => true, 'sort' => 50],
+            'purchase_request_requires_approval' => ['group' => 'purchase_policy', 'label' => 'Purchase Request Wajib Approval', 'type' => 'boolean', 'default' => true, 'sort' => 55],
 
             'credit_note_validity_days' => ['group' => 'purchase_policy', 'label' => 'Masa Berlaku Credit Note (hari)', 'type' => 'number', 'default' => '365', 'sort' => 60],
             'credit_note_reminder_days' => ['group' => 'purchase_policy', 'label' => 'Reminder Credit Note (hari)', 'type' => 'text', 'default' => '90,60,30,7', 'sort' => 70],
@@ -128,6 +135,18 @@ class SystemSettingService
             'health_worker_default_discount_percent' => ['group' => 'sales_policy', 'label' => 'Diskon Default Tenaga Kesehatan (%)', 'type' => 'number', 'default' => '5', 'sort' => 45],
             'enable_sales_discount' => ['group' => 'sales_policy', 'label' => 'Diskon Penjualan', 'type' => 'boolean', 'default' => true, 'sort' => 50],
             'enable_keyboard_shortcut' => ['group' => 'sales_policy', 'label' => 'Shortcut Keyboard POS', 'type' => 'boolean', 'default' => true, 'sort' => 60],
+
+            'customer_return_same_day_only' => ['group' => 'customer_return_policy', 'label' => 'Customer Return Same Day Only', 'type' => 'boolean', 'default' => true, 'sort' => 10],
+            'customer_return_window_days' => ['group' => 'customer_return_policy', 'label' => 'Customer Return Window (hari)', 'type' => 'number', 'default' => '1', 'sort' => 20],
+            'customer_return_requires_invoice' => ['group' => 'customer_return_policy', 'label' => 'Wajib Invoice', 'type' => 'boolean', 'default' => true, 'sort' => 30],
+            'customer_return_requires_receipt' => ['group' => 'customer_return_policy', 'label' => 'Wajib Struk', 'type' => 'boolean', 'default' => true, 'sort' => 40],
+            'customer_return_requires_packaging' => ['group' => 'customer_return_policy', 'label' => 'Wajib Kemasan', 'type' => 'boolean', 'default' => true, 'sort' => 50],
+            'customer_return_requires_seal' => ['group' => 'customer_return_policy', 'label' => 'Wajib Segel', 'type' => 'boolean', 'default' => true, 'sort' => 60],
+            'customer_return_requires_box' => ['group' => 'customer_return_policy', 'label' => 'Wajib Kotak', 'type' => 'boolean', 'default' => true, 'sort' => 70],
+            'customer_return_requires_accessories' => ['group' => 'customer_return_policy', 'label' => 'Wajib Seluruh Komponen', 'type' => 'boolean', 'default' => true, 'sort' => 80],
+            'customer_return_requires_pharmacist' => ['group' => 'customer_return_policy', 'label' => 'Wajib Approval Apoteker', 'type' => 'boolean', 'default' => true, 'sort' => 90],
+            'customer_return_requires_owner' => ['group' => 'customer_return_policy', 'label' => 'Wajib Approval Owner', 'type' => 'boolean', 'default' => true, 'sort' => 100],
+            'customer_return_owner_threshold' => ['group' => 'customer_return_policy', 'label' => 'Threshold Approval Owner', 'type' => 'number', 'default' => '1000000', 'sort' => 110],
 
             'dashboard_show_stock_alert' => ['group' => 'dashboard_policy', 'label' => 'Widget Stock Alert', 'type' => 'boolean', 'default' => true, 'sort' => 10],
             'dashboard_show_expired_alert' => ['group' => 'dashboard_policy', 'label' => 'Widget Expired', 'type' => 'boolean', 'default' => true, 'sort' => 20],
@@ -304,6 +323,16 @@ class SystemSettingService
                 'example' => 'Gunakan 90, 60, atau 30 hari sesuai SOP rotasi stok.',
                 'impact' => 'Berpengaruh pada Monitoring ED, label status batch, dan laporan stok dekat expired tanpa mengubah stok atau transaksi.',
             ],
+            'customer_return_same_day_only' => [
+                'description' => 'Membatasi Customer Return hanya pada tanggal yang sama dengan invoice penjualan.',
+                'example' => 'Aktifkan untuk SOP same-day. Nonaktifkan bila memakai window beberapa hari.',
+                'impact' => 'Berpengaruh langsung pada validasi Customer Return dan tidak mengubah Supplier Return.',
+            ],
+            'customer_return_window_days' => [
+                'description' => 'Jumlah hari maksimal Customer Return sejak tanggal penjualan ketika Same Day Only dinonaktifkan.',
+                'example' => 'Isi 3 atau 7 bila owner memperpanjang window Customer Return.',
+                'impact' => 'Dipakai Policy Engine sebagai batas eligibility Customer Return.',
+            ],
         ];
     }
 
@@ -348,6 +377,7 @@ class SystemSettingService
             'purchase_policy' => 'Policy Pembelian',
             'pricing_policy' => 'Policy Harga',
             'sales_policy' => 'Policy Penjualan',
+            'customer_return_policy' => 'Policy Customer Return',
             'dashboard_policy' => 'Policy Dashboard',
             'notification_policy' => 'Policy Notifikasi',
             'print' => 'Cetak',
@@ -400,8 +430,12 @@ class SystemSettingService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(array $data): void
+    public function update(array $data, User $actor): void
     {
+        if (! $actor->hasPermission('settings.edit')) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengubah pengaturan sistem.');
+        }
+
         $this->seedDefaults();
 
         foreach ($this->definitions() as $key => $definition) {
@@ -427,7 +461,7 @@ class SystemSettingService
                 $this->auditTrailService->record(
                     'system.expired_warning_days.updated',
                     'updated',
-                    auth()->id(),
+                    $actor->id,
                     'system-settings',
                     $setting,
                     ['expired_warning_days' => $before],
@@ -444,15 +478,51 @@ class SystemSettingService
             return;
         }
 
-        if ($setting->value !== null && Storage::disk('public')->exists($setting->value)) {
-            Storage::disk('public')->delete($setting->value);
+        $extension = strtolower($value->getClientOriginalExtension());
+        $mimeType = strtolower((string) $value->getMimeType());
+        $isFavicon = $setting->key === 'favicon';
+        $allowedExtensions = $isFavicon ? ['ico', 'png'] : ['jpg', 'jpeg', 'png', 'webp'];
+        $allowedMimeTypes = $isFavicon
+            ? ['application/octet-stream', 'image/png', 'image/vnd.microsoft.icon', 'image/x-icon']
+            : ['image/jpeg', 'image/png', 'image/webp'];
+        $maxSize = $isFavicon ? 512 * 1024 : 2 * 1024 * 1024;
+
+        if (! in_array($extension, $allowedExtensions, true)
+            || ! in_array($mimeType, $allowedMimeTypes, true)
+            || $value->getSize() > $maxSize) {
+            throw ValidationException::withMessages([
+                $setting->key => 'File pengaturan tidak memiliki format atau ukuran yang diizinkan.',
+            ]);
         }
 
-        $path = $value->store('settings', 'public');
+        $pendingFiles = [];
+        $deletions = [];
+        try {
+            $pending = $this->attachmentLifecycleService->stage($value, 'settings', 'public', $setting->key);
+            $pendingFiles[] = $pending;
+            DB::transaction(function () use ($setting, &$pendingFiles, &$deletions): void {
+                $oldPath = $setting->value;
+                $setting->forceFill(['value' => $pendingFiles[0]['temporary_path']])->save();
+                $pendingFiles[0] = $this->attachmentLifecycleService->bind($pendingFiles[0], $setting, 'value');
+                if (is_string($oldPath) && $oldPath !== '') {
+                    $deletions[] = $this->attachmentLifecycleService->prepareDeletion(
+                        $setting,
+                        'value',
+                        'public',
+                        $oldPath,
+                        false,
+                        $setting->key
+                    );
+                }
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            $this->attachmentLifecycleService->cancelDeletions($deletions);
+            throw $exception;
+        }
 
-        $setting->forceFill([
-            'value' => $path,
-        ])->save();
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+        $this->attachmentLifecycleService->commitDeletions($deletions);
     }
 
     private function stringValue(mixed $value): ?string

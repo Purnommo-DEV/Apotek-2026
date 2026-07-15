@@ -2,16 +2,24 @@
 
 namespace App\Providers;
 
+use App\Enums\CashSessionStatus;
+use App\Enums\CreditNoteStatus;
+use App\Enums\PurchaseStatus;
+use App\Enums\ReturnOrderStatus;
+use App\Enums\ReturnOrderType;
+use App\Enums\SupplierDebtStatus;
+use App\Models\ApprovalRequest;
 use App\Models\AttendanceRecord;
 use App\Models\AttendanceRequest;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashSession;
 use App\Models\CreditNote;
+use App\Models\Doctor;
+use App\Models\DocumentPrintHistory;
 use App\Models\DocumentRegistry;
 use App\Models\DocumentSignature;
 use App\Models\DocumentTemplate;
-use App\Models\Doctor;
 use App\Models\LoyaltyPointTransaction;
 use App\Models\MedicalExamination;
 use App\Models\MedicalRecordAttachment;
@@ -28,6 +36,8 @@ use App\Models\Prescription;
 use App\Models\ProcurementLetter;
 use App\Models\Promotion;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\PurchaseRequest;
 use App\Models\ReturnOrder;
 use App\Models\ReturnReason;
 use App\Models\Role;
@@ -35,6 +45,8 @@ use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
+use App\Models\SupplierInvoice;
+use App\Models\SupplierPayment;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -46,10 +58,10 @@ use App\Policies\AuditLogPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CashSessionPolicy;
 use App\Policies\CreditNotePolicy;
+use App\Policies\DoctorPolicy;
 use App\Policies\DocumentRegistryPolicy;
 use App\Policies\DocumentSignaturePolicy;
 use App\Policies\DocumentTemplatePolicy;
-use App\Policies\DoctorPolicy;
 use App\Policies\LoyaltyPointTransactionPolicy;
 use App\Policies\MedicalExaminationPolicy;
 use App\Policies\MedicalRecordAttachmentPolicy;
@@ -66,12 +78,15 @@ use App\Policies\PrescriptionPolicy;
 use App\Policies\ProcurementLetterPolicy;
 use App\Policies\PromotionPolicy;
 use App\Policies\PurchaseOrderPolicy;
+use App\Policies\PurchaseRequestPolicy;
 use App\Policies\ReturnOrderPolicy;
 use App\Policies\ReturnReasonPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\SalePolicy;
 use App\Policies\ShiftPolicy;
 use App\Policies\SupplierDebtPolicy;
+use App\Policies\SupplierInvoicePolicy;
+use App\Policies\SupplierPaymentPolicy;
 use App\Policies\SupplierPolicy;
 use App\Policies\SystemSettingPolicy;
 use App\Policies\UserPolicy;
@@ -82,8 +97,11 @@ use App\Services\Master\AuditTrailService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -93,7 +111,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (config('cache.stores.recovery.driver') !== 'database') {
+            return;
+        }
+
+        $connectionName = (string) config('cache.stores.recovery.connection', 'recovery_lock');
+        if (config("database.connections.{$connectionName}") !== null) {
+            return;
+        }
+
+        $defaultConnection = (string) config('database.default');
+        $connection = config("database.connections.{$defaultConnection}");
+        if (is_array($connection)) {
+            config(["database.connections.{$connectionName}" => $connection]);
+        }
     }
 
     /**
@@ -101,6 +132,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        View::composer('layouts.app', function ($view): void {
+            $user = auth()->user();
+            $view->with('operationalNotifications', $user ? $this->operationalNotifications($user) : collect());
+        });
+
         Gate::policy(Role::class, RolePolicy::class);
         Gate::policy(Permission::class, PermissionPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
@@ -128,6 +164,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PatientReceivable::class, PatientReceivablePolicy::class);
         Gate::policy(ProcurementLetter::class, ProcurementLetterPolicy::class);
         Gate::policy(PurchaseOrder::class, PurchaseOrderPolicy::class);
+        Gate::policy(PurchaseRequest::class, PurchaseRequestPolicy::class);
+        Gate::policy(SupplierInvoice::class, SupplierInvoicePolicy::class);
+        Gate::policy(SupplierPayment::class, SupplierPaymentPolicy::class);
         Gate::policy(Prescription::class, PrescriptionPolicy::class);
         Gate::policy(Promotion::class, PromotionPolicy::class);
         Gate::policy(Sale::class, SalePolicy::class);
@@ -191,5 +230,149 @@ class AppServiceProvider extends ServiceProvider
                 app(AuditTrailService::class)->recordModelEvent($eventName, $data[0]);
             }
         });
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function operationalNotifications(User $user): Collection
+    {
+        try {
+            $user->loadMissing(['roles.permissions', 'branches']);
+            $primaryBranch = $user->branches->first(fn (Branch $branch): bool => (bool) ($branch->pivot?->is_primary ?? false))
+                ?? $user->branches->first();
+            $branchId = $primaryBranch?->id;
+            $notifications = collect();
+            $branchScope = fn ($query) => $branchId ? $query->where('branch_id', $branchId) : $query;
+            $add = function (string $permission, string $route, int|float $count, string $title, string $message, string $severity = 'info') use ($user, $notifications): void {
+                if ($count <= 0 || ! $user->hasPermission($permission) || ! Route::has($route)) {
+                    return;
+                }
+
+                $notifications->push([
+                    'type' => $severity,
+                    'title' => $title,
+                    'message' => $message,
+                    'count' => $count,
+                    'url' => route($route),
+                ]);
+            };
+
+            if ($user->hasPermission('stocks.view')) {
+                $stockBase = MedicineStock::query()->where('quantity', '>', 0);
+                $branchScope($stockBase);
+                $expired = (clone $stockBase)->whereNotNull('expired_at')->whereDate('expired_at', '<', now()->toDateString())->count();
+                $nearExpired = (clone $stockBase)->whereNotNull('expired_at')
+                    ->whereDate('expired_at', '>=', now()->toDateString())
+                    ->whereDate('expired_at', '<=', now()->addDays(30)->toDateString())
+                    ->count();
+                $lowStock = MedicineStock::query()
+                    ->join('medicines', 'medicines.id', '=', 'medicine_stocks.medicine_id')
+                    ->when($branchId, fn ($query) => $query->where('medicine_stocks.branch_id', $branchId))
+                    ->whereColumn('medicine_stocks.quantity', '<=', 'medicines.minimum_stock')
+                    ->count();
+
+                $add('stocks.view', 'expired-products.index', $expired, 'Produk sudah kedaluwarsa', "{$expired} batch perlu dipisahkan dari stok jual dan ditinjau.", 'error');
+                $add('stocks.view', 'expired-products.index', $nearExpired, 'Produk mendekati kedaluwarsa', "{$nearExpired} batch akan kedaluwarsa dalam 30 hari. Tinjau FEFO dan rencana retur.", 'warning');
+                $add('stocks.view', 'stocks.index', $lowStock, 'Stok minimum tercapai', "{$lowStock} stok produk berada pada atau di bawah batas minimum. Tinjau kebutuhan pembelian.", 'warning');
+            }
+
+            if ($user->hasPermission('purchases.view')) {
+                $purchaseBase = PurchaseOrder::query()->whereIn('status', [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value]);
+                $branchScope($purchaseBase);
+                $pendingPurchase = (clone $purchaseBase)->count();
+                $outstandingQty = (float) PurchaseOrderItem::query()
+                    ->whereHas('purchaseOrder', function ($query) use ($branchId): void {
+                        $query->whereIn('status', [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])
+                            ->when($branchId, fn ($nested) => $nested->where('branch_id', $branchId));
+                    })
+                    ->selectRaw('COALESCE(SUM(CASE WHEN quantity > received_quantity THEN quantity - received_quantity ELSE 0 END), 0) AS outstanding')
+                    ->value('outstanding');
+
+                $add('purchases.view', 'purchases.index', $pendingPurchase, 'Pembelian belum diterima penuh', "{$pendingPurchase} Purchase Order masih menunggu penerimaan barang.", 'info');
+                $add('purchases.view', 'purchases.index', $outstandingQty, 'Outstanding Receive', number_format($outstandingQty, 2, ',', '.').' unit masih belum diterima. Tinjau Purchase dan Goods Receive.', 'warning');
+            }
+
+            if ($user->hasPermission('returns.view')) {
+                $supplierWaiting = ReturnOrder::query()
+                    ->where('type', ReturnOrderType::Purchase->value)
+                    ->whereIn('status', [ReturnOrderStatus::ReceivedBySupplier->value, ReturnOrderStatus::WaitingCreditNote->value]);
+                $branchScope($supplierWaiting);
+                $customerApproval = ReturnOrder::query()
+                    ->where('type', ReturnOrderType::Sale->value)
+                    ->whereIn('status', [ReturnOrderStatus::WaitingApproval->value, ReturnOrderStatus::Submitted->value, ReturnOrderStatus::WaitingPharmacistApproval->value, ReturnOrderStatus::WaitingOwnerApproval->value]);
+                $branchScope($customerApproval);
+                $customerInspection = ReturnOrder::query()
+                    ->where('type', ReturnOrderType::Sale->value)
+                    ->where('status', ReturnOrderStatus::Approved->value)
+                    ->where(fn ($query) => $query->whereNull('inspection_status')->orWhere('inspection_status', 'waiting_inspection'));
+                $branchScope($customerInspection);
+
+                $add('returns.view', 'returns.index', (clone $supplierWaiting)->count(), 'Menunggu Credit Note supplier', 'Supplier telah menerima barang retur. Catat Credit Note saat dokumen supplier tersedia.', 'warning');
+                $add('returns.view', 'returns.index', (clone $customerApproval)->count(), 'Customer Return menunggu persetujuan', 'Tinjau bukti transaksi dan alasan retur sebelum memberikan keputusan.', 'warning');
+                $add('returns.view', 'returns.index', (clone $customerInspection)->count(), 'Customer Return menunggu pemeriksaan', 'Barang belum kembali menjadi stok. Lakukan pemeriksaan kondisi dan disposisi.', 'info');
+            }
+
+            if ($user->hasPermission('credit-notes.view')) {
+                $creditNotes = CreditNote::query()
+                    ->whereIn('status', [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])
+                    ->whereNotNull('expired_at')
+                    ->whereDate('expired_at', '>=', now()->toDateString())
+                    ->whereDate('expired_at', '<=', now()->addDays(30)->toDateString());
+                $branchScope($creditNotes);
+                $add('credit-notes.view', 'credit-notes.index', (clone $creditNotes)->count(), 'Credit Note segera kedaluwarsa', 'Gunakan saldo yang masih tersedia sebelum tanggal kedaluwarsa.', 'warning');
+            }
+
+            if ($user->hasPermission('supplier-debts.view')) {
+                $debts = SupplierDebt::query()
+                    ->whereIn('status', [SupplierDebtStatus::Unpaid->value, SupplierDebtStatus::Partial->value, SupplierDebtStatus::Overdue->value])
+                    ->where('remaining_amount', '>', 0)
+                    ->whereNotNull('due_date')
+                    ->whereDate('due_date', '<=', now()->addDays(7)->toDateString());
+                $branchScope($debts);
+                $add('supplier-debts.view', 'supplier-debts.index', (clone $debts)->count(), 'Hutang supplier mendekati jatuh tempo', 'Tinjau tagihan dan siapkan pembayaran atau penggunaan Credit Note.', 'warning');
+            }
+
+            if ($user->hasPermission('stocks.approve') || $user->hasPermission('sales.approve') || $user->hasPermission('returns.approve')) {
+                $pendingApprovals = ApprovalRequest::query()->accessibleTo($user)->where('status', 'pending')->count();
+                if ($pendingApprovals > 0 && Route::has('approvals.index')) {
+                    $notifications->push([
+                        'type' => 'warning',
+                        'title' => 'Persetujuan menunggu keputusan',
+                        'message' => "{$pendingApprovals} permintaan perlu ditinjau. Baca konteks dan catatan sebelum memutuskan.",
+                        'count' => $pendingApprovals,
+                        'url' => route('approvals.index'),
+                    ]);
+                }
+            }
+
+            if ($user->hasPermission('documents.view')) {
+                $failedPrints = DocumentPrintHistory::query()
+                    ->whereIn('status', ['failed', 'error'])
+                    ->where('printed_at', '>=', now()->subDays(7))
+                    ->count();
+                $add('documents.view', 'documents.index', $failedPrints, 'Dokumen gagal dicetak', 'Periksa koneksi printer dan buka riwayat dokumen untuk mencoba kembali.', 'error');
+            }
+
+            if ($user->hasRole('kasir') && $user->hasPermission('cash.view')) {
+                $cashBase = CashSession::query()->when($branchId, fn ($query) => $query->where('branch_id', $branchId));
+                $openToday = (clone $cashBase)->whereDate('cash_date', now()->toDateString())->where('status', CashSessionStatus::Open->value)->exists();
+                $staleOpen = (clone $cashBase)->whereDate('cash_date', '<', now()->toDateString())->where('status', CashSessionStatus::Open->value)->count();
+                if (! $openToday && Route::has('cash.index')) {
+                    $notifications->prepend([
+                        'type' => 'warning',
+                        'title' => 'Kas hari ini belum dibuka',
+                        'message' => 'Lakukan Open Cash sebelum memulai penjualan.',
+                        'count' => 1,
+                        'url' => route('cash.index'),
+                    ]);
+                }
+                $add('cash.view', 'cash.index', $staleOpen, 'Kas operasional belum ditutup', 'Terdapat sesi kas hari sebelumnya yang masih aktif. Tinjau dan tutup sesuai prosedur.', 'error');
+            }
+
+            return $notifications->take(12)->values();
+        } catch (\Throwable) {
+            return collect();
+        }
     }
 }

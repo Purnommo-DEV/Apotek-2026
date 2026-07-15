@@ -2,16 +2,16 @@
 
 namespace App\Services\Master;
 
-use App\Enums\SupplierDebtStatus;
 use App\Enums\FinancialRecordType;
+use App\Enums\SupplierDebtStatus;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
 use App\Models\User;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\FinancialRecordingService;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SupplierDebtService
@@ -54,6 +54,8 @@ class SupplierDebtService
      */
     public function create(array $data, User $actor): SupplierDebt
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         $amount = round((float) $data['amount'], 2);
 
         return DB::transaction(function () use ($data, $actor, $amount): SupplierDebt {
@@ -77,6 +79,9 @@ class SupplierDebtService
      */
     public function update(SupplierDebt $debt, array $data, User $actor): SupplierDebt
     {
+        $actor->authorizeBranch($debt->branch_id);
+        $actor->authorizeBranch($data['branch_id'] ?? $debt->branch_id);
+
         return DB::transaction(function () use ($debt, $data, $actor): SupplierDebt {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
             $wasManual = $debt->purchase_order_id === null;
@@ -102,6 +107,7 @@ class SupplierDebtService
                 $this->financialRecordingService->voidReference(
                     $debt,
                     FinancialRecordType::SupplierDebtCreated,
+                    $actor,
                     'Hutang supplier dihubungkan ke pembelian, record manual dibatalkan agar tidak double recording.'
                 );
             }
@@ -110,15 +116,18 @@ class SupplierDebtService
         });
     }
 
-    public function delete(SupplierDebt $debt): void
+    public function delete(SupplierDebt $debt, User $actor): void
     {
-        DB::transaction(function () use ($debt): void {
+        $actor->authorizeBranch($debt->branch_id);
+
+        DB::transaction(function () use ($debt, $actor): void {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
 
             if ($debt->purchase_order_id === null) {
                 $this->financialRecordingService->voidReference(
                     $debt,
                     FinancialRecordType::SupplierDebtCreated,
+                    $actor,
                     'Hutang supplier manual dihapus, record payable dibatalkan.'
                 );
             }
@@ -132,6 +141,8 @@ class SupplierDebtService
      */
     public function pay(SupplierDebt $debt, array $data, User $actor): SupplierDebtPayment
     {
+        $actor->authorizeBranch($debt->branch_id);
+
         return DB::transaction(function () use ($debt, $data, $actor): SupplierDebtPayment {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
             $creditMode = $this->creditNoteUsageMode($data);

@@ -13,8 +13,11 @@ use Illuminate\Validation\Validator;
 final class ProductGenericSupport
 {
     public const DEFAULT_BATCH_NUMBER = 'NO-BATCH';
+
     public const DEFAULT_EXPIRY_DATE = '2099-12-31';
+
     public const DEFAULT_GROUP_CODE = 'PRODUCT-GENERAL';
+
     public const DEFAULT_DOSAGE_FORM_CODE = 'N/A';
 
     public static function isMedicineType(mixed $productType): bool

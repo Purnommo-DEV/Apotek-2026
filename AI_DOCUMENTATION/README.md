@@ -2,6 +2,15 @@
 
 Dokumentasi resmi ini adalah Single Source of Truth untuk kondisi final aplikasi Sistem Apotek + Klinik Multi Cabang.
 
+## Current Certification Status
+
+ERP-CERT-001 V2 dan ERP-OPS-TEST-001 tetap menjadi historical PASS evidence untuk
+application baseline dan serial operational flow. Latest safety gate ERP-CON-001
+menghasilkan **FAIL / GO-LIVE HOLD** setelah 150 parallel attempts menemukan 11 High
+dan 1 Medium concurrency defects. Focused serial regression tetap lulus 106 tests /
+1.050 assertions; negative stock/outstanding dan structural orphan tetap nol.
+Production traffic ditahan sampai concurrency remediation dan recertification PASS.
+
 ## Daftar Isi
 
 - [Gambaran Sistem](#gambaran-sistem)

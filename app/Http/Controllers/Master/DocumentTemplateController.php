@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
 use App\Models\DocumentTemplate;
+use App\Models\DocumentType;
 use App\Services\Master\DocumentTemplateService;
 use DateTimeInterface;
 use Dompdf\Dompdf;
@@ -24,7 +25,7 @@ class DocumentTemplateController extends Controller
         $service->ensureDefaultTypes();
 
         return view('master.document-templates.index', [
-            'documentTypes' => \App\Models\DocumentType::query()->orderBy('name')->get(['id', 'code', 'name', 'source_module', 'default_template']),
+            'documentTypes' => DocumentType::query()->orderBy('name')->get(['id', 'code', 'name', 'source_module', 'default_template']),
             'categories' => ['procurement' => 'Procurement', 'returns' => 'Returns', 'finance' => 'Finance', 'reporting' => 'Reporting'],
         ]);
     }
@@ -120,7 +121,7 @@ class DocumentTemplateController extends Controller
         Gate::authorize('view', $documentTemplate);
 
         $html = view('master.document-templates.pdf', ['template' => $service->preview($documentTemplate)])->render();
-        $dompdf = new Dompdf();
+        $dompdf = new Dompdf;
         $dompdf->loadHtml($html);
         $dompdf->setPaper('a4', 'portrait');
         $dompdf->render();

@@ -24,6 +24,14 @@
     let table = null;
     let filterTimer = null;
 
+    function newCommandKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+
     function notifySuccess(message) {
         if (message && window.toastr) {
             window.toastr.success(message);
@@ -203,6 +211,7 @@
     function openExpenseModal() {
         clearErrors($expenseForm);
         $expenseForm[0].reset();
+        $('[data-financial-expense-idempotency-key]').val(newCommandKey());
         $expenseForm.find('[name="transaction_date"]').val(config.today);
         $expenseForm.find('[name="payment_method"]').val('cash');
         setNumericValue($expenseForm.find('[name="amount"]'), 0);

@@ -14,7 +14,7 @@ Route::get('health/ready', [HealthCheckController::class, 'ready'])
 
 Route::get('/', HomeController::class);
 
-Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed', 'permission:dashboard.view'])
+Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed', 'branch.access', 'permission:dashboard.view'])
     ->get('/dashboard', DashboardController::class)
     ->name('dashboard');
 

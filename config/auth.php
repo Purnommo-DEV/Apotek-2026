@@ -114,4 +114,6 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'api_token_ttl_days' => (int) env('API_TOKEN_TTL_DAYS', 30),
+
 ];

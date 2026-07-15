@@ -11,7 +11,9 @@
         "endroid/qr-code": "^6.0",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
+        "phpoffice/phpspreadsheet": "^5.9",
         "picqer/php-barcode-generator": "^3.2",
+        "tecnickcom/tcpdf": "^6.10",
         "yajra/laravel-datatables-oracle": "^12.7"
     },
     "require-dev": {

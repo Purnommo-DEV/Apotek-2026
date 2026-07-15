@@ -20,6 +20,11 @@ class DatabaseBackup extends Model
         'size',
         'status',
         'notes',
+        'recovery_set_id',
+        'checksum',
+        'manifest_version',
+        'recovery_metadata',
+        'verified_at',
         'completed_at',
     ];
 
@@ -27,7 +32,10 @@ class DatabaseBackup extends Model
     {
         return [
             'completed_at' => 'datetime',
+            'verified_at' => 'datetime',
             'size' => 'integer',
+            'manifest_version' => 'integer',
+            'recovery_metadata' => 'array',
         ];
     }
 

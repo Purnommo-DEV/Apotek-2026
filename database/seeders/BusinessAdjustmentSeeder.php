@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\ApprovalMatrix;
 use App\Models\CustomerType;
+use App\Models\ReturnReason;
 use App\Models\Role;
 use App\Services\System\SystemSettingService;
 use Illuminate\Database\Seeder;
@@ -17,6 +18,7 @@ class BusinessAdjustmentSeeder extends Seeder
     {
         app(SystemSettingService::class)->seedDefaults();
         $this->customerTypes();
+        $this->returnReasons();
         $this->approvalMatrices();
     }
 
@@ -53,6 +55,7 @@ class BusinessAdjustmentSeeder extends Seeder
     private function approvalMatrices(): void
     {
         $supervisorRoleId = Role::query()->where('name', 'supervisor')->value('id');
+        $pharmacistRoleId = Role::query()->where('name', 'apoteker')->value('id');
         $ownerRoleId = Role::query()->where('name', 'owner')->value('id');
 
         $matrices = [
@@ -61,6 +64,9 @@ class BusinessAdjustmentSeeder extends Seeder
             ['large-discount', 'Diskon Besar', 'sales', 'large-discount', $supervisorRoleId, 'sales.approve'],
             ['void-sale', 'Void Transaksi', 'sales', 'void', $supervisorRoleId, 'sales.approve'],
             ['purchase-return', 'Retur Pembelian', 'returns', 'purchase-return', $supervisorRoleId, 'returns.approve'],
+            ['purchase-request', 'Permintaan Pembelian', 'procurement', 'purchase-request', $supervisorRoleId, 'purchase-requests.approve'],
+            ['customer-return-pharmacist', 'Customer Return Approval Apoteker', 'returns', 'customer-return-pharmacist', $pharmacistRoleId, null],
+            ['customer-return-owner', 'Customer Return Approval Owner', 'returns', 'customer-return-owner', $ownerRoleId, null],
             ['exchange', 'Exchange Transaksi', 'sales', 'exchange', $supervisorRoleId, 'sales.approve'],
             ['prescription-product-sale', 'Penjualan Produk Wajib Resep', 'sales', 'prescription-product', $supervisorRoleId, 'sales.approve'],
             ['stock-adjustment', 'Stock Adjustment', 'inventory', 'stock-adjustment', $supervisorRoleId, 'stocks.approve'],
@@ -80,6 +86,33 @@ class BusinessAdjustmentSeeder extends Seeder
                 'is_active' => true,
                 'notes' => 'Approval matrix default business adjustment.',
             ]);
+        }
+    }
+
+    private function returnReasons(): void
+    {
+        $reasons = [
+            [
+                'code' => 'wrong_quantity',
+                'name' => 'Salah Qty / Over Delivery',
+                'description' => 'Barang dikirim melebihi atau tidak sesuai jumlah Purchase Order.',
+                'sort_order' => 40,
+            ],
+        ];
+
+        foreach ($reasons as $reason) {
+            $returnReason = ReturnReason::withTrashed()->updateOrCreate([
+                'code' => $reason['code'],
+            ], [
+                'name' => $reason['name'],
+                'description' => $reason['description'],
+                'is_active' => true,
+                'sort_order' => $reason['sort_order'],
+            ]);
+
+            if ($returnReason->trashed()) {
+                $returnReason->restore();
+            }
         }
     }
 }

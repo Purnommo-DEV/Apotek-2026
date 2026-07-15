@@ -16,7 +16,7 @@ enum CreditNoteStatus: string
             self::Active => 'Aktif',
             self::Partial => 'Terpakai Sebagian',
             self::Used => 'Terpakai',
-            self::Expired => 'Expired',
+            self::Expired => 'Kedaluwarsa',
             self::Cancelled => 'Dibatalkan',
         };
     }

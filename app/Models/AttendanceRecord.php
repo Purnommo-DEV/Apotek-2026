@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AttendanceRecordStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\AttendanceRecordFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AttendanceRecord extends Model
 {
     /** @use HasFactory<AttendanceRecordFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranch, HasFactory;
 
     protected $fillable = [
         'user_id',

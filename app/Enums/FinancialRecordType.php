@@ -9,6 +9,7 @@ enum FinancialRecordType: string
     case SaleVoid = 'sale_void';
     case PurchaseReturn = 'purchase_return';
     case SaleReturn = 'sale_return';
+    case CustomerExchangeSettlement = 'customer_exchange_settlement';
     case SupplierDebtCreated = 'supplier_debt_created';
     case PatientReceivableCreated = 'patient_receivable_created';
     case SupplierDebtPayment = 'supplier_debt_payment';
@@ -25,6 +26,7 @@ enum FinancialRecordType: string
             self::SaleVoid => 'Pembatalan Penjualan',
             self::PurchaseReturn => 'Retur Pembelian',
             self::SaleReturn => 'Retur Penjualan',
+            self::CustomerExchangeSettlement => 'Settlement Exchange Customer',
             self::SupplierDebtCreated => 'Hutang Supplier Manual',
             self::PatientReceivableCreated => 'Piutang Pasien Manual',
             self::SupplierDebtPayment => 'Pembayaran Hutang Supplier',

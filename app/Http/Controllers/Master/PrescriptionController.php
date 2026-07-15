@@ -39,7 +39,7 @@ class PrescriptionController extends Controller
 
         return view('master.prescriptions.index', [
             'statuses' => PrescriptionStatus::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),

@@ -28,6 +28,14 @@
     let movementTable = null;
     let filterTimer = null;
 
+    function newCommandKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+
     function notifySuccess(message) {
         if (message && window.toastr) {
             window.toastr.success(message);
@@ -248,6 +256,7 @@
     function openAdjustmentModal() {
         clearErrors($adjustmentForm);
         $adjustmentForm[0].reset();
+        $('[data-stock-adjustment-idempotency-key]').val(newCommandKey());
         $adjustmentForm.find('[name="received_at"]').val(config.today);
         syncAdjustmentInventoryFields();
         $adjustmentModal.removeClass('hidden').addClass('flex');
@@ -320,6 +329,7 @@
     function openOpnameModal(row) {
         clearErrors($opnameForm);
         $opnameForm[0].reset();
+        $('[data-stock-opname-idempotency-key]').val(newCommandKey());
         $opnameForm.find('[name="medicine_stock_id"]').val(row.id);
         $opnameForm.find('[name="opname_date"]').val(config.today);
         if (window.App?.numeric) {

@@ -14,7 +14,8 @@ class SupplierDebtPolicy
 
     public function view(User $user, SupplierDebt $supplierDebt): bool
     {
-        return $user->hasPermission('supplier-debts.view');
+        return $user->hasPermission('supplier-debts.view')
+            && $user->canAccessBranch($supplierDebt->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class SupplierDebtPolicy
 
     public function update(User $user, SupplierDebt $supplierDebt): bool
     {
-        return $user->hasPermission('supplier-debts.edit');
+        return $user->hasPermission('supplier-debts.edit')
+            && $user->canAccessBranch($supplierDebt->branch_id);
     }
 
     public function delete(User $user, SupplierDebt $supplierDebt): bool
     {
-        return $user->hasPermission('supplier-debts.delete');
+        return $user->hasPermission('supplier-debts.delete')
+            && $user->canAccessBranch($supplierDebt->branch_id);
     }
 }

@@ -8,7 +8,6 @@ use App\Enums\PatientVisitStatus;
 use App\Models\Branch;
 use App\Models\Doctor;
 use App\Models\Patient;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class PatientSeeder extends Seeder
@@ -46,7 +45,7 @@ class PatientSeeder extends Seeder
 
         $branch = Branch::query()->where('code', 'PST-001')->first();
         $doctor = Doctor::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch !== null) {
             $patient->visits()->updateOrCreate([

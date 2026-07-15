@@ -9,11 +9,14 @@ use App\Support\Api\ApiQueryBuilder;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class PatientApiController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', Patient::class);
+
         $paginator = ApiQueryBuilder::paginate(
             Patient::query(),
             $request,
@@ -26,8 +29,11 @@ class PatientApiController extends Controller
         return ApiResponse::paginated($paginator, PatientResource::class);
     }
 
-    public function show(Patient $patient): JsonResponse
+    public function show(string $patient): JsonResponse
     {
+        $patient = Patient::withoutGlobalScope('accessible_patient')->findOrFail($patient);
+        Gate::authorize('view', $patient);
+
         return ApiResponse::success(new PatientResource($patient), 'Data pasien berhasil diambil.');
     }
 }

@@ -5,8 +5,13 @@ namespace App\Http\Controllers\Master;
 use App\Enums\StockOpnameStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ApprovalRequest;
+use App\Models\PurchaseRequest;
+use App\Models\ReturnOrder;
 use App\Models\StockOpname;
 use App\Models\User;
+use App\Services\Foundation\ApprovalEngine;
+use App\Services\Master\PurchaseRequestService;
+use App\Services\Master\ReturnOrderService;
 use App\Services\Master\SaleService;
 use App\Services\Master\StockService;
 use DateTimeInterface;
@@ -33,6 +38,8 @@ class ApprovalController extends Controller
             'modules' => [
                 'inventory' => 'Persediaan',
                 'sales' => 'Penjualan',
+                'returns' => 'Retur',
+                'procurement' => 'Procurement',
             ],
         ]);
     }
@@ -67,6 +74,8 @@ class ApprovalController extends Controller
     public function approve(
         Request $request,
         ApprovalRequest $approvalRequest,
+        ReturnOrderService $returnOrderService,
+        PurchaseRequestService $purchaseRequestService,
         SaleService $saleService,
         StockService $stockService
     ): JsonResponse {
@@ -76,6 +85,26 @@ class ApprovalController extends Controller
         $validated = $request->validate([
             'approval_notes' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if ($this->isPurchaseRequestApproval($approvalRequest)) {
+            if (! $approvalRequest->approvable instanceof PurchaseRequest) {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Approval request tidak terhubung ke Permintaan Pembelian.',
+                ]);
+            }
+
+            $purchaseRequest = $purchaseRequestService->approve($approvalRequest->approvable, $request->user(), $validated['approval_notes'] ?? null, $approvalRequest);
+
+            return response()->json([
+                'message' => 'Approval Permintaan Pembelian berhasil diproses.',
+                'data' => [
+                    'approval' => $this->payload($approvalRequest->refresh()->load(['matrix', 'requester', 'approver'])),
+                    'purchase_request_id' => $purchaseRequest->id,
+                    'request_number' => $purchaseRequest->request_number,
+                    'status' => $purchaseRequest->status->value,
+                ],
+            ]);
+        }
 
         if ($this->isSaleApproval($approvalRequest)) {
             $sale = $saleService->approveSaleRequest($approvalRequest, $request->user(), $validated['approval_notes'] ?? null);
@@ -102,12 +131,32 @@ class ApprovalController extends Controller
             ]);
         }
 
+        if ($this->isCustomerReturnApproval($approvalRequest)) {
+            if (! $approvalRequest->approvable instanceof ReturnOrder) {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Approval request tidak terhubung ke Customer Return.',
+                ]);
+            }
+
+            $returnOrder = $returnOrderService->approve($approvalRequest->approvable, $request->user(), $validated['approval_notes'] ?? null);
+
+            return response()->json([
+                'message' => 'Approval Customer Return berhasil diproses.',
+                'data' => [
+                    'approval' => $this->payload($approvalRequest->refresh()->load(['matrix', 'requester', 'approver'])),
+                    'return_order_id' => $returnOrder->id,
+                    'return_number' => $returnOrder->return_number,
+                    'status' => $returnOrder->status->value,
+                ],
+            ]);
+        }
+
         throw ValidationException::withMessages([
             'approval_request' => 'Jenis approval belum memiliki workflow approve.',
         ]);
     }
 
-    public function reject(Request $request, ApprovalRequest $approvalRequest): JsonResponse
+    public function reject(Request $request, ApprovalRequest $approvalRequest, ReturnOrderService $returnOrderService, PurchaseRequestService $purchaseRequestService): JsonResponse
     {
         $this->authorizeApproval($request->user(), $approvalRequest);
         $this->ensurePending($approvalRequest);
@@ -115,6 +164,51 @@ class ApprovalController extends Controller
         $validated = $request->validate([
             'approval_notes' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if ($this->isPurchaseRequestApproval($approvalRequest)) {
+            if (! $approvalRequest->approvable instanceof PurchaseRequest) {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Approval request tidak terhubung ke Permintaan Pembelian.',
+                ]);
+            }
+
+            $purchaseRequest = $purchaseRequestService->reject(
+                $approvalRequest->approvable,
+                $request->user(),
+                $validated['approval_notes'] ?? 'Ditolak melalui Approval Center.',
+                $approvalRequest
+            );
+
+            return response()->json([
+                'message' => 'Permintaan Pembelian ditolak.',
+                'data' => [
+                    'approval' => $this->payload($approvalRequest->refresh()->load(['matrix', 'requester', 'approver'])),
+                    'purchase_request_id' => $purchaseRequest->id,
+                    'request_number' => $purchaseRequest->request_number,
+                    'status' => $purchaseRequest->status->value,
+                ],
+            ]);
+        }
+
+        if ($this->isCustomerReturnApproval($approvalRequest)) {
+            if (! $approvalRequest->approvable instanceof ReturnOrder) {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Approval request tidak terhubung ke Customer Return.',
+                ]);
+            }
+
+            $returnOrder = $returnOrderService->reject($approvalRequest->approvable, $request->user(), $validated['approval_notes'] ?? null);
+
+            return response()->json([
+                'message' => 'Approval Customer Return berhasil ditolak.',
+                'data' => [
+                    'approval' => $this->payload($approvalRequest->refresh()->load(['matrix', 'requester', 'approver'])),
+                    'return_order_id' => $returnOrder->id,
+                    'return_number' => $returnOrder->return_number,
+                    'status' => $returnOrder->status->value,
+                ],
+            ]);
+        }
 
         DB::transaction(function () use ($approvalRequest, $request, $validated): void {
             $approvalRequest->fill([
@@ -145,6 +239,7 @@ class ApprovalController extends Controller
     {
         return ApprovalRequest::query()
             ->with(['matrix:id,name,module,action,permission_name', 'requester:id,name,email', 'approver:id,name,email'])
+            ->accessibleTo($request->user())
             ->when($request->filled('status'), fn (Builder $query): Builder => $query->where('status', $request->string('status')->toString()))
             ->when($request->filled('module'), fn (Builder $query): Builder => $query->where('module', $request->string('module')->toString()))
             ->where(fn (Builder $query): Builder => $this->accessibleScope($query, $request->user()))
@@ -163,12 +258,24 @@ class ApprovalController extends Controller
             $query->orWhere('module', 'sales');
         }
 
+        if ($user->hasPermission('returns.approve')) {
+            $query->orWhere(fn (Builder $item): Builder => $item
+                ->where('module', 'returns')
+                ->whereIn('action', ['customer-return-pharmacist', 'customer-return-owner', 'purchase-return']));
+        }
+
+        if ($user->hasPermission('purchase-requests.approve')) {
+            $query->orWhere(fn (Builder $item): Builder => $item
+                ->where('module', PurchaseRequestService::APPROVAL_MODULE)
+                ->where('action', PurchaseRequestService::APPROVAL_ACTION));
+        }
+
         return $query;
     }
 
     private function authorizeAccess(?User $user): void
     {
-        abort_unless($user?->hasAnyPermission(['stocks.approve', 'sales.approve']), 403);
+        abort_unless($user?->hasAnyPermission(['stocks.approve', 'sales.approve', 'returns.approve', 'purchase-requests.approve']), 403);
     }
 
     private function authorizeApproval(?User $user, ApprovalRequest $approval): void
@@ -184,12 +291,41 @@ class ApprovalController extends Controller
             return false;
         }
 
+        if (! $approval->isAccessibleTo($user)) {
+            return false;
+        }
+
         if ($approval->module === 'inventory' && in_array($approval->action, ['stock-minus', 'stock-adjustment'], true)) {
             return $user->hasPermission('stocks.approve');
         }
 
         if ($approval->module === 'sales') {
             return $user->hasPermission('sales.approve');
+        }
+
+        if ($this->isCustomerReturnApproval($approval)) {
+            if ($approval->approvable instanceof ReturnOrder && (int) $approval->approvable->created_by === (int) $user->id) {
+                return false;
+            }
+
+            if ($user->isSuperAdmin() && $user->hasPermission('returns.approve')) {
+                return true;
+            }
+
+            return app(ApprovalEngine::class)->canApprove($user, $approval->module, $approval->action);
+        }
+
+        if ($approval->module === 'returns') {
+            return $user->hasPermission('returns.approve');
+        }
+
+        if ($this->isPurchaseRequestApproval($approval)) {
+            if ($approval->approvable instanceof PurchaseRequest && (int) $approval->approvable->requested_by === (int) $user->id) {
+                return false;
+            }
+
+            return $user->hasPermission('purchase-requests.approve')
+                && app(ApprovalEngine::class)->canApprove($user, $approval->module, $approval->action);
         }
 
         return false;
@@ -210,6 +346,18 @@ class ApprovalController extends Controller
             ['inventory', 'stock-minus'],
             ['sales', 'prescription-product'],
         ], true);
+    }
+
+    private function isCustomerReturnApproval(ApprovalRequest $approval): bool
+    {
+        return $approval->module === 'returns'
+            && in_array($approval->action, ['customer-return-pharmacist', 'customer-return-owner'], true);
+    }
+
+    private function isPurchaseRequestApproval(ApprovalRequest $approval): bool
+    {
+        return $approval->module === PurchaseRequestService::APPROVAL_MODULE
+            && $approval->action === PurchaseRequestService::APPROVAL_ACTION;
     }
 
     /**
@@ -251,6 +399,17 @@ class ApprovalController extends Controller
             'patient_id' => 'Pasien ID',
             'prescription_id' => 'Resep ID',
             'paid_amount' => 'Nominal Bayar',
+            'return_number' => 'Nomor Retur',
+            'return_amount' => 'Total Retur',
+            'exchange_amount' => 'Total Exchange',
+            'difference_amount' => 'Selisih',
+            'approval_amount' => 'Nominal Approval',
+            'current_stage' => 'Tahap Approval',
+            'request_number' => 'Nomor PR',
+            'warehouse_id' => 'Gudang ID',
+            'product_count' => 'Jumlah Produk',
+            'total_quantity' => 'Total Qty',
+            'estimated_value' => 'Nilai Estimasi',
         ] as $key => $label) {
             if (array_key_exists($key, $payload) && filled($payload[$key])) {
                 $rows[] = ['label' => $label, 'value' => (string) $payload[$key]];
@@ -291,6 +450,8 @@ class ApprovalController extends Controller
         return [
             'inventory' => 'Persediaan',
             'sales' => 'Penjualan',
+            'returns' => 'Retur',
+            'procurement' => 'Procurement',
         ][$module] ?? str($module)->headline()->toString();
     }
 
@@ -302,6 +463,10 @@ class ApprovalController extends Controller
             'sales.prescription-product' => 'Produk Wajib Resep',
             'sales.large-discount' => 'Diskon Besar',
             'sales.void' => 'Void Transaksi',
+            'returns.customer-return-pharmacist' => 'Customer Return - Approval Apoteker',
+            'returns.customer-return-owner' => 'Customer Return - Approval Owner',
+            'returns.purchase-return' => 'Retur Pembelian',
+            'procurement.purchase-request' => 'Permintaan Pembelian',
         ][$module.'.'.$action] ?? str($action)->replace('-', ' ')->headline()->toString();
     }
 

@@ -1,5 +1,285 @@
 # Project Implementation Summary
 
+## Validation 2026-07-14 - ERP-CON-001
+
+- Validation-only concurrency certification; no implementation change.
+- 150 parallel attempts on disposable MySQL; Critical 0, High 11, Medium 1.
+- 9 unhandled exceptions, duplicate financial/stock side effects, lost PR update,
+  and Supplier Return over-allocation were reproduced.
+- Negative stock/outstanding, orphan, duplicate official number, and movement
+  arithmetic mismatch remain zero.
+- Focused serial regression: 106 tests / 1050 assertions / PASS.
+- Final status: **FAIL / GO-LIVE HOLD** pending remediation and recertification.
+
+## Validation 2026-07-14 - ERP-CERT-001
+
+- Validation-only certification; no implementation change.
+- Full regression 395 / 3019 PASS and 406 read-only integrity checks PASS.
+- Business, financial, inventory, dashboard, reporting, export, and performance AAD
+  remain stable.
+- High systemic branch authorization defect reproduced on API and non-procurement
+  branch-owned modules, including cross-branch Sale/Stock/Financial impact.
+- Medium API authentication lifecycle gap remains open.
+- Final status: GO-LIVE HOLD and feature freeze continues for blocker remediation.
+
+## Update 2026-07-14 - ERP-PATCH-002 Enterprise ERP Business Quality Closure
+
+Implemented:
+
+- Enforced active medicine/supplier invariants across PR, PO, POS, preview, API
+  catalog, and direct service boundaries while preserving historical reads.
+- Rejected non-good and expired-at-receipt items before Goods Receipt or inventory
+  mutation, and aligned operational stock queries across dashboard/report surfaces.
+- Enforced locked Return Order subtotal as the Credit Note source ceiling.
+- Added explicit synchronous PDF limit of 2,000 data rows and retained complete XLSX
+  export for large datasets without silent truncation.
+
+Guardrail:
+
+- Existing workflows, approval, audit, financial posting, API schema, service
+  signatures, and engines remain compatible.
+- No database structure, migration, data migration, or new engine.
+
+Verification:
+
+    ERP-PATCH-002: 6 passed (84 assertions)
+    Affected focused regression: 95 passed, 0 failure
+    Full regression: 395 passed (3019 assertions), 0 failure
+    MySQL integrity: 35 checks, 0 anomaly
+    Migration: 67 ran, 0 pending
+    Build, Blade, Composer: PASS
+    Status: PASS / CLOSED / READY FOR ERP-CERT-001
+
+## Update 2026-07-13 - ERP-PATCH-001 Final Certification Blocker Resolution
+
+Implemented:
+
+- Added `purchasing` as a protected system role using the existing Role and Permission
+  models, pivots, middleware, Gate, Policy, branch scope, and seeder flow.
+- Synchronized 27 existing permissions for procurement operations and supporting
+  readonly master access.
+- Preserved approval segregation for PR, Supplier Invoice, and Return, and denied all
+  payment, financial, access-governance, setting, and audit-management permissions.
+- Finalized Rack, Tax, and Payment Method as Accepted Existing Design.
+
+Guardrail:
+
+- Additive role only; existing role matrices are unchanged.
+- No business rule, workflow, approval matrix, financial, inventory, API, route,
+  service, policy, database, migration, or engine change.
+
+Verification:
+
+    RolePermissionTest: 13 passed (75 assertions)
+    Master and role regression: 45 passed (270 assertions)
+    Full regression: 389 passed (2935 assertions)
+    Master integrity: 24 checks, 0 anomaly
+    Chromium: 12 desktop/mobile combinations PASS, clean logs
+    Status: PASS / CLOSED / READY FOR ERP-CERT-001
+
+## Update 2026-07-13 - POS-PATCH-001E Enterprise POS Mode Final Edition
+
+Implemented:
+
+- POS shell dengan collapsed icon sidebar, compact header, sticky toolbar, Product 60 / Cart 40, horizontal Summary, fixed action bar, collapsed History drawer, dan Operational Information read-only.
+- Adaptive Product Cards dan compact Cart controls tanpa page horizontal overflow.
+- Dedicated v1.3.25 rollback snapshot.
+
+Guardrail:
+
+- Presentation layer only; Sale JavaScript, backend, database, data contract, dan seluruh business behavior tetap unchanged.
+- Tidak dibuat server-side draft, daily aggregate, near-expiry rule, atau engine baru.
+
+Verification:
+
+    42 passed (318 assertions)
+    Focused SaleTest: 14 passed (92 assertions)
+    Four desktop responsive browser viewports: PASS
+    Product add, sidebar, and History interactions: PASS
+    Quality gates: PASS
+    Baseline: v1.3.26 / Enterprise POS Mode Final Edition
+
+## Update 2026-07-12 - POS-PATCH-001D Next Generation Pharmacy POS Workspace V2
+
+Implemented:
+
+- Seven-area cashier workspace, eight-entry toolbar, modern product cards, dominant Cart, separated Summary/Payment, compact History, and read-only Operational Information.
+- POS-only first-surface cleanup, no-horizontal-overflow controls, 1199px stacking, and mobile transaction cards.
+- Dedicated v1.3.24 rollback snapshot.
+
+Guardrail:
+
+- Presentation layer only; Sale JavaScript, backend, data contracts, and business behavior remain unchanged.
+- Unsupported daily aggregates and date/event controls were not fabricated.
+
+Verification:
+
+    42 passed (312 assertions)
+    Focused SaleTest: 14 passed (86 assertions)
+    Six responsive browser viewports: PASS
+    Quality gates: PASS
+    Baseline: v1.3.25 / UI Generation 2.0
+
+## Update 2026-07-12 - POS-PATCH-001C Final Enterprise Workspace
+
+Implemented:
+
+- Native-anchor command bar, Product 30 / Cart 70, and Payment 25 / Summary 25 / History 50 final workspace.
+- Equal lower-panel heights, responsive stacking, and dedicated rollback snapshot.
+
+Guardrail:
+
+- Presentation layer only; Sale JavaScript and backend behavior remain unchanged.
+
+Verification:
+
+    42 passed (304 assertions)
+    Quality gates: PASS
+    Baseline: v1.3.24
+
+## Update 2026-07-12 - POS-PATCH-001B Balanced Enterprise Workspace
+
+Implemented:
+
+- Balanced 4:8 Product/Cart and Payment/History grid with equal stable panel heights.
+- Responsive stacking and dedicated rollback snapshot.
+
+Guardrail:
+
+- Layout only; Sale JavaScript and backend behavior remain unchanged.
+
+Verification:
+
+    42 passed (303 assertions)
+    Quality gates: PASS
+    Baseline: v1.3.23
+
+## Update 2026-07-12 - POS-PATCH-001A Opsi F Layout Override
+
+Implemented:
+
+- Two-column Product/Cart workspace, full-width Checkout band, and collapsed bottom Transaction History panel.
+- Dedicated rollback snapshot before the layout override.
+
+Guardrail:
+
+- Layout only; Sale JavaScript and backend behavior remain unchanged.
+
+Verification:
+
+    42 passed (302 assertions)
+    Quality gates: PASS
+    Baseline: v1.3.22
+
+## Update 2026-07-12 - POS-PATCH-001 Enterprise Point of Sale Workspace Redesign
+
+Implemented:
+
+- Cashier-first POS workspace, operational header, dominant Grand Total, primary BAYAR action, improved empty state, and responsive grid.
+- Rollback snapshot for POS Blade, JavaScript, and CSS.
+
+Guardrail:
+
+- Presentation layer only. Sale JavaScript remains byte-for-byte identical; backend and business implementation are unchanged.
+
+Verification:
+
+    42 passed (300 assertions)
+    Focused SaleTest: 14 passed (74 assertions)
+    Baseline: v1.3.21
+
+## Update 2026-07-12 - UX-PATCH-003 Guided UX, Smart Notification & Final Bug Hunting
+
+Implemented:
+
+- Global form/relation guidance, page information, smart terminology, status descriptions, and localized transaction labels.
+- Read-only operational notifications and Cash reminders using existing permissions, routes, and models.
+- Permission-aware dashboard summary for today's operations and Outstanding Receive.
+
+Guardrail:
+
+- No business rule, workflow, service, engine, API, route, database, or migration change.
+
+Verification:
+
+    121 passed (936 assertions)
+    Quality gates: PASS
+    Baseline: v1.3.20
+
+## Update 2026-07-12 - PR-PATCH-001 Enterprise Hardening & Go-Live Preparation
+
+Implemented:
+
+- Global DataTable empty/loading/error experience, AJAX progress, disabled/loading submit buttons, and duplicate mutation protection.
+- Indonesian validation messages, consistent toast/confirmation behavior, modal keyboard focus, friendly error pages, and notification center.
+- RBAC, audit, document, performance, and go-live environment review with explicit deployment actions.
+
+Guardrail:
+
+- Existing business rules, workflow, database, API, service, engine, policy, and transaction architecture are unchanged.
+
+Verification:
+
+    132 passed (1112 assertions)
+    Application hardening: PASS
+    Final UAT readiness: YES
+
+## Update 2026-07-12 - UX-PATCH-002 Enterprise UI Modernization & Operational Bug Fix
+
+Implemented:
+
+- Modern Master Product grouping, Purchase Detail operational sections, POS history access, Credit Note KPI type formatting, registration synchronization, and auto-populated Credit Note Reference.
+- Localized nominal submission reuses `App.numeric` raw values and preserves `200000` correctly.
+
+Guardrail:
+
+- No migration, database, API, business rule, workflow, engine, controller, or service architecture change.
+
+Verification:
+
+    MedicineTest, PurchaseTest, SaleTest, CreditNoteTest,
+    ReturnOrderTest, ImportExportTest, AnalyticsTest:
+    75 passed (638 assertions)
+
+## Update 2026-07-11 - BA-SUP-001 Supplier 360
+
+Implemented:
+
+- Supplier 360 combines supplier master, Purchase, Goods Receive, Supplier Return, Credit Note, Supplier Debt, Payment, report, and analytics data.
+- Performance coverage includes total purchase, return rate, lead time, delivery accuracy, top product, return reason, debt, credit, and documents.
+- Timeline shows Purchase, Goods Receive, Supplier Return, Credit Note, Supplier Debt, and Payment activity.
+- Business Insight and Recommendation are rule-based, explainable, read-only, and suggestion-only.
+- Permission-aware quick actions reuse existing workflows.
+
+Guardrail:
+
+- No workflow, business rule, approval, settlement, inventory, financial posting, reporting, BI, migration, summary table, automation, or new engine change.
+
+Verification:
+
+    PurchaseTest, CreditNoteTest, SupplierDebtTest, ReturnOrderTest,
+    AnalyticsTest, ReportTest, SupplierAccountStatementTest:
+    66 passed (640 assertions)
+
+## Update 2026-07-11 - CN-PATCH-001 Credit Note Registration UX & Auto Population
+
+Implemented:
+
+- Credit Note registration reuses Supplier Return data for supplier, return, purchase, goods receipt, item, quantity, reason, value, outstanding, and status.
+- Credit Note value is filled from return value but remains editable.
+- Readonly summary card, optional field helper text, number preview, amount warning, balance information, and modern modal grouping are available.
+- Number preview is read-only and does not advance the existing document sequence.
+
+Guardrail:
+
+- No business rule, lifecycle, ledger, settlement, supplier debt, financial posting, audit, reporting, API contract, migration, or new engine change.
+
+Verification:
+
+    CreditNoteTest, ReturnOrderTest, SupplierDebtTest, ReportTest: 35 passed (338 assertions)
+    PHP lint: PASS
+    JavaScript parse check: PASS
+
 ## 1. Project Overview
 
 | Item | Keterangan |
@@ -9,10 +289,270 @@
 | Framework | Laravel |
 | Tujuan Sistem | Mengelola operasional apotek dan klinik multi cabang dari master data, penjualan, pembelian, persediaan, pelayanan klinik, keuangan, approval, reporting, audit, hingga receipt printing. |
 | Status Pengembangan | Implementasi enterprise internal sudah tersedia dan lulus regresi terakhir. |
-| Last Update | 2026-07-09 |
+| Last Update | 2026-07-11 |
 | Sumber Audit | Source code aplikasi: migration, model, controller, service, request validation, policy, middleware, route, Blade, JavaScript module, seeder, config, test, dan dokumentasi internal. |
 
 Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan roadmap sebagai fitur selesai. Fitur yang belum penuh diberi status parsial atau dicatat sebagai future improvement.
+
+## Update 2026-07-11 - UX-PATCH-001 Enterprise User Experience
+
+Implemented:
+
+- Existing application shell now provides page description, purpose, guided steps, tips, notes, quick links, Help Panel, and route-aware onboarding.
+- Shared presentation styles provide consistent spacing, focus, tooltip, helper, relation-note, disabled-state, and responsive behavior.
+- Friendly Indonesian validation/server feedback is applied at the shared JavaScript presentation boundary.
+- Sales uses the existing active cash session data and displays a reminder-only empty-cash state pointing to Kas and Shift.
+- Credit Note Supplier exposes a visible filtered summary bar synchronized with the existing DataTable footer and adds relation/ledger/helper context.
+
+Guardrail:
+
+- Presentation layer only.
+- No business rule, workflow, approval, governance, settlement, inventory, financial, audit, reporting, BI, API, database, migration, or engine change.
+
+Verification:
+
+```text
+Required regression: 59 passed (480 assertions)
+Build and view cache: PASS
+JavaScript parse check: PASS
+Browser desktop/mobile verification: PASS
+```
+
+## Update 2026-07-11 - BA-CR-008 Customer Return Dashboard & Business Intelligence
+
+Implemented:
+
+- Customer Return Executive Dashboard tersedia di existing Analytics page.
+- Executive summary menampilkan Total Customer Return, Total Exchange, Total Return Value, Total Exchange Value, Net Sales Impact, Return Rate, Completed Return, Pending Return, dan Rejected Return.
+- Trend Customer Return, Exchange, dan Return Value tersedia dengan grouping daily, weekly, monthly, dan yearly.
+- Top Product, Top Master Return Reason, Top Cashier, dan Top Branch completion rate tersedia.
+- Operational KPI menggunakan ulang Customer Return Aging KPI existing.
+- Executive Insight dan Recommendation bersifat rule-based, explainable, read-only, dengan evidence dan confidence.
+- Heatmap tersedia berdasarkan day, hour, dan branch.
+- Comparison bulan berjalan versus bulan sebelumnya tersedia untuk return count, return value, completion rate, dan approval SLA.
+- Filter tersedia untuk period, branch, cashier, pharmacist, product, reason, dan status.
+- Existing ImportExportService memuat data Customer Return pada target dashboard dan business-intelligence.
+- Existing ReportRegistry mencatat `analytics.customer-returns.dashboard` dan `analytics.customer-returns.insights`.
+- Existing AuditTrailService mencatat preview dashboard, generate insight, dan export.
+
+Guardrail:
+
+- Read only.
+- No automation.
+- No prediction.
+- No AI/ML.
+- No transaction, workflow, lifecycle, approval, inspection, settlement, inventory, financial, document, atau Enterprise Core change.
+- No DashboardEngine, BusinessIntelligenceEngine, RecommendationEngine, AnalyticsEngine, summary table, permanent cache, atau migration baru.
+- Existing `AnalyticsService`, `ReportService`, `ReturnOrderService`, `AuditTrailService`, `ReportRegistry`, dan `ImportExportService` digunakan ulang.
+
+## Update 2026-07-11 - BA-CR-PATCH-001 Customer Return Operational KPI Aging
+
+Implemented:
+
+- Customer Return Aging Summary ditambahkan ke existing report page.
+- Waiting Approval, Waiting Inspection, Waiting Inventory Posting, Waiting Completion, Completed Hari Ini, dan Completed Minggu Ini dihitung dari status/timestamp existing.
+- Operational KPI menghitung Average Approval Time, Average Inspection Time, Average Inventory Posting Time, dan Average Completion Time.
+- Summary card menampilkan Waiting Approval, Waiting Inspection, Waiting Completion, dan Average Resolution Time.
+- SLA sederhana tersedia dengan bucket `< 1 Hari`, `1-3 Hari`, dan `> 3 Hari`.
+- Breakdown tersedia berdasarkan Status, Cabang, Kasir, dan Apoteker.
+- Filter Apoteker ditambahkan pada Customer Return reporting.
+- Customer Return Excel/PDF export memuat Aging Summary, Aging KPI, SLA, dan breakdown.
+- Report Registry menambahkan `reports.customer-returns.aging`.
+- Audit Trail existing mencatat generated, previewed, dan exported.
+
+Guardrail:
+
+- Read only.
+- No business rule change.
+- No workflow change.
+- No lifecycle change.
+- No approval change.
+- No inspection change.
+- No settlement change.
+- No inventory change.
+- No financial change.
+- No document change.
+- No engine, scheduler, summary table, permanent cache, atau migration baru.
+- Existing `ReportService`, `ReturnOrderService`, `AuditTrailService`, `ReportRegistry`, dan `ImportExportService` digunakan ulang.
+
+## Update 2026-07-10 - BA-CR-006 Customer Return Governance & Lifecycle Validation
+
+Implemented:
+
+- Customer Return lifecycle governance ditambahkan melalui existing `ReturnOrderService`.
+- Transisi lifecycle resmi divalidasi dari Draft sampai Completed.
+- Completed, Rejected, dan Cancelled diperlakukan sebagai terminal state.
+- Inspection tidak bisa dimulai sebelum approval selesai.
+- Inventory posting tidak bisa dijalankan sebelum inspection siap diselesaikan.
+- Duplicate inventory posting diblokir dan diaudit.
+- Status Completed hanya diberikan setelah settlement, approval, inspection, inventory posting, dan final inspection DMS document terpenuhi.
+- Official Customer Return Note dan Exchange Settlement Note diblokir sampai lifecycle Completed dan tanpa governance warning.
+- Return UI menampilkan governance badge, warning list, dan warning timeline.
+- Quick action dokumen resmi Customer Return hanya tampil ketika governance mengizinkan.
+- Audit trail mencatat invalid transition, duplicate posting, invalid inspection, invalid approval, dan governance validation failed.
+
+Guardrail:
+
+- No `GovernanceEngine`.
+- No `ValidationEngine`.
+- No `WorkflowEngine`.
+- No `StateMachine`.
+- No `RuleEngine`.
+- Existing `ReturnOrderService`, `ReturnOrderPolicy`, `PolicyEngine`, `ApprovalEngine`, `AuditTrailService`, `DocumentRegistryService`, `ReceiptService`, dan `PrintController` digunakan ulang.
+- Supplier Return, Credit Note, Supplier Account Statement, BA-PATCH-000, BA-CR-001 sampai BA-CR-005, dan BA-CR-007 tetap kompatibel.
+
+## Update 2026-07-10 - BA-CR-007 Customer Return Reporting & Net Sales Impact
+
+Implemented:
+
+- Customer Return reporting layer tersedia di halaman report existing.
+- Tab laporan tersedia untuk Summary, Detail, Exchange, Net Sales, Kasir, Produk, Reason, dan Status.
+- Summary card menampilkan total customer return, total exchange, net sales impact, return percentage, completed return, dan pending return.
+- Detail report menampilkan return number, date, customer, cashier, pharmacist, status, settlement, inspection, dan document status.
+- Exchange report menampilkan old goods, new goods, return total, exchange total, difference, dan settlement status.
+- Net Sales Impact menggunakan aturan `Net Sales = Sales - Customer Return`.
+- Nilai net sales memakai existing financial record classification bila tersedia dan tidak membuat financial calculation engine baru.
+- Report Kasir, Produk, Master Return Reason, dan Status Lifecycle tersedia dari existing report page.
+- Filter report tersedia untuk period, branch, cashier, customer, product, status, dan return reason.
+- Customer Return report export tersedia dalam CSV, Excel, dan PDF melalui permission export report existing.
+- Existing `ReportRegistry` mencatat generation untuk Customer Return detail dan tab reporting.
+- Existing `AuditTrailService` mencatat report generated, previewed, dan exported.
+
+Guardrail:
+
+- No `ReportEngine`.
+- No `AnalyticsEngine`.
+- No `ExportEngine`.
+- No `DashboardEngine`.
+- No new database table.
+- Existing `ReportService`, `ReportRegistry`, `AuditTrailService`, `ImportExportService`, `ReportController`, DataTables, Blade report page, dan export governance digunakan ulang.
+- Supplier Return, Credit Note, Supplier Account Statement, BA-PATCH-000, dan BA-CR-001 sampai BA-CR-006 tetap kompatibel.
+
+## Update 2026-07-10 - BA-CR-005 Customer Return Document & Signature Management
+
+Implemented:
+
+- Official Customer Return Note melalui `ReceiptService::CUSTOMER_RETURN_NOTE`.
+- Official Exchange Settlement Note melalui `ReceiptService::EXCHANGE_SETTLEMENT_NOTE`.
+- Nomor dokumen resmi CRN/ESN dibuat melalui existing `DocumentNumberService`.
+- Nomor dokumen disimpan stabil di `return_orders.customer_return_note_number` dan `return_orders.exchange_settlement_note_number`.
+- Dokumen Customer Return menampilkan nomor dokumen, tanggal, return number, sales invoice, customer, kasir, apoteker, item retur, item exchange, settlement, approval, inspection, dan signature block.
+- Signature menggunakan existing `document_signatures`; Customer, Apoteker, dan Owner conditional ditampilkan sesuai proses yang terjadi.
+- Existing `PrintController` mendukung preview, print activity, PDF, Excel governance, dan reprint untuk dokumen baru.
+- Existing `DocumentRegistryService` mendaftarkan dokumen, storage path PDF, versioning immutable, metadata template, dan print history.
+- Audit trail mencatat Customer Return Document Generated, Previewed, Printed, Exported PDF, dan Reprinted.
+- Return UI menyediakan quick action Customer Return Note dan Exchange Settlement Note.
+
+Guardrail:
+
+- No `DocumentEngine`.
+- No `PDFEngine`.
+- No `PrintEngine`.
+- No `SignatureEngine`.
+- No `ReceiptEngine` baru.
+- No `TemplateEngine`.
+- Existing `ReceiptService`, `PrintController`, `DocumentRegistryService`, `DocumentTemplateService`, `DocumentNumberService`, `DocumentSignature`, dan `AuditTrailService` digunakan ulang.
+- Supplier Return, Credit Note, Supplier Account Statement, BA-PATCH-000, dan BA-CR-001 sampai BA-CR-004 tetap kompatibel.
+
+## Update 2026-07-10 - BA-CR-004 Customer Return Inspection & Stock Disposition
+
+Implemented:
+
+- Customer Return approved tidak lagi langsung menaikkan stok.
+- Customer Return approved masuk Waiting Inspection melalui `inspection_status`.
+- Inspection dapat dimulai dan diselesaikan dari existing Return module.
+- Inspection dilakukan per item dengan result `LAYAK_JUAL`, `KARANTINA`, atau `MUSNAH`.
+- `LAYAK_JUAL` melakukan stock posting melalui existing `InventoryEngine`.
+- `KARANTINA` melakukan stock posting ke warehouse/lokasi existing yang dipilih.
+- `MUSNAH` mencatat disposition tanpa penghapusan stok langsung.
+- Customer Return menjadi Completed setelah inspection dan inventory posting selesai.
+- Inspection snapshot, disposition summary, notes, attachments, inspector, dan inventory posting metadata disimpan.
+- Existing `DocumentRegistryService` mendaftarkan metadata dokumen inspection.
+- Return UI menampilkan Inspection Card, disposition summary, item result, disposition, dan note.
+- Audit trail mencatat inspection started, inspection updated, inspection completed, item returned to stock, item quarantined, dan item destroyed.
+
+Guardrail:
+
+- No `InspectionEngine`.
+- No `StockDispositionEngine`.
+- No new `InventoryEngine`.
+- No new `WarehouseEngine`.
+- No `QualityControlEngine`.
+- Existing `ReturnOrderService`, `InventoryEngine`, `AuditTrailService`, `PolicyEngine`, dan `DocumentRegistryService` digunakan ulang.
+- Supplier Return business rule tetap tidak berubah.
+
+## Update 2026-07-10 - BA-CR-003 Customer Return Approval Workflow
+
+Implemented:
+
+- Customer Return dibuat sebagai Draft dan harus disubmit sebelum approval.
+- Submit Customer Return mengubah status ke Submitted lalu Waiting Pharmacist Approval.
+- Existing `ApprovalEngine` dan Approval Matrix digunakan ulang untuk approval apoteker dan owner.
+- Apoteker dapat approve/reject tahap Waiting Pharmacist Approval.
+- Jika approval amount <= owner threshold, approval apoteker langsung final menjadi Approved.
+- Jika approval amount > owner threshold, workflow berpindah ke Waiting Owner Approval.
+- Owner dapat approve/reject tahap Waiting Owner Approval.
+- Creator tidak dapat approve Customer Return miliknya sendiri.
+- System Setting baru: `customer_return_requires_pharmacist`, `customer_return_requires_owner`, dan `customer_return_owner_threshold`.
+- Return UI menampilkan Approval Timeline, Approval Status Badge, Current Approver, Approval Progress, dan Approval History.
+- Return dashboard menampilkan Waiting Pharmacist Approval, Waiting Owner Approval, Approved Today, dan Rejected Today.
+- Audit trail mencatat submitted, waiting pharmacist approval, pharmacist approved, waiting owner approval, owner approved, rejected, dan cancelled.
+
+Guardrail:
+
+- No `CustomerReturnApprovalEngine`.
+- No `WorkflowEngine`.
+- No replacement `ApprovalEngine`.
+- No `NotificationEngine`.
+- No `RuleEngine`.
+- Existing `ReturnOrderService`, `ApprovalEngine`, `ReturnOrderPolicy`, `PolicyEngine`, `AuditTrailService`, dan `SystemSettingService` digunakan ulang.
+- Supplier Return business rule tetap tidak berubah.
+- Inspection dan stock disposition tetap out of scope BA-CR-003.
+
+## Update 2026-07-10 - BA-CR-002 Exchange Settlement & Difference Handling
+
+Implemented:
+
+- Customer Return tetap exchange-oriented dan wajib memiliki source Sale serta Exchange Sale.
+- Exchange Sale divalidasi paid, valid, tidak void/cancel, cabang sama, dan pasien sama ketika source Sale memiliki pasien.
+- Return Total, Exchange Total, Difference, Difference Type, Settlement Status, Settlement Date, Notes, dan settlement snapshot disimpan di `return_orders`.
+- Difference type: `MORE_EXPENSIVE`, `CHEAPER`, dan `EQUAL`.
+- Settlement status: `pending`, `balanced`, `additional_payment_required`, `refund_difference`, `completed`, dan `cancelled`.
+- More expensive exchange dicatat sebagai difference payment melalui existing `FinancialRecordingService`.
+- Cheaper exchange dicatat sebagai refund difference tanpa auto refund.
+- Equal exchange menjadi balanced.
+- Return UI menampilkan Exchange Summary Card dan detail settlement.
+- Customer Return Note menampilkan returned items, exchange items, difference, dan settlement status.
+- Audit trail mencatat exchange created, settlement calculated, difference payment, difference refund recorded, dan settlement completed.
+
+Guardrail:
+
+- No `CustomerReturnEngine`.
+- No `ExchangeEngine`.
+- No `RefundEngine`.
+- No new financial/report/document engine.
+- Existing `SaleService`, `FinancialRecordingService`, `TaxEngine`, `AuditTrailService`, `PolicyEngine`, dan receipt/document foundation digunakan ulang.
+- Inventory flow dan Supplier Return business rule tetap tidak berubah.
+
+## Update 2026-07-10 - BA-CR-001 Customer Return Eligibility & Same-Day Policy
+
+Implemented:
+
+- Customer Return source invoice eligibility validation in existing `ReturnOrderService`.
+- Paid/not voided invoice enforcement for `ReturnOrderType::Sale`.
+- Configurable same-day/window policy through System Setting and existing `PolicyEngine`.
+- Structured Customer Return checklist: invoice, receipt, packaging, seal, box, accessories/components.
+- Master Return Reason enforcement for Customer Return items.
+- Customer Return Eligibility Card in existing Return UI.
+- Eligibility/checklist snapshot persisted on `return_orders`.
+- Audit trail for eligibility checked, checklist completed, eligibility failed, invoice validation failed, and same-day validation failed.
+
+Guardrail:
+
+- No `CustomerReturnEngine`.
+- No `ExchangeEngine`.
+- No architecture change.
+- Supplier Return business rule remains unchanged.
 
 ## 2. Project Statistics
 
@@ -24,15 +564,15 @@ Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan r
 | Pending Module | 0 |
 | Partial Module | 1 |
 | Total Route | 375 |
-| Total Migration | 59 |
+| Total Migration | 64 |
 | Total Model | 85 |
 | Total Controller | 61 |
 | Total Service | 54 |
 | Total Policy | 38 |
-| Total Feature Test File | 50 |
+| Total Feature Test File | 51 |
 | Total Unit Test File | 2 |
 | Total Seeder | 22 |
-| Regression Test Terakhir | PASS, full backend suite 317 tests / 1938 assertions |
+| Regression Test Terakhir | PASS, BA-CR-008 targeted regression 38 tests / 348 assertions |
 | Frontend Build Terakhir | PASS, dengan warning chunk size Vite |
 | Production Ready | YES, dengan catatan deployment environment tetap harus dikonfigurasi sesuai server produksi. |
 
@@ -45,8 +585,8 @@ Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan r
 | 3 | Role & Permission | Completed | 100% | RBAC, permission matrix, middleware permission, role policy. |
 | 4 | Branch Management | Completed | 100% | Master cabang, status cabang, operating hour. |
 | 5 | System Setting & Backup | Completed | 100% | Pengaturan sistem, format, policy default, backup dan restore. |
-| 6 | Dashboard | Completed | 100% | Dashboard operasional dengan statistik dan widget. |
-| 7 | Analytics | Completed | 100% | Ringkasan analitik, chart, data performa, dan insight operasional. |
+| 6 | Dashboard | Completed | 100% | Dashboard operasional dengan statistik, widget, dan monitoring Customer Return. |
+| 7 | Analytics | Completed | 100% | Ringkasan analitik, chart, data performa, Customer Return executive dashboard, dan insight operasional. |
 | 8 | Audit Trail & Login History | Completed | 100% | Audit activity dan riwayat login. |
 | 9 | Master Product / Medicine | Completed | 100% | Produk/obat, harga, pajak, margin mode, multi satuan, stok awal, barcode. |
 | 10 | Product Supporting Master | Completed | 100% | Kategori, group, manufacturer, dosage form, satuan, konversi satuan. |
@@ -77,7 +617,7 @@ Dokumen ini adalah ringkasan implementasi aktual. Isi dokumen tidak menyatakan r
 | 35 | Shift Management | Completed | 100% | Shift dan shift session. |
 | 36 | Attendance | Completed | 100% | Absensi, request attendance, status approval. |
 | 37 | Membership & Loyalty | Completed | 100% | Level membership, membership pasien, histori, loyalty point. |
-| 38 | Reporting & Import Export | Completed | 100% | Laporan operasional, Supplier Account Statement, universal export list/detail, import master data. |
+| 38 | Reporting & Import Export | Completed | 100% | Laporan operasional, Customer Return net sales report, Customer Return dashboard/BI export, Supplier Account Statement, universal export list/detail, import master data. |
 | 39 | Receipt & Printing Engine | Completed | 100% | Preview, HTML, PDF, active-template Excel download, network print, printer status, reprint, print activity. |
 | 40 | REST API v1 | Partial | 70% | Auth API dan endpoint read untuk dokter, obat, pasien, penjualan, stok; belum seluruh modul memiliki write API. |
 | 41 | Production Readiness & Health Check | Completed | 95% | Health/readiness endpoint, backup, security middleware, index migration; final server setup tetap bergantung environment. |
@@ -1222,6 +1762,9 @@ Fitur tersedia:
 - Import/export master data.
 - Import targets untuk data utama seperti pasien, supplier, dan medicine.
 - Universal export list/detail untuk target procurement, receiving, supplier return, credit note, supplier debt, supplier account statement, report registry, document registry, BI, dan dashboard.
+- Sales report gross/Customer Return/net sales columns.
+- Customer Return Report by cashier, product, reason, settlement, status, inspection, and CSV export.
+- Customer Return dashboard and business intelligence Excel/PDF export through existing ImportExportService.
 
 Business rule:
 
@@ -1519,6 +2062,7 @@ Rekomendasi lanjutan, bukan fitur yang diklaim selesai:
 | Production Readiness | Health check, backup, security middleware, production config, regression testing, documentation. |
 | Receipt Engine Revision | Single receipt engine, PDF/browser/network print, print history, status, reprint, layout optimization. |
 | EDD-001 Alignment | Master product and pricing engine documentation aligned with backend simulation endpoint, margin mode, and cost reference quick actions. |
+| BA-PR-001 | Goods Receiving Exception & Delivery Reconciliation: over delivery confirmation, under delivery outstanding, supplier return shortcut, reconciliation/report/dashboard KPI, no workflow change, no migration, no new engine. |
 
 ## 13. Implementation Summary
 

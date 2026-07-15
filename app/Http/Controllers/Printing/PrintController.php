@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Printing;
 
+use App\Enums\ReturnOrderType;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentRegistry;
+use App\Models\ReturnOrder;
+use App\Services\Master\AuditTrailService;
 use App\Services\Master\DocumentRegistryService;
 use App\Services\Master\DocumentTemplateService;
+use App\Services\Master\ReturnOrderService;
 use App\Services\Printing\ReceiptService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +38,8 @@ class PrintController extends Controller
     {
         $document = $receiptService->document($type, $id, $this->printOptions($request));
         $this->authorizeDocument($document);
-        $this->registerDocument($request, $receiptService, $documentRegistryService, $document);
+        $registry = $this->registerDocument($request, $receiptService, $documentRegistryService, $document);
+        $this->auditCustomerReturnDocument($request, 'return.customer_document_previewed', 'previewed', $document, $registry, 'Customer Return Previewed.');
 
         return view('prints.preview', [
             'document' => $document,
@@ -66,7 +71,8 @@ class PrintController extends Controller
             ->append('.pdf')
             ->toString();
         $pdf = $receiptService->pdf($document);
-        $this->registerDocument($request, $receiptService, $documentRegistryService, $document, $pdf);
+        $registry = $this->registerDocument($request, $receiptService, $documentRegistryService, $document, $pdf);
+        $this->auditCustomerReturnDocument($request, 'return.customer_document_exported_pdf', 'exported_pdf', $document, $registry, 'Customer Return Exported PDF.');
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
@@ -100,6 +106,7 @@ class PrintController extends Controller
                 'mapping_applied' => $excel['filled'],
             ],
         ]);
+        $this->auditCustomerReturnDocument($request, 'return.customer_document_exported_excel', 'exported_excel', $document, $registry, 'Customer Return Exported Excel.');
 
         return response($excel['contents'], 200, [
             'Content-Type' => $excel['mime_type'],
@@ -120,6 +127,7 @@ class PrintController extends Controller
             'status' => 'reprint',
             'message' => 'Cetak ulang dicatat.',
         ]);
+        $this->auditCustomerReturnDocument($request, 'return.customer_document_reprinted', 'reprinted', $document, $registry, 'Customer Return Reprinted.');
 
         return response()->json([
             'message' => 'Cetak ulang dicatat pada audit trail.',
@@ -152,6 +160,10 @@ class PrintController extends Controller
             'error' => $request->input('error'),
         ]);
 
+        if (in_array($request->string('status')->toString(), ['success', 'sent'], true)) {
+            $this->auditCustomerReturnDocument($request, 'return.customer_document_printed', 'printed', $document, $registry, 'Customer Return Printed.');
+        }
+
         return response()->json([
             'message' => 'Aktivitas print dicatat.',
             'data' => [
@@ -176,6 +188,10 @@ class PrintController extends Controller
             'message' => $result['message'] ?? null,
             'error' => $result['ok'] ? null : ($result['message'] ?? null),
         ]);
+
+        if ($result['ok']) {
+            $this->auditCustomerReturnDocument($request, 'return.customer_document_printed', 'printed', $document, $registry, 'Customer Return Printed.');
+        }
 
         return response()->json([
             'message' => $result['message'],
@@ -213,12 +229,66 @@ class PrintController extends Controller
         array $document,
         ?string $pdf = null
     ): DocumentRegistry {
+        $auditable = $document['auditable'] ?? null;
+        if ($auditable instanceof ReturnOrder) {
+            app(ReturnOrderService::class)->validateCustomerReturnDocumentGeneration(
+                $auditable,
+                $request->user(),
+                (string) ($document['type'] ?? '')
+            );
+        }
+
         $registry = $documentRegistryService->ensureFromPrintDocument($document, $request->user(), $this->printOptions($request));
 
         if (! $registry->storageExists()) {
-            $documentRegistryService->storePdf($registry, $pdf ?? $receiptService->pdf($document));
+            $documentRegistryService->storePdf($registry, $pdf ?? $receiptService->pdf($document), $request->user());
         }
 
-        return $registry->refresh();
+        $registry = $registry->refresh();
+        $this->auditCustomerReturnDocument($request, 'return.customer_document_generated', 'generated', $document, $registry, 'Customer Return Document Generated.');
+
+        return $registry;
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @param  array<string, mixed>  $extra
+     */
+    private function auditCustomerReturnDocument(
+        Request $request,
+        string $event,
+        string $action,
+        array $document,
+        ?DocumentRegistry $registry,
+        string $description,
+        array $extra = []
+    ): void {
+        $returnOrder = $document['auditable'] ?? null;
+
+        if (! $returnOrder instanceof ReturnOrder || $returnOrder->type !== ReturnOrderType::Sale) {
+            return;
+        }
+
+        if (! in_array((string) ($document['type'] ?? ''), [ReceiptService::CUSTOMER_RETURN_NOTE, ReceiptService::EXCHANGE_SETTLEMENT_NOTE], true)) {
+            return;
+        }
+
+        app(AuditTrailService::class)->record(
+            $event,
+            $action,
+            $request->user()?->id,
+            'returns',
+            $returnOrder,
+            null,
+            [
+                'document_number' => $document['number'] ?? null,
+                'document_type' => $document['type'] ?? null,
+                'registry_id' => $registry?->id,
+                'registry_version' => $registry?->version,
+                'registry_status' => $registry?->status?->value,
+                ...$extra,
+            ],
+            $description
+        );
     }
 }

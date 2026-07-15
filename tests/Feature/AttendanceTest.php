@@ -11,6 +11,7 @@ use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
 use Carbon\Carbon;
+use Database\Seeders\AttendanceSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -165,6 +166,26 @@ class AttendanceTest extends TestCase
             ->getJson(route('attendance.requests.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
             ->assertOk()
             ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+    }
+
+    public function test_attendance_seeder_is_idempotent(): void
+    {
+        $email = 'configured-admin@example.test';
+        config(['production.bootstrap_admin.email' => $email]);
+        $user = User::factory()->create(['email' => $email]);
+        Branch::factory()->create();
+
+        $this->seed(AttendanceSeeder::class);
+        $this->seed(AttendanceSeeder::class);
+
+        $this->assertSame(1, AttendanceRecord::query()
+            ->where('user_id', $user->id)
+            ->whereDate('attendance_date', now()->toDateString())
+            ->count());
+        $this->assertSame(1, AttendanceRequest::query()
+            ->where('user_id', $user->id)
+            ->whereDate('start_date', now()->toDateString())
+            ->count());
     }
 
     private function superAdmin(): User

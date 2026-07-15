@@ -19,6 +19,7 @@ class StoreOperationalExpenseRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
             'transaction_date' => ['required', 'date'],
             'expense_category' => ['required', Rule::in(array_column(OperationalExpenseCategory::cases(), 'value'))],

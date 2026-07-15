@@ -18,7 +18,7 @@ class RestoreDatabaseBackupRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'backup_file' => ['required', 'file', 'max:51200'],
+            'backup_file' => ['required', 'file'],
         ];
     }
 }

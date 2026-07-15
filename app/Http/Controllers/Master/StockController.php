@@ -29,7 +29,7 @@ class StockController extends Controller
         Gate::authorize('viewAny', MedicineStock::class);
 
         return view('master.stocks.index', [
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),

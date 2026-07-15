@@ -29,7 +29,7 @@ class WarehouseController extends Controller
         return view('master.warehouses.index', [
             'types' => WarehouseType::cases(),
             'statuses' => WarehouseStatus::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -75,7 +75,7 @@ class WarehouseController extends Controller
 
     public function store(StoreWarehouseRequest $request, WarehouseService $warehouseService): JsonResponse
     {
-        $warehouse = $warehouseService->create($request->validated());
+        $warehouse = $warehouseService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Gudang berhasil ditambahkan.',
@@ -92,7 +92,7 @@ class WarehouseController extends Controller
 
     public function update(UpdateWarehouseRequest $request, Warehouse $warehouse, WarehouseService $warehouseService): JsonResponse
     {
-        $warehouse = $warehouseService->update($warehouse, $request->validated());
+        $warehouse = $warehouseService->update($warehouse, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Gudang berhasil diperbarui.',
@@ -104,14 +104,14 @@ class WarehouseController extends Controller
     {
         Gate::authorize('delete', $warehouse);
 
-        $warehouseService->delete($warehouse);
+        $warehouseService->delete($warehouse, request()->user());
 
         return response()->json(['message' => 'Gudang berhasil dihapus.']);
     }
 
     public function storeMapping(StoreWarehouseMappingRequest $request, WarehouseService $warehouseService): JsonResponse
     {
-        $mapping = $warehouseService->createMapping($request->validated());
+        $mapping = $warehouseService->createMapping($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Mapping gudang berhasil ditambahkan.',
@@ -128,7 +128,7 @@ class WarehouseController extends Controller
 
     public function updateMapping(UpdateWarehouseMappingRequest $request, WarehouseMapping $mapping, WarehouseService $warehouseService): JsonResponse
     {
-        $mapping = $warehouseService->updateMapping($mapping, $request->validated());
+        $mapping = $warehouseService->updateMapping($mapping, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Mapping gudang berhasil diperbarui.',
@@ -140,7 +140,7 @@ class WarehouseController extends Controller
     {
         Gate::authorize('delete', $mapping);
 
-        $warehouseService->deleteMapping($mapping);
+        $warehouseService->deleteMapping($mapping, request()->user());
 
         return response()->json(['message' => 'Mapping gudang berhasil dihapus.']);
     }

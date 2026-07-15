@@ -9,7 +9,6 @@ use App\Models\MedicineStock;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
-use App\Models\WarehouseTransferItem;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\ProductUnitConversionService;
@@ -24,8 +23,7 @@ class WarehouseTransferService
         private readonly DocumentNumberService $documentNumberService,
         private readonly InventoryEngine $inventoryEngine,
         private readonly ProductUnitConversionService $unitConversionService
-    ) {
-    }
+    ) {}
 
     /**
      * @return Builder<WarehouseTransfer>
@@ -60,6 +58,9 @@ class WarehouseTransferService
         return DB::transaction(function () use ($data, $actor): WarehouseTransfer {
             $source = $this->warehouse((int) $data['source_warehouse_id'], 'source_warehouse_id');
             $destination = $this->warehouse((int) $data['destination_warehouse_id'], 'destination_warehouse_id');
+
+            $actor->authorizeBranch($source->branch_id);
+            $actor->authorizeBranch($destination->branch_id);
 
             if ($source->branch_id === null || $destination->branch_id === null) {
                 throw ValidationException::withMessages([
@@ -122,6 +123,8 @@ class WarehouseTransferService
 
     public function approve(WarehouseTransfer $transfer, User $actor): WarehouseTransfer
     {
+        $this->authorizeTransfer($transfer, $actor);
+
         return $this->statusTransition($transfer, WarehouseTransferStatus::Requested, [
             'status' => WarehouseTransferStatus::Approved,
             'approved_by' => $actor->id,
@@ -134,6 +137,8 @@ class WarehouseTransferService
      */
     public function reject(WarehouseTransfer $transfer, array $data, User $actor): WarehouseTransfer
     {
+        $this->authorizeTransfer($transfer, $actor);
+
         return $this->statusTransition($transfer, WarehouseTransferStatus::Requested, [
             'status' => WarehouseTransferStatus::Rejected,
             'approved_by' => $actor->id,
@@ -144,6 +149,8 @@ class WarehouseTransferService
 
     public function ship(WarehouseTransfer $transfer, User $actor): WarehouseTransfer
     {
+        $this->authorizeTransfer($transfer, $actor);
+
         return DB::transaction(function () use ($transfer, $actor): WarehouseTransfer {
             $transfer = WarehouseTransfer::query()->with('items')->lockForUpdate()->findOrFail($transfer->id);
             $this->ensureStatus($transfer, WarehouseTransferStatus::Approved);
@@ -177,6 +184,8 @@ class WarehouseTransferService
 
     public function receive(WarehouseTransfer $transfer, User $actor): WarehouseTransfer
     {
+        $this->authorizeTransfer($transfer, $actor);
+
         return DB::transaction(function () use ($transfer, $actor): WarehouseTransfer {
             $transfer = WarehouseTransfer::query()
                 ->with(['items', 'destinationWarehouse'])
@@ -241,6 +250,13 @@ class WarehouseTransferService
                 'status' => "Transfer harus berstatus {$expected->label()}.",
             ]);
         }
+    }
+
+    private function authorizeTransfer(WarehouseTransfer $transfer, User $actor): void
+    {
+        $transfer->loadMissing(['sourceWarehouse:id,branch_id', 'destinationWarehouse:id,branch_id']);
+        $actor->authorizeBranch($transfer->sourceWarehouse?->branch_id);
+        $actor->authorizeBranch($transfer->destinationWarehouse?->branch_id);
     }
 
     private function warehouse(int $id, string $field): Warehouse

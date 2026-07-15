@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\ReturnOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class ReturnOrder extends Model
 {
     /** @use HasFactory<ReturnOrderFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'branch_id',
@@ -27,6 +28,10 @@ class ReturnOrder extends Model
         'supplier_id',
         'created_by',
         'approved_by',
+        'pharmacist_approved_by',
+        'owner_approved_by',
+        'inspected_by',
+        'inventory_posted_by',
         'submitted_by',
         'sent_by',
         'completed_by',
@@ -36,11 +41,31 @@ class ReturnOrder extends Model
         'return_number',
         'supplier_invoice_number',
         'return_note_number',
+        'customer_return_note_number',
+        'exchange_settlement_note_number',
         'type',
         'return_date',
         'subtotal',
+        'return_amount',
+        'exchange_amount',
+        'difference_amount',
+        'difference_type',
+        'settlement_status',
+        'settled_at',
+        'settlement_notes',
+        'settlement_snapshot',
+        'approval_snapshot',
+        'inspection_snapshot',
+        'disposition_summary',
+        'inspection_attachments',
         'status',
+        'inspection_status',
         'approved_at',
+        'pharmacist_approved_at',
+        'owner_approved_at',
+        'inspection_started_at',
+        'inspection_completed_at',
+        'inventory_posted_at',
         'submitted_at',
         'sent_at',
         'completed_at',
@@ -62,11 +87,15 @@ class ReturnOrder extends Model
         'credit_settlement_status',
         'notes',
         'approval_notes',
+        'inspection_notes',
         'attachments',
         'policy_warnings',
         'supporting_documents',
         'shipping_history',
         'document_notes',
+        'customer_return_checklist',
+        'customer_return_eligibility',
+        'eligibility_checked_at',
     ];
 
     protected function casts(): array
@@ -75,8 +104,22 @@ class ReturnOrder extends Model
             'type' => ReturnOrderType::class,
             'return_date' => 'date',
             'subtotal' => 'decimal:2',
+            'return_amount' => 'decimal:2',
+            'exchange_amount' => 'decimal:2',
+            'difference_amount' => 'decimal:2',
+            'settled_at' => 'datetime',
+            'settlement_snapshot' => 'array',
+            'approval_snapshot' => 'array',
+            'inspection_snapshot' => 'array',
+            'disposition_summary' => 'array',
+            'inspection_attachments' => 'array',
             'status' => ReturnOrderStatus::class,
             'approved_at' => 'datetime',
+            'pharmacist_approved_at' => 'datetime',
+            'owner_approved_at' => 'datetime',
+            'inspection_started_at' => 'datetime',
+            'inspection_completed_at' => 'datetime',
+            'inventory_posted_at' => 'datetime',
             'submitted_at' => 'datetime',
             'sent_at' => 'datetime',
             'completed_at' => 'datetime',
@@ -94,6 +137,9 @@ class ReturnOrder extends Model
             'policy_warnings' => 'array',
             'supporting_documents' => 'array',
             'shipping_history' => 'array',
+            'customer_return_checklist' => 'array',
+            'customer_return_eligibility' => 'array',
+            'eligibility_checked_at' => 'datetime',
         ];
     }
 
@@ -142,6 +188,26 @@ class ReturnOrder extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    public function pharmacistApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pharmacist_approved_by');
+    }
+
+    public function ownerApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_approved_by');
+    }
+
+    public function inspector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inspected_by');
+    }
+
+    public function inventoryPoster(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inventory_posted_by');
+    }
+
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by');
@@ -182,6 +248,14 @@ class ReturnOrder extends Model
         return $this->hasOne(CreditNote::class);
     }
 
+    /**
+     * @return BelongsTo<SupplierInvoice, $this>
+     */
+    public function supplierInvoice(): BelongsTo
+    {
+        return $this->belongsTo(SupplierInvoice::class, 'supplier_invoice_number', 'invoice_number');
+    }
+
     public function isPending(): bool
     {
         return $this->status === ReturnOrderStatus::Pending;
@@ -194,8 +268,8 @@ class ReturnOrder extends Model
 
     public function canBeSubmitted(): bool
     {
-        return $this->type === ReturnOrderType::Purchase
-            && $this->status === ReturnOrderStatus::Draft;
+        return $this->status === ReturnOrderStatus::Draft
+            && in_array($this->type, [ReturnOrderType::Purchase, ReturnOrderType::Sale], true);
     }
 
     public function canBeApproved(): bool
@@ -203,6 +277,8 @@ class ReturnOrder extends Model
         return in_array($this->status, [
             ReturnOrderStatus::WaitingApproval,
             ReturnOrderStatus::Submitted,
+            ReturnOrderStatus::WaitingPharmacistApproval,
+            ReturnOrderStatus::WaitingOwnerApproval,
             ReturnOrderStatus::Pending,
         ], true);
     }
@@ -242,6 +318,8 @@ class ReturnOrder extends Model
         return in_array($this->status, [
             ReturnOrderStatus::WaitingApproval,
             ReturnOrderStatus::Submitted,
+            ReturnOrderStatus::WaitingPharmacistApproval,
+            ReturnOrderStatus::WaitingOwnerApproval,
             ReturnOrderStatus::Pending,
             ReturnOrderStatus::WaitingPickup,
             ReturnOrderStatus::Shipping,
@@ -256,6 +334,8 @@ class ReturnOrder extends Model
             ReturnOrderStatus::Draft,
             ReturnOrderStatus::WaitingApproval,
             ReturnOrderStatus::Submitted,
+            ReturnOrderStatus::WaitingPharmacistApproval,
+            ReturnOrderStatus::WaitingOwnerApproval,
             ReturnOrderStatus::Pending,
         ], true);
     }

@@ -14,7 +14,7 @@ class PharmacistPolicy
 
     public function view(User $user, Pharmacist $pharmacist): bool
     {
-        return $user->hasPermission('pharmacists.view');
+        return $user->hasPermission('pharmacists.view') && $pharmacist->isAccessibleTo($user);
     }
 
     public function create(User $user): bool
@@ -24,11 +24,11 @@ class PharmacistPolicy
 
     public function update(User $user, Pharmacist $pharmacist): bool
     {
-        return $user->hasPermission('pharmacists.edit');
+        return $user->hasPermission('pharmacists.edit') && $pharmacist->isAccessibleTo($user);
     }
 
     public function delete(User $user, Pharmacist $pharmacist): bool
     {
-        return $user->hasPermission('pharmacists.delete');
+        return $user->hasPermission('pharmacists.delete') && $pharmacist->isAccessibleTo($user);
     }
 }

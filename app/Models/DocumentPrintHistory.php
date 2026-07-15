@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DocumentPrintHistory extends Model
 {
+    use BelongsToAccessibleBranchThrough;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'documentRegistry';
+
     protected $fillable = [
         'document_registry_id',
         'printed_by',

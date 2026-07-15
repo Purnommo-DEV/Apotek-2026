@@ -161,12 +161,25 @@ class PricingEngine
     {
         return DB::transaction(function () use ($purchase, $item, $actor, $notes): ProductPriceHistory {
             $supplier = $purchase->supplier;
-            $productSupplier = ProductSupplier::query()->firstOrNew([
+            $now = now();
+            DB::table('product_suppliers')->insertOrIgnore([
                 'medicine_id' => $item->medicine_id,
                 'supplier_id' => $purchase->supplier_id,
+                'lead_time_days' => $supplier?->lead_time_days ?? 0,
+                'is_favorite' => $supplier?->is_favorite ?? false,
+                'priority_score' => $supplier?->priority_score ?? 100,
+                'status' => 'active',
+                'created_at' => $now,
+                'updated_at' => $now,
             ]);
-            $oldPrice = $productSupplier->exists
-                ? ($productSupplier->last_purchase_price !== null ? (float) $productSupplier->last_purchase_price : null)
+
+            $productSupplier = ProductSupplier::query()
+                ->where('medicine_id', $item->medicine_id)
+                ->where('supplier_id', $purchase->supplier_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $oldPrice = $productSupplier->last_purchase_price !== null
+                ? (float) $productSupplier->last_purchase_price
                 : null;
             $newPrice = round((float) $item->unit_price, 2);
             $medicine = Medicine::query()->find($item->medicine_id);

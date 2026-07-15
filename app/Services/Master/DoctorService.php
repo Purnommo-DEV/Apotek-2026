@@ -4,15 +4,15 @@ namespace App\Services\Master;
 
 use App\Models\Doctor;
 use App\Models\DoctorSchedule;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class DoctorService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
 
     /**
      * @return Builder<Doctor>
@@ -34,8 +34,10 @@ class DoctorService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Doctor
+    public function create(array $data, User $actor): Doctor
     {
+        $this->authorizePayload($data, $actor, 'doctors.create');
+
         return DB::transaction(function () use ($data): Doctor {
             $doctor = Doctor::query()->create($this->doctorAttributes($data));
 
@@ -48,8 +50,11 @@ class DoctorService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Doctor $doctor, array $data): Doctor
+    public function update(Doctor $doctor, array $data, User $actor): Doctor
     {
+        $this->authorizeDoctor($doctor, $actor, 'doctors.edit');
+        $this->authorizePayload($data, $actor, 'doctors.edit');
+
         return DB::transaction(function () use ($doctor, $data): Doctor {
             $doctor->fill($this->doctorAttributes($data, $doctor))->save();
 
@@ -59,8 +64,10 @@ class DoctorService
         });
     }
 
-    public function delete(Doctor $doctor): void
+    public function delete(Doctor $doctor, User $actor): void
     {
+        $this->authorizeDoctor($doctor, $actor, 'doctors.delete');
+
         DB::transaction(function () use ($doctor): void {
             $doctor->schedules()->delete();
             $doctor->delete();
@@ -121,5 +128,45 @@ class DoctorService
                 'is_active' => filter_var($schedule['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN),
             ])
             ->each(fn (array $schedule): DoctorSchedule => $doctor->schedules()->create($schedule));
+    }
+
+    /** @param array<string, mixed> $data */
+    private function authorizePayload(array $data, User $actor, string $permission): void
+    {
+        $this->authorizePermission($actor, $permission);
+
+        $schedules = $data['schedules'] ?? [];
+        if (! $actor->canAccessAllBranches() && $schedules === []) {
+            throw new AuthorizationException('Dokter cabang wajib memiliki jadwal pada cabang yang dapat diakses.');
+        }
+
+        foreach ($schedules as $schedule) {
+            $actor->authorizeBranch($schedule['branch_id'] ?? null);
+        }
+
+        $userId = $data['user_id'] ?? null;
+        if ($userId !== null) {
+            $targetUser = User::query()->findOrFail($userId);
+
+            if (! $actor->canAccessUser($targetUser)) {
+                throw new AuthorizationException('Akun dokter berada di luar cabang yang dapat diakses.');
+            }
+        }
+    }
+
+    private function authorizeDoctor(Doctor $doctor, User $actor, string $permission): void
+    {
+        $this->authorizePermission($actor, $permission);
+
+        if (! $doctor->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Dokter berada di luar cabang yang dapat diakses.');
+        }
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola dokter.');
+        }
     }
 }

@@ -6,6 +6,8 @@ use App\Enums\ProductType;
 use App\Models\DocumentNumberSetting;
 use App\Models\Medicine;
 use App\Models\ProcurementLetter;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,8 +33,10 @@ class ProcurementLetterService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): ProcurementLetter
+    public function create(array $data, User $actor): ProcurementLetter
     {
+        $this->authorizePermission($actor, 'procurement-letters.create');
+
         return DB::transaction(function () use ($data): ProcurementLetter {
             $letter = ProcurementLetter::query()->create($this->attributes($data));
             $this->syncProductTypes($letter, $data['product_types'], $data['default_product_types'] ?? []);
@@ -45,8 +49,10 @@ class ProcurementLetterService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(ProcurementLetter $letter, array $data): ProcurementLetter
+    public function update(ProcurementLetter $letter, array $data, User $actor): ProcurementLetter
     {
+        $this->authorizePermission($actor, 'procurement-letters.edit');
+
         return DB::transaction(function () use ($letter, $data): ProcurementLetter {
             $letter->fill($this->attributes($data, $letter))->save();
             $this->syncProductTypes($letter, $data['product_types'], $data['default_product_types'] ?? []);
@@ -56,8 +62,10 @@ class ProcurementLetterService
         });
     }
 
-    public function delete(ProcurementLetter $letter): void
+    public function delete(ProcurementLetter $letter, User $actor): void
     {
+        $this->authorizePermission($actor, 'procurement-letters.delete');
+
         if ($letter->purchases()->exists()) {
             throw ValidationException::withMessages([
                 'procurement_letter' => 'Procurement Letter sudah digunakan pada pembelian dan tidak dapat dihapus.',
@@ -303,5 +311,12 @@ class ProcurementLetterService
     private function documentNumberType(string $code): string
     {
         return 'purchase-letter-'.Str::slug(Str::lower($code));
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola procurement letter.');
+        }
     }
 }

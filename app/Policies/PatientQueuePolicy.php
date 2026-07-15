@@ -14,7 +14,8 @@ class PatientQueuePolicy
 
     public function view(User $user, PatientQueue $queue): bool
     {
-        return $user->hasPermission('queues.view');
+        return $user->hasPermission('queues.view')
+            && $user->canAccessBranch($queue->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class PatientQueuePolicy
 
     public function update(User $user, PatientQueue $queue): bool
     {
-        return $user->hasPermission('queues.edit');
+        return $user->hasPermission('queues.edit')
+            && $user->canAccessBranch($queue->branch_id);
     }
 
     public function delete(User $user, PatientQueue $queue): bool
     {
-        return $user->hasPermission('queues.delete');
+        return $user->hasPermission('queues.delete')
+            && $user->canAccessBranch($queue->branch_id);
     }
 }

@@ -19,16 +19,16 @@ class PermissionPolicy
 
     public function create(User $user): bool
     {
-        return $user->hasPermission('permissions.create');
+        return $user->canAccessAllBranches() && $user->hasPermission('permissions.create');
     }
 
     public function update(User $user, Permission $permission): bool
     {
-        return $user->hasPermission('permissions.edit');
+        return $user->canAccessAllBranches() && $user->hasPermission('permissions.edit');
     }
 
     public function delete(User $user, Permission $permission): bool
     {
-        return $user->hasPermission('permissions.delete') && ! $permission->is_system;
+        return $user->canAccessAllBranches() && $user->hasPermission('permissions.delete') && ! $permission->is_system;
     }
 }

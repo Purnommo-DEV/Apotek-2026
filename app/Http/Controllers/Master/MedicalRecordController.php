@@ -16,6 +16,7 @@ use App\Models\MedicalRecordAudit;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\Prescription;
+use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Master\MedicalRecordService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,7 @@ class MedicalRecordController extends Controller
                 ->where('status', PatientStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'patient_number', 'name', 'phone', 'allergy_notes']),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -178,11 +179,22 @@ class MedicalRecordController extends Controller
         ]);
     }
 
-    public function download(MedicalRecordAttachment $attachment): StreamedResponse
+    public function download(string $attachment, AttachmentLifecycleService $attachmentLifecycleService): StreamedResponse
     {
+        $attachment = MedicalRecordAttachment::withoutGlobalScope('accessible_branch')->findOrFail($attachment);
         Gate::authorize('view', $attachment);
 
-        return Storage::disk('public')->download($attachment->file_path, $attachment->file_name);
+        if (! Storage::disk('local')->exists($attachment->file_path)
+            && Storage::disk('public')->exists($attachment->file_path)) {
+            abort_unless(
+                $attachmentLifecycleService->relocateVerified('public', 'local', $attachment->file_path),
+                503
+            );
+        }
+
+        abort_unless(Storage::disk('local')->exists($attachment->file_path), 404);
+
+        return Storage::disk('local')->download($attachment->file_path, $attachment->file_name);
     }
 
     /**

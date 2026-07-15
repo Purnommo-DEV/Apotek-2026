@@ -14,7 +14,8 @@ class PrescriptionPolicy
 
     public function view(User $user, Prescription $prescription): bool
     {
-        return $user->hasPermission('prescriptions.view');
+        return $user->hasPermission('prescriptions.view')
+            && $user->canAccessBranch($prescription->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,16 +25,19 @@ class PrescriptionPolicy
 
     public function update(User $user, Prescription $prescription): bool
     {
-        return $user->hasPermission('prescriptions.edit');
+        return $user->hasPermission('prescriptions.edit')
+            && $user->canAccessBranch($prescription->branch_id);
     }
 
     public function verify(User $user, Prescription $prescription): bool
     {
-        return $user->hasPermission('prescriptions.approve');
+        return $user->hasPermission('prescriptions.approve')
+            && $user->canAccessBranch($prescription->branch_id);
     }
 
     public function delete(User $user, Prescription $prescription): bool
     {
-        return $user->hasPermission('prescriptions.delete');
+        return $user->hasPermission('prescriptions.delete')
+            && $user->canAccessBranch($prescription->branch_id);
     }
 }

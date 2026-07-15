@@ -3,14 +3,16 @@
 namespace App\Models;
 
 use App\Enums\CreditNoteStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class CreditNote extends Model
 {
-    use SoftDeletes;
+    use BelongsToAccessibleBranch, SoftDeletes;
 
     protected $fillable = [
         'branch_id',
@@ -83,9 +85,14 @@ class CreditNote extends Model
         return $this->hasMany(CreditNoteLedger::class);
     }
 
+    public function supplierInvoice(): BelongsTo
+    {
+        return $this->belongsTo(SupplierInvoice::class, 'supplier_invoice_number', 'invoice_number');
+    }
+
     public function currentBalance(): float
     {
-        return round((float) $this->ledgers()->sum(\Illuminate\Support\Facades\DB::raw('credit_amount - debit_amount')), 2);
+        return round((float) $this->ledgers()->sum(DB::raw('credit_amount - debit_amount')), 2);
     }
 
     public function isExpired(): bool

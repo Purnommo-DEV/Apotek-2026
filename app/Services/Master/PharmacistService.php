@@ -5,18 +5,21 @@ namespace App\Services\Master;
 use App\Models\Pharmacist;
 use App\Models\PharmacistSipHistory;
 use App\Models\User;
+use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class PharmacistService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(
+        private readonly CodeGeneratorService $codeGenerator,
+        private readonly AttachmentLifecycleService $attachmentLifecycleService
+    ) {}
 
     /**
      * @return Builder<Pharmacist>
@@ -40,14 +43,26 @@ class PharmacistService
      */
     public function create(array $data, User $actor): Pharmacist
     {
-        return DB::transaction(function () use ($data, $actor): Pharmacist {
-            $pharmacist = Pharmacist::query()->create($this->pharmacistAttributes($data));
+        $this->authorizePayload($data, $actor, 'pharmacists.create');
 
-            $this->syncSipHistories($pharmacist, $data['sip_histories']);
-            $this->storeDocuments($pharmacist, $data['documents'] ?? [], $actor);
+        $pendingFiles = [];
+        try {
+            $result = DB::transaction(function () use ($data, $actor, &$pendingFiles): Pharmacist {
+                $pharmacist = Pharmacist::query()->create($this->pharmacistAttributes($data));
 
-            return $pharmacist->load(['user', 'sipHistories', 'documents.uploader']);
-        });
+                $this->syncSipHistories($pharmacist, $data['sip_histories']);
+                $this->storeDocuments($pharmacist, $data['documents'] ?? [], $actor, $pendingFiles);
+
+                return $pharmacist->load(['user', 'sipHistories', 'documents.uploader']);
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+
+        return $result->refresh()->load(['user', 'sipHistories', 'documents.uploader']);
     }
 
     /**
@@ -55,18 +70,32 @@ class PharmacistService
      */
     public function update(Pharmacist $pharmacist, array $data, User $actor): Pharmacist
     {
-        return DB::transaction(function () use ($pharmacist, $data, $actor): Pharmacist {
-            $pharmacist->fill($this->pharmacistAttributes($data, $pharmacist))->save();
+        $this->authorizePharmacist($pharmacist, $actor, 'pharmacists.edit');
+        $this->authorizePayload($data, $actor, 'pharmacists.edit');
 
-            $this->syncSipHistories($pharmacist, $data['sip_histories']);
-            $this->storeDocuments($pharmacist, $data['documents'] ?? [], $actor);
+        $pendingFiles = [];
+        try {
+            $result = DB::transaction(function () use ($pharmacist, $data, $actor, &$pendingFiles): Pharmacist {
+                $pharmacist->fill($this->pharmacistAttributes($data, $pharmacist))->save();
 
-            return $pharmacist->load(['user', 'sipHistories', 'documents.uploader']);
-        });
+                $this->syncSipHistories($pharmacist, $data['sip_histories']);
+                $this->storeDocuments($pharmacist, $data['documents'] ?? [], $actor, $pendingFiles);
+
+                return $pharmacist->load(['user', 'sipHistories', 'documents.uploader']);
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+
+        return $result->refresh()->load(['user', 'sipHistories', 'documents.uploader']);
     }
 
-    public function delete(Pharmacist $pharmacist): void
+    public function delete(Pharmacist $pharmacist, User $actor): void
     {
+        $this->authorizePharmacist($pharmacist, $actor, 'pharmacists.delete');
         $pharmacist->delete();
     }
 
@@ -111,25 +140,77 @@ class PharmacistService
     /**
      * @param  array<int, UploadedFile>  $documents
      */
-    private function storeDocuments(Pharmacist $pharmacist, array $documents, User $actor): void
+    private function storeDocuments(Pharmacist $pharmacist, array $documents, User $actor, array &$pendingFiles): void
     {
+        if (count($documents) > 10) {
+            throw ValidationException::withMessages(['documents' => 'Maksimal 10 dokumen dapat diunggah.']);
+        }
+
         foreach ($documents as $document) {
             if (! $document instanceof UploadedFile) {
                 continue;
             }
 
-            $fileName = Str::uuid()->toString().'.'.$document->getClientOriginalExtension();
-            $path = $document->storeAs("pharmacist-documents/{$pharmacist->id}", $fileName, 'local');
+            $extension = strtolower($document->getClientOriginalExtension());
+            if (! $document->isValid()
+                || ! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)
+                || $document->getSize() > 5 * 1024 * 1024) {
+                throw ValidationException::withMessages([
+                    'documents' => 'Dokumen apoteker harus berupa PDF atau gambar maksimal 5 MB.',
+                ]);
+            }
 
-            $pharmacist->documents()->create([
+            $pending = $this->attachmentLifecycleService->stage(
+                $document,
+                "pharmacist-documents/{$pharmacist->id}",
+                'local',
+                'documents'
+            );
+            $fileName = basename($pending['final_path']);
+
+            $storedDocument = $pharmacist->documents()->create([
                 'uploaded_by' => $actor->id,
                 'document_type' => 'legal',
                 'file_name' => $fileName,
                 'original_name' => $document->getClientOriginalName(),
-                'path' => $path,
+                'path' => $pending['temporary_path'],
                 'mime_type' => $document->getMimeType(),
-                'size' => Storage::disk('local')->size($path),
+                'size' => $document->getSize(),
             ]);
+            $pendingFiles[] = $this->attachmentLifecycleService->bind($pending, $storedDocument, 'path');
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function authorizePayload(array $data, User $actor, string $permission): void
+    {
+        $this->authorizePermission($actor, $permission);
+
+        if ($actor->canAccessAllBranches()) {
+            return;
+        }
+
+        $userId = $data['user_id'] ?? null;
+        $targetUser = $userId === null ? null : User::query()->find($userId);
+
+        if ($targetUser === null || ! $actor->canAccessUser($targetUser)) {
+            throw new AuthorizationException('Akun apoteker berada di luar cabang yang dapat diakses.');
+        }
+    }
+
+    private function authorizePharmacist(Pharmacist $pharmacist, User $actor, string $permission): void
+    {
+        $this->authorizePermission($actor, $permission);
+
+        if (! $pharmacist->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Apoteker berada di luar cabang yang dapat diakses.');
+        }
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola apoteker.');
         }
     }
 }

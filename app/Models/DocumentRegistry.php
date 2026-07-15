@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DocumentRegistryStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\Storage;
 
 class DocumentRegistry extends Model
 {
+    use BelongsToAccessibleBranch;
+
     protected $fillable = [
         'document_type_id',
         'branch_id',

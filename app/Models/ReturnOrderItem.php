@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\ReturnOrderItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ReturnOrderItem extends Model
 {
     /** @use HasFactory<ReturnOrderItemFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranchThrough, HasFactory;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'returnOrder';
 
     protected $fillable = [
         'return_order_id',
@@ -35,6 +38,12 @@ class ReturnOrderItem extends Model
         'reason_code',
         'reason',
         'notes',
+        'inspection_result',
+        'disposition',
+        'inspection_note',
+        'disposition_warehouse_id',
+        'inventory_posted_at',
+        'inventory_posted_by',
     ];
 
     protected function casts(): array
@@ -51,6 +60,7 @@ class ReturnOrderItem extends Model
             'tax_percent' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'line_total' => 'decimal:2',
+            'inventory_posted_at' => 'datetime',
         ];
     }
 
@@ -82,6 +92,16 @@ class ReturnOrderItem extends Model
     public function stock(): BelongsTo
     {
         return $this->belongsTo(MedicineStock::class, 'medicine_stock_id');
+    }
+
+    public function dispositionWarehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class, 'disposition_warehouse_id');
+    }
+
+    public function inventoryPoster(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inventory_posted_by');
     }
 
     public function unit(): BelongsTo

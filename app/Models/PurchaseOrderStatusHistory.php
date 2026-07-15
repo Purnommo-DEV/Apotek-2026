@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseOrderStatusHistory extends Model
 {
+    use BelongsToAccessibleBranchThrough;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'purchaseOrder';
+
     protected $fillable = [
         'purchase_order_id',
         'user_id',

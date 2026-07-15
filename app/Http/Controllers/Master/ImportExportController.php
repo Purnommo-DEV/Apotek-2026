@@ -50,13 +50,13 @@ class ImportExportController extends Controller
         }
 
         if ($format === 'excel') {
-            return response($service->excelHtml($export['headers'], $export['rows']), 200, [
-                'Content-Type' => 'application/vnd.ms-excel',
-                'Content-Disposition' => "attachment; filename=\"{$filename}.xls\"",
+            return response($service->excelHtml($export['headers'], $export['rows'], $service->exportOptions($target, $request->query())), 200, [
+                'Content-Type' => ImportExportService::EXCEL_MIME_TYPE,
+                'Content-Disposition' => "attachment; filename=\"{$filename}.".ImportExportService::EXCEL_EXTENSION.'"',
             ]);
         }
 
-        return response($service->pdf($export['headers'], $export['rows']), 200, [
+        return response($service->pdf($export['headers'], $export['rows'], $service->exportOptions($target, $request->query())), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "attachment; filename=\"{$filename}.pdf\"",
         ]);
@@ -90,13 +90,19 @@ class ImportExportController extends Controller
         }
 
         if ($format === 'excel') {
-            return response($service->excelHtml($export['headers'], $export['rows']), 200, [
-                'Content-Type' => 'application/vnd.ms-excel',
-                'Content-Disposition' => "attachment; filename=\"{$filename}.xls\"",
+            return response($service->excelHtml($export['headers'], $export['rows'], [
+                'title' => ($service->exportTargets()[$target] ?? $target).' Detail',
+                'filters' => ['scope' => 'detail', 'id' => $id],
+            ]), 200, [
+                'Content-Type' => ImportExportService::EXCEL_MIME_TYPE,
+                'Content-Disposition' => "attachment; filename=\"{$filename}.".ImportExportService::EXCEL_EXTENSION.'"',
             ]);
         }
 
-        return response($service->pdf($export['headers'], $export['rows']), 200, [
+        return response($service->pdf($export['headers'], $export['rows'], [
+            'title' => ($service->exportTargets()[$target] ?? $target).' Detail',
+            'filters' => ['scope' => 'detail', 'id' => $id],
+        ]), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "attachment; filename=\"{$filename}.pdf\"",
         ]);

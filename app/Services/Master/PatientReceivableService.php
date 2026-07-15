@@ -2,8 +2,8 @@
 
 namespace App\Services\Master;
 
-use App\Enums\PatientReceivableStatus;
 use App\Enums\FinancialRecordType;
+use App\Enums\PatientReceivableStatus;
 use App\Models\PatientReceivable;
 use App\Models\PatientReceivablePayment;
 use App\Models\Sale;
@@ -53,6 +53,7 @@ class PatientReceivableService
      */
     public function create(array $data, User $actor): PatientReceivable
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
         $amount = round((float) $data['amount'], 2);
 
         return DB::transaction(function () use ($data, $actor, $amount): PatientReceivable {
@@ -73,6 +74,8 @@ class PatientReceivableService
 
     public function createFromSale(Sale $sale, User $actor, float $amount, int $termDays = 14, ?string $dueDate = null): PatientReceivable
     {
+        $actor->authorizeBranch($sale->branch_id);
+
         if ($sale->patient_id === null) {
             throw ValidationException::withMessages([
                 'patient_id' => 'Piutang pasien membutuhkan data pasien.',
@@ -100,6 +103,9 @@ class PatientReceivableService
      */
     public function update(PatientReceivable $receivable, array $data, User $actor): PatientReceivable
     {
+        $actor->authorizeBranch($receivable->branch_id);
+        $actor->authorizeBranch($data['branch_id'] ?? $receivable->branch_id);
+
         return DB::transaction(function () use ($receivable, $data, $actor): PatientReceivable {
             $receivable = PatientReceivable::query()->lockForUpdate()->findOrFail($receivable->id);
             $wasManual = $receivable->sale_id === null;
@@ -125,6 +131,7 @@ class PatientReceivableService
                 $this->financialRecordingService->voidReference(
                     $receivable,
                     FinancialRecordType::PatientReceivableCreated,
+                    $actor,
                     'Piutang pasien dihubungkan ke penjualan, record manual dibatalkan agar tidak double recording.'
                 );
             }
@@ -133,15 +140,18 @@ class PatientReceivableService
         });
     }
 
-    public function delete(PatientReceivable $receivable): void
+    public function delete(PatientReceivable $receivable, User $actor): void
     {
-        DB::transaction(function () use ($receivable): void {
+        $actor->authorizeBranch($receivable->branch_id);
+
+        DB::transaction(function () use ($receivable, $actor): void {
             $receivable = PatientReceivable::query()->lockForUpdate()->findOrFail($receivable->id);
 
             if ($receivable->sale_id === null) {
                 $this->financialRecordingService->voidReference(
                     $receivable,
                     FinancialRecordType::PatientReceivableCreated,
+                    $actor,
                     'Piutang pasien manual dihapus, record receivable dibatalkan.'
                 );
             }
@@ -155,6 +165,8 @@ class PatientReceivableService
      */
     public function pay(PatientReceivable $receivable, array $data, User $actor): PatientReceivablePayment
     {
+        $actor->authorizeBranch($receivable->branch_id);
+
         return DB::transaction(function () use ($receivable, $data, $actor): PatientReceivablePayment {
             $receivable = PatientReceivable::query()->lockForUpdate()->findOrFail($receivable->id);
             $amount = round((float) $data['amount'], 2);

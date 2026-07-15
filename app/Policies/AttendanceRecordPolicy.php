@@ -14,7 +14,8 @@ class AttendanceRecordPolicy
 
     public function view(User $user, AttendanceRecord $record): bool
     {
-        return $user->hasPermission('attendance.view');
+        return $user->hasPermission('attendance.view')
+            && $user->canAccessBranch($record->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,8 +25,9 @@ class AttendanceRecordPolicy
 
     public function update(User $user, AttendanceRecord $record): bool
     {
-        return $user->hasPermission('attendance.edit')
-            || ((int) $record->user_id === (int) $user->id && $user->hasPermission('attendance.create'));
+        return $user->canAccessBranch($record->branch_id)
+            && ($user->hasPermission('attendance.edit')
+                || ((int) $record->user_id === (int) $user->id && $user->hasPermission('attendance.create')));
     }
 
     public function delete(User $user, AttendanceRecord $record): bool

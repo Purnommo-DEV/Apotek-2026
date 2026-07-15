@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LoyaltyPointTransactionType;
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\LoyaltyPointTransactionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class LoyaltyPointTransaction extends Model
 {
     /** @use HasFactory<LoyaltyPointTransactionFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranchThrough, HasFactory;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'patient';
 
     protected $fillable = [
         'patient_id',

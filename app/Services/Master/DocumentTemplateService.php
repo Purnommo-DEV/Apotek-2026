@@ -7,8 +7,10 @@ use App\Models\DocumentType;
 use App\Models\PurchaseOrder;
 use App\Models\ReturnOrder;
 use App\Models\User;
+use App\Services\Foundation\AttachmentLifecycleService;
 use DOMDocument;
 use DOMElement;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -16,13 +18,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 use ZipArchive;
 
 class DocumentTemplateService
 {
-    public function __construct(private readonly AuditTrailService $auditTrailService)
-    {
-    }
+    public function __construct(
+        private readonly AuditTrailService $auditTrailService,
+        private readonly AttachmentLifecycleService $attachmentLifecycleService
+    ) {}
 
     /**
      * @return Builder<DocumentTemplate>
@@ -91,85 +95,102 @@ class DocumentTemplateService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function upload(array $data, UploadedFile $file, ?User $actor): DocumentTemplate
+    public function upload(array $data, UploadedFile $file, User $actor): DocumentTemplate
     {
+        $this->authorizePermission($actor, 'documents.create');
+        $this->validateSpreadsheetFile($file);
         $this->ensureDefaultTypes();
 
-        return DB::transaction(function () use ($data, $file, $actor): DocumentTemplate {
-            $documentType = DocumentType::query()->lockForUpdate()->findOrFail((int) $data['document_type_id']);
-            $templateKey = $this->templateKey($data['template_key'] ?? $documentType->code);
-            $version = ((int) DocumentTemplate::query()
-                ->where('document_type_id', $documentType->id)
-                ->where('template_key', $templateKey)
-                ->max('version')) + 1;
-            $path = $this->storeFile($file, $documentType, $templateKey, $version);
-            $isActive = (bool) ($data['is_active'] ?? true);
-            $isDefault = (bool) ($data['is_default'] ?? $isActive);
-
-            if ($isActive) {
-                $this->deactivateSiblings($documentType, $templateKey);
-            }
-
-            if ($isDefault) {
-                DocumentTemplate::query()
+        $pendingFiles = [];
+        try {
+            $result = DB::transaction(function () use ($data, $file, $actor, &$pendingFiles): DocumentTemplate {
+                $documentType = DocumentType::query()->lockForUpdate()->findOrFail((int) $data['document_type_id']);
+                $templateKey = $this->templateKey($data['template_key'] ?? $documentType->code);
+                $version = ((int) DocumentTemplate::query()
                     ->where('document_type_id', $documentType->id)
-                    ->update(['is_default' => false]);
-            }
+                    ->where('template_key', $templateKey)
+                    ->max('version')) + 1;
+                $pending = $this->storeFile($file, $documentType, $templateKey, $version);
+                $pendingFiles[] = $pending;
+                $path = $pending['temporary_path'];
+                $isActive = (bool) ($data['is_active'] ?? true);
+                $isDefault = (bool) ($data['is_default'] ?? $isActive);
 
-            $template = DocumentTemplate::query()->create([
-                'document_type_id' => $documentType->id,
-                'key' => $templateKey.'-v'.$version,
-                'name' => $data['name'] ?? $documentType->name.' v'.$version,
-                'template_key' => $templateKey,
-                'paper_size' => $data['paper_size'] ?? null,
-                'category' => $data['category'] ?? (($documentType->meta ?? [])['category'] ?? null),
-                'version' => $version,
-                'is_default' => $isDefault,
-                'is_active' => $isActive,
-                'storage_disk' => 'local',
-                'storage_path' => $path,
-                'original_filename' => $file->getClientOriginalName(),
-                'mime_type' => $file->getClientMimeType(),
-                'file_size' => $file->getSize(),
-                'uploaded_by' => $actor?->id,
-                'uploaded_at' => now(),
-                'notes' => $data['notes'] ?? null,
-                'meta' => [
-                    'mapping' => $data['mapping'] ?? [],
-                    'source_template' => 'uploaded_excel',
-                    'preview' => $this->workbookPreview($path),
-                ],
-            ]);
+                if ($isActive) {
+                    $this->deactivateSiblings($documentType, $templateKey);
+                }
 
-            if ($isDefault) {
-                $documentType->forceFill(['default_template' => $templateKey])->save();
-            }
+                if ($isDefault) {
+                    DocumentTemplate::query()
+                        ->where('document_type_id', $documentType->id)
+                        ->update(['is_default' => false]);
+                }
 
-            $this->auditTrailService->record(
-                'document-template.uploaded',
-                'uploaded',
-                $actor?->id,
-                'documents',
-                $template,
-                null,
-                [
-                    'document_type' => $documentType->code,
+                $template = DocumentTemplate::query()->create([
+                    'document_type_id' => $documentType->id,
+                    'key' => $templateKey.'-v'.$version,
+                    'name' => $data['name'] ?? $documentType->name.' v'.$version,
                     'template_key' => $templateKey,
+                    'paper_size' => $data['paper_size'] ?? null,
+                    'category' => $data['category'] ?? (($documentType->meta ?? [])['category'] ?? null),
                     'version' => $version,
+                    'is_default' => $isDefault,
                     'is_active' => $isActive,
-                ],
-                'Template dokumen Excel diupload sebagai versi baru.'
-            );
+                    'storage_disk' => 'local',
+                    'storage_path' => $path,
+                    'original_filename' => $file->getClientOriginalName(),
+                    'mime_type' => $file->getClientMimeType(),
+                    'file_size' => $file->getSize(),
+                    'uploaded_by' => $actor->id,
+                    'uploaded_at' => now(),
+                    'notes' => $data['notes'] ?? null,
+                    'meta' => [
+                        'mapping' => $data['mapping'] ?? [],
+                        'source_template' => 'uploaded_excel',
+                        'preview' => $this->workbookPreview($path),
+                    ],
+                ]);
+                $pendingFiles[0] = $this->attachmentLifecycleService->bind($pendingFiles[0], $template, 'storage_path');
 
-            return $template->load(['documentType', 'uploadedBy']);
-        });
+                if ($isDefault) {
+                    $documentType->forceFill(['default_template' => $templateKey])->save();
+                }
+
+                $this->auditTrailService->record(
+                    'document-template.uploaded',
+                    'uploaded',
+                    $actor->id,
+                    'documents',
+                    $template,
+                    null,
+                    [
+                        'document_type' => $documentType->code,
+                        'template_key' => $templateKey,
+                        'version' => $version,
+                        'is_active' => $isActive,
+                    ],
+                    'Template dokumen Excel diupload sebagai versi baru.'
+                );
+
+                return $template->load(['documentType', 'uploadedBy']);
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+
+        return $result->refresh()->load(['documentType', 'uploadedBy']);
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(DocumentTemplate $template, array $data, ?User $actor): DocumentTemplate
+    public function update(DocumentTemplate $template, array $data, User $actor): DocumentTemplate
     {
+        $this->authorizePermission($actor, 'documents.edit');
+
         return DB::transaction(function () use ($template, $data, $actor): DocumentTemplate {
             $template = DocumentTemplate::query()->lockForUpdate()->findOrFail($template->id);
             $before = $template->only(['name', 'category', 'paper_size', 'is_active', 'is_default', 'notes', 'meta']);
@@ -207,7 +228,7 @@ class DocumentTemplateService
             $this->auditTrailService->record(
                 'document-template.updated',
                 'updated',
-                $actor?->id,
+                $actor->id,
                 'documents',
                 $template,
                 $before,
@@ -388,12 +409,20 @@ class DocumentTemplateService
         }
 
         if ($auditable instanceof ReturnOrder) {
+            $type = (string) ($document['type'] ?? '');
+
+            if (in_array($type, ['returns.customer-return-note', 'returns.exchange-settlement-note'], true)) {
+                return $type;
+            }
+
             return 'supplier-return.letter';
         }
 
         return match ((string) ($document['type'] ?? '')) {
             'purchases.order', 'purchases.receipt' => 'procurement-letter.regular',
             'returns.receipt' => 'supplier-return.letter',
+            'returns.customer-return-note' => 'returns.customer-return-note',
+            'returns.exchange-settlement-note' => 'returns.exchange-settlement-note',
             default => null,
         };
     }
@@ -430,6 +459,7 @@ class DocumentTemplateService
 
             if (is_string($target) && $this->isCellAddress($target)) {
                 $bindings[strtoupper($target)] = $this->documentValue($document, (string) $key);
+
                 continue;
             }
 
@@ -532,7 +562,7 @@ class DocumentTemplateService
             return null;
         }
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         if ($zip->open($temp) !== true) {
             @unlink($temp);
 
@@ -570,7 +600,7 @@ class DocumentTemplateService
      */
     private function updateWorksheetCells(string $xml, array $bindings): ?string
     {
-        $dom = new DOMDocument();
+        $dom = new DOMDocument;
         $dom->preserveWhiteSpace = false;
         $dom->formatOutput = false;
 
@@ -649,33 +679,48 @@ class DocumentTemplateService
         $cell->appendChild($inlineString);
     }
 
-    private function storeFile(UploadedFile $file, DocumentType $documentType, string $templateKey, int $version): string
+    private function storeFile(UploadedFile $file, DocumentType $documentType, string $templateKey, int $version): array
     {
         $extension = strtolower($file->getClientOriginalExtension() ?: 'xlsx');
         $type = Str::of($documentType->code)->replaceMatches('/[^A-Za-z0-9\-_]+/', '-')->lower()->toString();
 
         $directory = 'document-templates/'.$type.'/'.$templateKey;
         $filename = 'v'.$version.'.'.$extension;
-        $stored = $directory.'/'.$filename;
-        $absolutePath = Storage::disk('local')->path($stored);
-        $contents = file_get_contents($file->getPathname());
-        if ($contents === false) {
-            throw new \RuntimeException('File template sumber tidak dapat dibaca.');
-        }
 
-        if (! is_dir(dirname($absolutePath)) && ! mkdir(dirname($absolutePath), 0775, true) && ! is_dir(dirname($absolutePath))) {
-            throw new \RuntimeException('Folder storage template gagal dibuat.');
-        }
+        return $this->attachmentLifecycleService->stage(
+            $file,
+            $directory,
+            'local',
+            'file',
+            $filename
+        );
+    }
 
-        if (file_put_contents($absolutePath, $contents) === false) {
-            throw new \RuntimeException('File template gagal ditulis ke storage.');
-        }
+    private function validateSpreadsheetFile(UploadedFile $file): void
+    {
+        $extension = strtolower($file->getClientOriginalExtension());
+        $mimeType = strtolower((string) $file->getMimeType());
+        $allowedMimeTypes = [
+            'application/octet-stream',
+            'application/vnd.ms-excel',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/zip',
+        ];
 
-        if (! is_file($absolutePath)) {
-            throw new \RuntimeException('File template tidak ditemukan setelah ditulis ke storage.');
+        if (! in_array($extension, ['xls', 'xlsx'], true)
+            || ! in_array($mimeType, $allowedMimeTypes, true)
+            || $file->getSize() > 10 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'file' => 'File template harus berupa spreadsheet XLS/XLSX yang valid dengan ukuran maksimal 10 MB.',
+            ]);
         }
+    }
 
-        return $stored;
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola template dokumen.');
+        }
     }
 
     private function deactivateSiblings(DocumentType $documentType, string $templateKey, ?int $exceptId = null): void
@@ -712,7 +757,7 @@ class DocumentTemplateService
             ];
         }
 
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         if ($zip->open($absolutePath) !== true) {
             return ['type' => 'xlsx', 'sheets' => [], 'message' => 'Workbook tidak dapat dibaca untuk preview.'];
         }

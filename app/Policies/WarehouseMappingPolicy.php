@@ -14,7 +14,8 @@ class WarehouseMappingPolicy
 
     public function view(User $user, WarehouseMapping $warehouseMapping): bool
     {
-        return $user->hasPermission('warehouses.view');
+        return $user->hasPermission('warehouses.view')
+            && $user->canAccessBranch($warehouseMapping->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class WarehouseMappingPolicy
 
     public function update(User $user, WarehouseMapping $warehouseMapping): bool
     {
-        return $user->hasPermission('warehouses.edit');
+        return $user->hasPermission('warehouses.edit')
+            && $user->canAccessBranch($warehouseMapping->branch_id);
     }
 
     public function delete(User $user, WarehouseMapping $warehouseMapping): bool
     {
-        return $user->hasPermission('warehouses.delete');
+        return $user->hasPermission('warehouses.delete')
+            && $user->canAccessBranch($warehouseMapping->branch_id);
     }
 }

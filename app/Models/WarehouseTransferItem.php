@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\WarehouseTransferItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class WarehouseTransferItem extends Model
 {
     /** @use HasFactory<WarehouseTransferItemFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranchThrough, HasFactory;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'transfer';
 
     protected $fillable = [
         'warehouse_transfer_id',

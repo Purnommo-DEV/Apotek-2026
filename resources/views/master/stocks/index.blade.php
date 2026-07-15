@@ -177,6 +177,7 @@
 
             <form method="POST" action="{{ route('stocks.adjustments.store') }}" data-stock-adjustment-form class="space-y-5 p-5">
                 @csrf
+                <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}" data-stock-adjustment-idempotency-key>
                 <div class="grid gap-4 md:grid-cols-3">
                     <div>
                         <label for="adjustment-branch-id" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
@@ -274,6 +275,7 @@
 
             <form method="POST" action="{{ route('stocks.opnames.store') }}" data-stock-opname-form class="space-y-5 p-5">
                 @csrf
+                <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}" data-stock-opname-idempotency-key>
                 <input type="hidden" name="medicine_stock_id">
                 <p class="text-sm text-gray-600" data-stock-opname-summary>-</p>
                 <p class="rounded border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">

@@ -323,6 +323,11 @@
     }
 
     $(function () {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('supplier_id')) {
+            $('#debt-supplier-filter').val(params.get('supplier_id'));
+        }
+
         initTables();
 
         $('[data-debt-tab]').on('click', function () { switchTab($(this).data('debt-tab')); });

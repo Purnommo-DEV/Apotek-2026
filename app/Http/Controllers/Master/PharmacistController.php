@@ -28,7 +28,7 @@ class PharmacistController extends Controller
 
         return view('master.pharmacists.index', [
             'statuses' => PharmacistStatus::cases(),
-            'users' => User::query()
+            'users' => User::query()->accessibleTo(request()->user())
                 ->where('status', UserStatus::Active)
                 ->whereHas('roles', fn ($query) => $query->where('name', 'apoteker'))
                 ->orderBy('name')
@@ -89,16 +89,18 @@ class PharmacistController extends Controller
     {
         Gate::authorize('delete', $pharmacist);
 
-        $pharmacistService->delete($pharmacist);
+        $pharmacistService->delete($pharmacist, request()->user());
 
         return response()->json([
             'message' => 'Apoteker berhasil dihapus.',
         ]);
     }
 
-    public function downloadDocument(Pharmacist $pharmacist, PharmacistDocument $document): StreamedResponse
+    public function downloadDocument(string $pharmacist, string $document): StreamedResponse
     {
+        $pharmacist = Pharmacist::withoutGlobalScope('accessible_pharmacist')->findOrFail($pharmacist);
         Gate::authorize('view', $pharmacist);
+        $document = PharmacistDocument::withoutGlobalScope('accessible_branch_through')->findOrFail($document);
 
         abort_unless($document->pharmacist_id === $pharmacist->id, 404);
         abort_unless(Storage::disk('local')->exists($document->path), 404);

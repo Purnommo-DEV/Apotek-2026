@@ -29,7 +29,7 @@ class SupplierDebtController extends Controller
 
         return view('master.supplier-debts.index', [
             'statuses' => SupplierDebtStatus::cases(),
-            'branches' => Branch::query()->where('status', BranchStatus::Active)->orderBy('name')->get(['id', 'code', 'name']),
+            'branches' => Branch::query()->accessibleTo(request()->user())->where('status', BranchStatus::Active)->orderBy('name')->get(['id', 'code', 'name']),
             'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'code', 'name']),
             'purchases' => PurchaseOrder::query()->latest('id')->limit(200)->get(['id', 'purchase_number', 'supplier_id', 'branch_id', 'grand_total']),
         ]);
@@ -104,7 +104,7 @@ class SupplierDebtController extends Controller
     {
         Gate::authorize('delete', $debt);
 
-        $supplierDebtService->delete($debt);
+        $supplierDebtService->delete($debt, request()->user());
 
         return response()->json(['message' => 'Hutang supplier berhasil dihapus.']);
     }

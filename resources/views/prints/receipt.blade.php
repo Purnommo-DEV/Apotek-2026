@@ -123,8 +123,21 @@
         border-top: 1px dashed #64748b;
     }
 
+    .receipt-document-title {
+        margin: 0 0 2mm;
+        text-align: center;
+        font-size: 1.05em;
+        font-weight: 800;
+        text-transform: uppercase;
+    }
+
     .receipt-section {
         margin-top: 3mm;
+    }
+
+    .receipt-section-title {
+        margin: 0 0 1mm;
+        font-weight: 800;
     }
 
     .receipt-table {
@@ -244,6 +257,46 @@
     .receipt-payment-title {
         margin: 0 0 1mm;
         font-weight: 800;
+    }
+
+    .receipt-signature-grid {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 2mm 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .receipt-signature-cell {
+        display: table-cell;
+        text-align: center;
+        vertical-align: bottom;
+    }
+
+    .receipt-signature-role {
+        margin: 0 0 2mm;
+        font-weight: 800;
+    }
+
+    .receipt-signature-image {
+        display: block;
+        max-width: 36mm;
+        max-height: 18mm;
+        margin: 0 auto 1mm;
+        object-fit: contain;
+    }
+
+    .receipt-signature-space {
+        height: 18mm;
+        border-bottom: 1px solid #64748b;
+        margin-bottom: 1mm;
+    }
+
+    .receipt-signature-name,
+    .receipt-signature-date {
+        margin: 0;
     }
 
     .receipt-qr {
@@ -492,6 +545,10 @@
 
                     <hr class="receipt-divider">
 
+                    @if (! empty($document['title'] ?? null))
+                        <p class="receipt-document-title">{{ $document['title'] }}</p>
+                    @endif
+
                     <section class="receipt-table receipt-meta">
                         @foreach ($document['meta'] as $row)
                             <div class="receipt-row">
@@ -526,6 +583,30 @@
                         @endforeach
                     </section>
 
+                    @if (! empty($document['exchange_items'] ?? []))
+                        <hr class="receipt-divider">
+
+                        <section class="receipt-section">
+                            <p class="receipt-payment-title">Barang Pengganti</p>
+                            @foreach ($document['exchange_items'] as $item)
+                                <div class="receipt-item">
+                                    <p class="receipt-item-title">{{ $item['name'] }}</p>
+                                    <div class="receipt-line">
+                                        <span class="receipt-line-label">{{ $item['quantity'] }} {{ $item['unit'] }} x {{ $item['price'] }}</span>
+                                        <strong class="receipt-line-value receipt-number">{{ $item['subtotal'] }}</strong>
+                                    </div>
+                                    <div class="receipt-line receipt-muted">
+                                        <span class="receipt-line-label">Batch {{ $item['batch'] }} / Exp {{ $item['expired'] }}</span>
+                                        <span class="receipt-line-value receipt-number">Disc {{ $item['discount'] }}</span>
+                                    </div>
+                                    @if ($item['notes'])
+                                        <p class="receipt-text receipt-muted receipt-item-note">{{ $item['notes'] }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </section>
+                    @endif
+
                     <hr class="receipt-divider">
 
                     <section class="receipt-table receipt-amount-table">
@@ -536,6 +617,101 @@
                             </div>
                         @endforeach
                     </section>
+
+                    @if ($document['settlement'] ?? null)
+                        <hr class="receipt-divider">
+
+                        <section class="receipt-table receipt-meta">
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Total Return</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['return_amount'] }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Total Exchange</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['exchange_amount'] }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Difference</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['difference_amount'] }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Settlement Type</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['settlement_type'] ?? '-' }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Paid Difference</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['paid_difference'] ?? '-' }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Refund Difference</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['refund_difference'] ?? '-' }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Difference Type</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['difference_type'] }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Settlement Status</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['settlement_status'] }}</span>
+                            </div>
+                            <div class="receipt-row">
+                                <span class="receipt-cell">Settlement Date</span>
+                                <span class="receipt-cell is-right is-strong">{{ $document['settlement']['settlement_date'] }}</span>
+                            </div>
+                            @if ($document['settlement']['notes'])
+                                <div class="receipt-row">
+                                    <span class="receipt-cell">Catatan</span>
+                                    <span class="receipt-cell is-right">{{ $document['settlement']['notes'] }}</span>
+                                </div>
+                            @endif
+                        </section>
+                    @endif
+
+                    @if (! empty($document['approval_rows'] ?? []))
+                        <hr class="receipt-divider">
+
+                        <section class="receipt-section">
+                            <p class="receipt-section-title">Approval</p>
+                            <div class="receipt-table receipt-meta">
+                                @foreach ($document['approval_rows'] as $row)
+                                    <div class="receipt-row">
+                                        <span class="receipt-cell">{{ $row['label'] }}</span>
+                                        <span class="receipt-cell is-right is-strong">{{ $row['value'] }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+
+                    @if (! empty($document['inspection_rows'] ?? []))
+                        <hr class="receipt-divider">
+
+                        <section class="receipt-section">
+                            <p class="receipt-section-title">Inspection</p>
+                            <div class="receipt-table receipt-meta">
+                                @foreach ($document['inspection_rows'] as $row)
+                                    <div class="receipt-row">
+                                        <span class="receipt-cell">{{ $row['label'] }}</span>
+                                        <span class="receipt-cell is-right is-strong">{{ $row['value'] }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                            @foreach ($document['inspection_items'] ?? [] as $item)
+                                <div class="receipt-item">
+                                    <p class="receipt-item-title">{{ $item['name'] }}</p>
+                                    <div class="receipt-line">
+                                        <span class="receipt-line-label">{{ $item['quantity'] }} / Batch {{ $item['batch'] }} / Exp {{ $item['expired'] }}</span>
+                                        <strong class="receipt-line-value receipt-number">{{ $item['inspection_result'] }}</strong>
+                                    </div>
+                                    <div class="receipt-line receipt-muted">
+                                        <span class="receipt-line-label">Disposition</span>
+                                        <span class="receipt-line-value receipt-number">{{ $item['disposition'] }}</span>
+                                    </div>
+                                    <p class="receipt-text receipt-muted receipt-item-note">{{ $item['date'] }} - {{ $item['notes'] }}</p>
+                                </div>
+                            @endforeach
+                        </section>
+                    @endif
 
                     <hr class="receipt-divider">
 
@@ -551,6 +727,30 @@
                         </div>
                     </section>
 
+                    @if (! empty($document['signatures'] ?? []))
+                        <hr class="receipt-divider">
+
+                        <section class="receipt-section">
+                            <p class="receipt-section-title">Signature</p>
+                            <div class="receipt-signature-grid">
+                                @foreach ($document['signatures'] as $signature)
+                                    <div class="receipt-signature-cell">
+                                        <p class="receipt-signature-role">{{ $signature['role'] }}</p>
+                                        @if (! empty($signature['signature_url']))
+                                            <img src="{{ $signature['signature_url'] }}" alt="{{ $signature['role'] }}" class="receipt-signature-image">
+                                        @else
+                                            <div class="receipt-signature-space"></div>
+                                        @endif
+                                        <p class="receipt-signature-name">{{ $signature['name'] }}</p>
+                                        @if (! empty($signature['signed_at']))
+                                            <p class="receipt-signature-date receipt-muted">{{ $signature['signed_at'] }}</p>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+
                     @if ($document['footer_lines'] || $settings['show_qr'])
                         <footer class="receipt-footer">
                             @foreach ($document['footer_lines'] as $line)
@@ -565,7 +765,7 @@
                                             {!! $document['qr']['svg'] !!}
                                         @endif
                                     </div>
-                                    <p class="receipt-code-caption">QR Invoice</p>
+                                    <p class="receipt-code-caption">{{ $document['qr_label'] ?? 'QR Invoice' }}</p>
                                 </div>
                             @endif
                         </footer>

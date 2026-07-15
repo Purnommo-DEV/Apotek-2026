@@ -14,7 +14,8 @@ class CreditNotePolicy
 
     public function view(User $user, CreditNote $creditNote): bool
     {
-        return $user->hasPermission('credit-notes.view');
+        return $user->hasPermission('credit-notes.view')
+            && $user->canAccessBranch($creditNote->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,12 +25,14 @@ class CreditNotePolicy
 
     public function update(User $user, CreditNote $creditNote): bool
     {
-        return $user->hasPermission('credit-notes.edit');
+        return $user->hasPermission('credit-notes.edit')
+            && $user->canAccessBranch($creditNote->branch_id);
     }
 
     public function delete(User $user, CreditNote $creditNote): bool
     {
-        return $user->hasPermission('credit-notes.delete');
+        return $user->hasPermission('credit-notes.delete')
+            && $user->canAccessBranch($creditNote->branch_id);
     }
 
     public function export(User $user): bool

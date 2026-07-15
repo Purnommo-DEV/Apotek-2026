@@ -40,7 +40,7 @@ class RoleController extends Controller
 
     public function store(StoreRoleRequest $request, RoleService $roleService): JsonResponse
     {
-        $role = $roleService->create($request->validated());
+        $role = $roleService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Role berhasil ditambahkan.',
@@ -59,7 +59,7 @@ class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role, RoleService $roleService): JsonResponse
     {
-        $role = $roleService->update($role, $request->validated());
+        $role = $roleService->update($role, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Role berhasil diperbarui.',
@@ -71,7 +71,7 @@ class RoleController extends Controller
     {
         Gate::authorize('delete', $role);
 
-        $roleService->delete($role);
+        $roleService->delete($role, request()->user());
 
         return response()->json([
             'message' => 'Role berhasil dihapus.',

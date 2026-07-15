@@ -14,7 +14,8 @@ class MedicalExaminationPolicy
 
     public function view(User $user, MedicalExamination $examination): bool
     {
-        return $user->hasPermission('examinations.view');
+        return $user->hasPermission('examinations.view')
+            && $user->canAccessBranch($examination->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class MedicalExaminationPolicy
 
     public function update(User $user, MedicalExamination $examination): bool
     {
-        return $user->hasPermission('examinations.edit');
+        return $user->hasPermission('examinations.edit')
+            && $user->canAccessBranch($examination->branch_id);
     }
 
     public function delete(User $user, MedicalExamination $examination): bool
     {
-        return $user->hasPermission('examinations.delete');
+        return $user->hasPermission('examinations.delete')
+            && $user->canAccessBranch($examination->branch_id);
     }
 }

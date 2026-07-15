@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\AuditLog;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class AuditTrailSeeder extends Seeder
@@ -13,7 +12,7 @@ class AuditTrailSeeder extends Seeder
      */
     public function run(): void
     {
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         AuditLog::query()->firstOrCreate([
             'event' => 'system.seed',

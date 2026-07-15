@@ -157,7 +157,13 @@
     <div data-medicine-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900" data-medicine-modal-title>Tambah Produk</h3>
+                <div class="flex items-center gap-3">
+                    <span class="ui-form-section-icon ui-form-section-icon-blue"><x-ui.icon name="package" class="size-4" /></span>
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-600">Master Data</p>
+                        <h3 class="text-base font-semibold text-gray-900" data-medicine-modal-title>Tambah Produk</h3>
+                    </div>
+                </div>
                 <button type="button" data-medicine-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
 
@@ -166,32 +172,21 @@
                 <input type="hidden" name="_method" value="POST" data-medicine-method>
                 <input type="hidden" name="margin_mode" value="auto" data-medicine-margin-mode>
 
-                <div class="grid gap-4 md:grid-cols-4">
+                <section class="ui-form-section" data-form-section="general">
+                    <div class="ui-form-section-header">
+                        <span class="ui-form-section-icon ui-form-section-icon-blue"><x-ui.icon name="database" class="size-4" /></span>
+                        <div>
+                            <h4 class="ui-form-section-title">Informasi Produk</h4>
+                            <p class="ui-form-section-description">Identitas utama yang digunakan pada pencarian, barcode, transaksi, dan pelaporan.</p>
+                        </div>
+                    </div>
+
+                <div class="grid gap-4 md:grid-cols-2">
                     <div>
                         <label for="medicine-code" class="mb-1 block text-sm font-medium text-gray-700">Kode Produk</label>
                         <input id="medicine-code" name="code" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Otomatis jika kosong">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="code"></p>
                     </div>
-
-                    <div class="md:col-span-2">
-                        <label for="medicine-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Produk</label>
-                        <input id="medicine-name" name="name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Contoh: Paracetamol 500 mg Strip">
-                        <p class="mt-1 text-xs text-gray-500">Gunakan nama yang mudah dicari kasir, termasuk kekuatan/dosis bila relevan.</p>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="name"></p>
-                    </div>
-
-                    <div>
-                        <label for="medicine-status" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
-                        <select id="medicine-status" name="status" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            @foreach ($statuses as $status)
-                                <option value="{{ $status->value }}">{{ $status->label() }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="status"></p>
-                    </div>
-                </div>
-
-                <div class="grid gap-4 md:grid-cols-6">
                     <div>
                         <label for="medicine-barcode" class="mb-1 block text-sm font-medium text-gray-700">Barcode Internal</label>
                         <input id="medicine-barcode" name="barcode" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Barcode internal toko">
@@ -203,7 +198,42 @@
                         <input id="medicine-manufacturer-barcode" name="manufacturer_barcode" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Barcode dari kemasan/pabrik">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="manufacturer_barcode"></p>
                     </div>
+                    <div class="md:col-span-2">
+                        <label for="medicine-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Produk</label>
+                        <input id="medicine-name" name="name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Contoh: Paracetamol 500 mg Strip">
+                        <p class="mt-1 text-xs text-gray-500">Gunakan nama yang mudah dicari kasir, termasuk kekuatan/dosis bila relevan.</p>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="name"></p>
+                    </div>
+                    <div data-medicine-only-field>
+                        <label for="medicine-generic-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Generik</label>
+                        <input id="medicine-generic-name" name="generic_name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Nama zat aktif/generik">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="generic_name"></p>
+                    </div>
+                    <div>
+                        <label for="medicine-brand" class="mb-1 block text-sm font-medium text-gray-700">Brand</label>
+                        <input id="medicine-brand" name="brand" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Brand dagang">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="brand"></p>
+                    </div>
+                    <div>
+                        <label for="medicine-status" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                        <select id="medicine-status" name="status" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            @foreach ($statuses as $status)
+                                <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="status"></p>
+                    </div>
+                </div>
 
+                <div class="border-t border-gray-200 pt-5">
+                    <div class="mb-4 flex items-center gap-3">
+                        <span class="ui-form-section-icon ui-form-section-icon-amber"><x-ui.icon name="filter" class="size-4" /></span>
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900">Klasifikasi</h4>
+                            <p class="mt-1 text-xs text-gray-500">Kelompokkan produk agar pencarian, kebijakan obat, dan laporan tetap konsisten.</p>
+                        </div>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
                     <div>
                         <label for="medicine-product-type" class="mb-1 block text-sm font-medium text-gray-700">Jenis Produk</label>
                         <select id="medicine-product-type" name="product_type" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -213,37 +243,6 @@
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="product_type"></p>
                     </div>
-
-                    <div>
-                        <label for="medicine-classification" class="mb-1 block text-sm font-medium text-gray-700">Klasifikasi</label>
-                        <select id="medicine-classification" name="classification" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                            @foreach ($classifications as $value => $label)
-                                <option value="{{ $value }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="classification"></p>
-                    </div>
-
-                    <div>
-                        <label for="medicine-brand" class="mb-1 block text-sm font-medium text-gray-700">Brand</label>
-                        <input id="medicine-brand" name="brand" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Brand dagang">
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="brand"></p>
-                    </div>
-
-                    <div>
-                        <label for="medicine-sub-category" class="mb-1 block text-sm font-medium text-gray-700">Sub Kategori</label>
-                        <input id="medicine-sub-category" name="sub_category" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Contoh: analgesik, antiseptik">
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="sub_category"></p>
-                    </div>
-                </div>
-
-                <div class="grid gap-4 md:grid-cols-4">
-                    <div data-medicine-only-field>
-                        <label for="medicine-generic-name" class="mb-1 block text-sm font-medium text-gray-700">Nama Generik</label>
-                        <input id="medicine-generic-name" name="generic_name" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Nama zat aktif/generik">
-                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="generic_name"></p>
-                    </div>
-
                     <div>
                         <label for="medicine-category" class="mb-1 block text-sm font-medium text-gray-700">Kategori</label>
                         <select id="medicine-category" name="medicine_category_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -254,7 +253,11 @@
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="medicine_category_id"></p>
                     </div>
-
+                    <div>
+                        <label for="medicine-sub-category" class="mb-1 block text-sm font-medium text-gray-700">Sub Kategori</label>
+                        <input id="medicine-sub-category" name="sub_category" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Contoh: analgesik, antiseptik">
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="sub_category"></p>
+                    </div>
                     <div data-medicine-only-field>
                         <label for="medicine-group" class="mb-1 block text-sm font-medium text-gray-700">Golongan Obat</label>
                         <select id="medicine-group" name="medicine_group_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -265,7 +268,15 @@
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="medicine_group_id"></p>
                     </div>
-
+                    <div>
+                        <label for="medicine-classification" class="mb-1 block text-sm font-medium text-gray-700">Klasifikasi</label>
+                        <select id="medicine-classification" name="classification" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            @foreach ($classifications as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 hidden text-sm text-red-600" data-error-for="classification"></p>
+                    </div>
                     <div data-medicine-only-field>
                         <label for="medicine-dosage-form" class="mb-1 block text-sm font-medium text-gray-700">Bentuk Sediaan</label>
                         <select id="medicine-dosage-form" name="dosage_form_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -276,9 +287,18 @@
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="dosage_form_id"></p>
                     </div>
+                    </div>
                 </div>
 
-                <div class="grid gap-4 md:grid-cols-3">
+                <div class="border-t border-gray-200 pt-5">
+                    <div class="mb-4 flex items-center gap-3">
+                        <span class="ui-form-section-icon ui-form-section-icon-blue"><x-ui.icon name="boxes" class="size-4" /></span>
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-900">Satuan</h4>
+                            <p class="mt-1 text-xs text-gray-500">Tentukan satuan dasar, pembelian, dan penjualan tanpa mengubah penyimpanan stok dasar.</p>
+                        </div>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
                     <div>
                         <label for="medicine-unit" class="mb-1 block text-sm font-medium text-gray-700">Unit Dasar</label>
                         <select id="medicine-unit" name="medicine_unit_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -311,16 +331,24 @@
                         </select>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="selling_unit_id"></p>
                     </div>
+                    </div>
                 </div>
 
-                <div class="rounded border border-emerald-100 bg-emerald-50/40 p-4">
-                    <div class="mb-3">
-                        <h4 class="text-sm font-semibold text-gray-900">Konversi Satuan</h4>
-                        <p class="mt-1 text-xs text-gray-500">Stok disimpan dalam unit dasar. Isi faktor untuk unit pembelian dan penjualan bila berbeda dari unit dasar.</p>
+                <div class="rounded border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
+                    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h4 class="text-sm font-semibold text-emerald-950">Konversi Satuan</h4>
+                            <p class="mt-1 text-xs text-emerald-800">Stok tetap disimpan dalam unit dasar. Masukkan jumlah unit dasar di dalam satu kemasan.</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs font-semibold text-emerald-900" aria-label="Contoh konversi satuan">
+                            <span class="rounded border border-emerald-200 bg-white px-2 py-1">1 Strip</span>
+                            <x-ui.icon name="arrow-right" class="size-4 text-emerald-600" />
+                            <span class="rounded border border-emerald-200 bg-white px-2 py-1">10 Tablet</span>
+                        </div>
                     </div>
 
                     <div class="grid gap-4 md:grid-cols-2">
-                        <div class="rounded border border-white/80 bg-white p-3 shadow-sm">
+                        <div class="rounded border border-emerald-100 bg-white p-3">
                             <input type="hidden" name="unit_conversions[0][unit_id]" data-conversion-unit="purchase">
                             <input type="hidden" name="unit_conversions[0][status]" value="active">
 
@@ -333,7 +361,7 @@
                             </div>
                         </div>
 
-                        <div class="rounded border border-white/80 bg-white p-3 shadow-sm">
+                        <div class="rounded border border-emerald-100 bg-white p-3">
                             <input type="hidden" name="unit_conversions[1][unit_id]" data-conversion-unit="selling">
                             <input type="hidden" name="unit_conversions[1][status]" value="active">
 
@@ -346,13 +374,24 @@
                             </div>
                         </div>
                     </div>
-                    <p class="mt-2 text-xs text-gray-500">Contoh: 1 strip = 10 tablet. Unit penjualan menentukan satuan utama di POS.</p>
+                    <p class="mt-3 text-xs text-emerald-800">Unit penjualan menjadi satuan utama yang tampil di POS. Gunakan faktor 1 bila satuannya sama dengan unit dasar.</p>
                     <p class="mt-2 hidden text-sm text-red-600" data-error-for="unit_conversions"></p>
                 </div>
 
                 <div data-product-type-help class="hidden rounded border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-800">
                     Field khusus obat disembunyikan untuk jenis produk ini. Gunakan Brand, Produsen, Sub Kategori, Batch/Expired, Unit, Pricing, dan Notes sesuai kebutuhan produk.
                 </div>
+
+                </section>
+
+                <section class="ui-form-section" data-form-section="inventory">
+                    <div class="ui-form-section-header">
+                        <span class="ui-form-section-icon ui-form-section-icon-amber"><x-ui.icon name="boxes" class="size-4" /></span>
+                        <div>
+                            <h4 class="ui-form-section-title">Inventory &amp; Policy</h4>
+                            <p class="ui-form-section-description">Lokasi penyimpanan, batas stok, batch, expired, dan resep.</p>
+                        </div>
+                    </div>
 
                 <div class="rounded border border-slate-200 bg-slate-50 p-4">
                     <div class="mb-3">
@@ -425,6 +464,17 @@
                         </label>
                     </div>
                 </div>
+
+                </section>
+
+                <section class="ui-form-section" data-form-section="pricing">
+                    <div class="ui-form-section-header">
+                        <span class="ui-form-section-icon ui-form-section-icon-emerald"><x-ui.icon name="badge-percent" class="size-4" /></span>
+                        <div>
+                            <h4 class="ui-form-section-title">Pricing</h4>
+                            <p class="ui-form-section-description">HPP acuan, harga jual, pajak, margin, dan simulasi harga.</p>
+                        </div>
+                    </div>
 
                 <div class="grid gap-4 md:grid-cols-5">
                     <div>
@@ -512,11 +562,24 @@
                     </div>
                 </div>
 
+                </section>
+
+                <section class="ui-form-section" data-form-section="other">
+                    <div class="ui-form-section-header">
+                        <span class="ui-form-section-icon ui-form-section-icon-slate"><x-ui.icon name="file-text" class="size-4" /></span>
+                        <div>
+                            <h4 class="ui-form-section-title">Other</h4>
+                            <p class="ui-form-section-description">Catatan internal untuk operasional dan tim farmasi.</p>
+                        </div>
+                    </div>
+
                 <div>
                     <label for="medicine-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
                     <textarea id="medicine-notes" name="notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Catatan internal produk, instruksi stok, atau perhatian khusus"></textarea>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
                 </div>
+
+                </section>
 
                 <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
                     <button type="button" data-medicine-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Batal</button>
@@ -613,51 +676,88 @@
     <div data-medicine-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Detail Produk</h3>
+                <div class="flex items-center gap-3">
+                    <span class="ui-form-section-icon ui-form-section-icon-blue"><x-ui.icon name="package" class="size-4" /></span>
+                    <div>
+                        <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-600">Product Overview</p>
+                        <h3 class="text-base font-semibold text-gray-900">Detail Produk</h3>
+                    </div>
+                </div>
                 <button type="button" data-medicine-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
 
-            <div class="grid gap-4 p-5 md:grid-cols-4">
-                @foreach ([
-                    'code' => 'Kode Produk',
-                    'barcode' => 'Barcode',
-                    'manufacturer-barcode' => 'Barcode Pabrik',
-                    'product-type' => 'Jenis Produk',
-                    'name' => 'Nama',
-                    'generic-name' => 'Generik',
-                    'brand' => 'Brand',
-                    'sub-category' => 'Sub Kategori',
-                    'category' => 'Kategori',
-                    'group' => 'Golongan',
-                    'dosage-form' => 'Bentuk',
-                    'unit' => 'Unit Dasar',
-                    'purchase-unit' => 'Unit Pembelian',
-                    'selling-unit' => 'Unit Penjualan',
-                    'fraction' => 'Jual Pecahan',
-                    'uses-batch' => 'Gunakan Batch',
-                    'uses-expiry' => 'Gunakan Expired',
-                    'requires-prescription' => 'Wajib Resep',
-                    'manufacturer' => 'Produsen',
-                    'cost-reference' => 'Harga Pokok Acuan',
-                    'cost-reference-source' => 'Sumber HPA',
-                    'purchase-price' => 'Harga Beli Terakhir',
-                    'selling-price' => 'Harga Jual',
-                    'margin' => 'Margin',
-                    'tax' => 'Kelas Pajak',
-                    'rack' => 'Rak',
-                    'minimum-stock' => 'Stok Minimum',
-                    'maximum-stock' => 'Stok Maksimum',
-                    'status' => 'Status',
-                ] as $key => $label)
-                    <div>
-                        <p class="text-sm text-gray-500">{{ $label }}</p>
-                        <p class="mt-1 text-sm font-medium text-gray-900" data-medicine-detail-{{ $key }}>-</p>
+            <div class="space-y-4 p-5">
+                <div class="ui-detail-hero">
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold uppercase tracking-[0.14em] text-blue-700">Produk</p>
+                        <p class="mt-1 truncate text-xl font-extrabold text-slate-950" data-medicine-detail-name>-</p>
+                        <p class="mt-1 text-sm font-medium text-slate-500"><span data-medicine-detail-code>-</span><span class="px-2 text-slate-300">|</span><span data-medicine-detail-product-type>-</span></p>
                     </div>
-                @endforeach
-                <div class="md:col-span-4">
-                    <p class="text-sm text-gray-500">Catatan</p>
-                    <p class="mt-1 text-sm text-gray-800" data-medicine-detail-notes>-</p>
+                    <div class="shrink-0 text-left sm:text-right">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</p>
+                        <p class="ui-status-badge ui-status-badge-blue mt-2" data-medicine-detail-status>-</p>
+                    </div>
                 </div>
+
+                <section class="ui-detail-section">
+                    <div class="ui-detail-section-header"><x-ui.icon name="database" class="size-4 text-blue-600" /><div><h4>Identitas &amp; Klasifikasi</h4><p>Informasi pencarian dan klasifikasi produk.</p></div></div>
+                    <div class="ui-detail-grid">
+                        @foreach ([
+                            'barcode' => 'Barcode',
+                            'manufacturer-barcode' => 'Barcode Pabrik',
+                            'generic-name' => 'Generik',
+                            'brand' => 'Brand',
+                            'sub-category' => 'Sub Kategori',
+                            'category' => 'Kategori',
+                            'group' => 'Golongan',
+                            'dosage-form' => 'Bentuk',
+                        ] as $key => $label)
+                            <div class="ui-detail-field"><p>{{ $label }}</p><strong data-medicine-detail-{{ $key }}>-</strong></div>
+                        @endforeach
+                    </div>
+                </section>
+
+                <section class="ui-detail-section">
+                    <div class="ui-detail-section-header"><x-ui.icon name="boxes" class="size-4 text-amber-600" /><div><h4>Unit &amp; Policy</h4><p>Unit transaksi dan aturan operasional produk.</p></div></div>
+                    <div class="ui-detail-grid">
+                        @foreach ([
+                            'unit' => 'Unit Dasar',
+                            'purchase-unit' => 'Unit Pembelian',
+                            'selling-unit' => 'Unit Penjualan',
+                            'fraction' => 'Jual Pecahan',
+                            'uses-batch' => 'Gunakan Batch',
+                            'uses-expiry' => 'Gunakan Expired',
+                            'requires-prescription' => 'Wajib Resep',
+                            'manufacturer' => 'Produsen',
+                            'rack' => 'Rak',
+                            'minimum-stock' => 'Stok Minimum',
+                            'maximum-stock' => 'Stok Maksimum',
+                        ] as $key => $label)
+                            <div class="ui-detail-field"><p>{{ $label }}</p><strong data-medicine-detail-{{ $key }}>-</strong></div>
+                        @endforeach
+                    </div>
+                </section>
+
+                <section class="ui-detail-section">
+                    <div class="ui-detail-section-header"><x-ui.icon name="badge-percent" class="size-4 text-emerald-600" /><div><h4>Pricing</h4><p>Harga pokok, harga jual, margin, dan kelas pajak.</p></div></div>
+                    <div class="ui-detail-grid">
+                        @foreach ([
+                            'cost-reference' => 'Harga Pokok Acuan',
+                            'cost-reference-source' => 'Sumber HPA',
+                            'purchase-price' => 'Harga Beli Terakhir',
+                            'selling-price' => 'Harga Jual',
+                            'margin' => 'Margin',
+                            'tax' => 'Kelas Pajak',
+                        ] as $key => $label)
+                            <div class="ui-detail-field"><p>{{ $label }}</p><strong data-medicine-detail-{{ $key }}>-</strong></div>
+                        @endforeach
+                    </div>
+                </section>
+
+                <section class="ui-detail-section">
+                    <div class="ui-detail-section-header"><x-ui.icon name="file-text" class="size-4 text-slate-600" /><div><h4>Catatan</h4><p>Informasi tambahan untuk operasional.</p></div></div>
+                    <p class="ui-detail-notes" data-medicine-detail-notes>-</p>
+                </section>
             </div>
 
             <div class="border-t border-gray-200 p-5" data-medicine-cost-reference-section>

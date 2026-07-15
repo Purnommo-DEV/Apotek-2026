@@ -136,6 +136,7 @@
 
             <form method="POST" data-financial-expense-form class="space-y-5 p-5">
                 @csrf
+                <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}" data-financial-expense-idempotency-key>
                 <div class="grid gap-4 md:grid-cols-2">
                     <div>
                         <label for="financial-expense-branch" class="mb-1 block text-sm font-medium text-slate-700">Cabang</label>

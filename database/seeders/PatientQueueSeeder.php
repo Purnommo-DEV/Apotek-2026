@@ -8,7 +8,6 @@ use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\PatientQueue;
 use App\Models\ShiftSession;
-use App\Models\User;
 use App\Services\Master\PatientQueueService;
 use Illuminate\Database\Seeder;
 
@@ -27,7 +26,7 @@ class PatientQueueSeeder extends Seeder
         $patient = Patient::query()->first();
         $doctor = Doctor::query()->first();
         $shiftSession = ShiftSession::query()->where('branch_id', $branch?->id)->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $patient === null || $user === null) {
             return;

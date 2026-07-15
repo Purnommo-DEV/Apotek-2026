@@ -4,51 +4,39 @@ namespace App\Http\Controllers\Master;
 
 use App\Enums\CreditNoteLedgerType;
 use App\Enums\CreditNoteStatus;
-use App\Enums\ReturnOrderStatus;
-use App\Enums\ReturnOrderType;
 use App\Http\Controllers\Controller;
-use App\Models\Branch;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
 use App\Models\PurchaseOrder;
 use App\Models\ReturnOrder;
 use App\Models\Supplier;
+use App\Services\Foundation\DocumentNumberService;
 use App\Services\Master\CreditNoteService;
+use App\Services\Master\ImportExportService;
 use App\Services\Master\ReportService;
 use DateTimeInterface;
-use Dompdf\Dompdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Yajra\DataTables\Facades\DataTables;
 
 class CreditNoteController extends Controller
 {
-    public function index(): View
+    public function index(Request $request, CreditNoteService $service, DocumentNumberService $documentNumberService): View
     {
         Gate::authorize('viewAny', CreditNote::class);
 
         return view('master.credit-notes.index', [
             'statuses' => CreditNoteStatus::cases(),
             'ledgerTypes' => CreditNoteLedgerType::cases(),
-            'branches' => Branch::query()->orderBy('name')->get(['id', 'code', 'name']),
+            'branches' => $request->user()->accessibleBranches(),
             'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'code', 'name']),
-            'returnOrders' => ReturnOrder::query()
-                ->with('supplier:id,code,name')
-                ->where('type', ReturnOrderType::Purchase->value)
-                ->whereIn('status', [
-                    ReturnOrderStatus::WaitingCreditNote->value,
-                    ReturnOrderStatus::ReceivedBySupplier->value,
-                    ReturnOrderStatus::Approved->value,
-                ])
-                ->doesntHave('creditNote')
-                ->latest('id')
-                ->limit(200)
-                ->get(['id', 'return_number', 'supplier_id', 'subtotal', 'credit_note_amount', 'credit_note_number', 'credit_note_date', 'status']),
+            'returnOrders' => $service->registrationOptions(),
+            'creditNoteNumberPreview' => $documentNumberService->preview('credit-note'),
         ]);
     }
 
@@ -129,7 +117,18 @@ class CreditNoteController extends Controller
             'issued_date' => ['nullable', 'date'],
             'effective_date' => ['nullable', 'date'],
             'expired_at' => ['nullable', 'date'],
-            'credit_note_amount' => ['nullable', 'numeric', 'min:0.01', 'max:999999999999.99'],
+            'credit_note_amount' => [
+                'nullable',
+                'numeric',
+                'min:0.01',
+                'max:999999999999.99',
+                function (string $attribute, mixed $value, callable $fail) use ($request): void {
+                    $returnValue = (float) ReturnOrder::query()->whereKey($request->integer('return_order_id'))->value('subtotal');
+                    if ($returnValue > 0 && round((float) $value, 2) > round($returnValue, 2)) {
+                        $fail('Nilai Credit Note tidak boleh melebihi nilai Supplier Return.');
+                    }
+                },
+            ],
             'invoice_reference' => ['nullable', 'string', 'max:160'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -184,51 +183,63 @@ class CreditNoteController extends Controller
         ]);
     }
 
-    public function exportExcel(Request $request, CreditNoteService $service, ReportService $reportService): StreamedResponse
+    public function exportExcel(Request $request, CreditNoteService $service, ReportService $reportService, ImportExportService $importExportService): StreamedResponse
     {
         Gate::authorize('permission', 'credit-notes.export');
-        $reportService->recordExport('credit-notes.report', 'csv', $request->user(), $request->only(['supplier_id', 'branch_id', 'status', 'expired']));
+        $filters = $request->only(['supplier_id', 'branch_id', 'status', 'expired']);
+        $reportService->recordExport('credit-notes.report', 'excel', $request->user(), $filters);
 
-        $rows = $service->query($request->only(['supplier_id', 'branch_id', 'status', 'expired']))->get();
+        $rows = $this->creditNoteExportRows($service->query($filters)->get(), $service);
+        $contents = $importExportService->excelHtml($rows['headers'], $rows['rows'], [
+            'title' => 'Laporan Credit Note',
+            'filters' => $filters,
+        ]);
 
-        return response()->streamDownload(function () use ($rows, $service): void {
-            $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['Nomor', 'Supplier', 'Return', 'Invoice', 'Tanggal Terbit', 'Expired', 'Nilai Awal', 'Saldo', 'Status']);
-
-            foreach ($rows as $row) {
-                fputcsv($handle, [
-                    $row->credit_note_number,
-                    $row->supplier?->name,
-                    $row->returnOrder?->return_number,
-                    $row->invoice_reference,
-                    $row->issued_date?->toDateString(),
-                    $row->expired_at?->toDateString(),
-                    $row->initial_amount,
-                    $service->balance($row),
-                    $row->status->label(),
-                ]);
-            }
-
-            fclose($handle);
-        }, 'credit-notes.csv', ['Content-Type' => 'text/csv']);
+        return response()->streamDownload(
+            fn () => print $contents,
+            'credit-notes-'.now()->format('YmdHis').'.'.ImportExportService::EXCEL_EXTENSION,
+            ['Content-Type' => ImportExportService::EXCEL_MIME_TYPE]
+        );
     }
 
-    public function exportPdf(Request $request, CreditNoteService $service, ReportService $reportService)
+    public function exportPdf(Request $request, CreditNoteService $service, ReportService $reportService, ImportExportService $importExportService)
     {
         Gate::authorize('permission', 'credit-notes.export');
-        $reportService->recordExport('credit-notes.report', 'pdf', $request->user(), $request->only(['supplier_id', 'branch_id', 'status', 'expired']));
+        $filters = $request->only(['supplier_id', 'branch_id', 'status', 'expired']);
+        $reportService->recordExport('credit-notes.report', 'pdf', $request->user(), $filters);
 
-        $rows = $service->query($request->only(['supplier_id', 'branch_id', 'status', 'expired']))->limit(500)->get();
-        $html = view('master.credit-notes.pdf', ['rows' => $rows, 'service' => $service])->render();
-        $dompdf = new Dompdf();
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('a4', 'landscape');
-        $dompdf->render();
+        $rows = $this->creditNoteExportRows($service->query($filters)->limit(500)->get(), $service);
+        $contents = $importExportService->pdf($rows['headers'], $rows['rows'], [
+            'title' => 'Laporan Credit Note',
+            'filters' => $filters,
+            'orientation' => 'landscape',
+        ]);
 
-        return response($dompdf->output(), 200, [
+        return response($contents, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="credit-notes.pdf"',
         ]);
+    }
+
+    /**
+     * @return array{headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private function creditNoteExportRows(iterable $creditNotes, CreditNoteService $service): array
+    {
+        return [
+            'headers' => ['Nomor', 'Supplier', 'Return', 'Invoice', 'Tanggal Terbit', 'Expired', 'Nilai Awal', 'Saldo', 'Status'],
+            'rows' => collect($creditNotes)->map(fn (CreditNote $creditNote): array => [
+                $creditNote->credit_note_number,
+                $creditNote->supplier?->name,
+                $creditNote->returnOrder?->return_number,
+                $creditNote->invoice_reference,
+                $creditNote->issued_date?->toDateString(),
+                $creditNote->expired_at?->toDateString(),
+                $creditNote->initial_amount,
+                $service->balance($creditNote),
+                $creditNote->status->label(),
+            ])->values()->all(),
+        ];
     }
 
     private function ledgerPayload(CreditNoteLedger $ledger): array

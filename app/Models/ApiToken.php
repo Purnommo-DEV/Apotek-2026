@@ -42,7 +42,14 @@ class ApiToken extends Model
     public function isUsable(): bool
     {
         return $this->revoked_at === null
-            && ($this->expires_at === null || $this->expires_at->isFuture())
+            && $this->expires_at !== null
+            && $this->expires_at->isFuture()
+            && ! in_array('*', $this->abilities ?? [], true)
             && $this->user?->isActive();
+    }
+
+    public function hasAbility(string $ability): bool
+    {
+        return in_array($ability, $this->abilities ?? [], true);
     }
 }

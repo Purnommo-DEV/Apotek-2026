@@ -14,7 +14,8 @@ class MedicalRecordAttachmentPolicy
 
     public function view(User $user, MedicalRecordAttachment $attachment): bool
     {
-        return $user->hasPermission('medical-records.view');
+        return $user->hasPermission('medical-records.view')
+            && $user->canAccessBranch($attachment->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,7 +25,9 @@ class MedicalRecordAttachmentPolicy
 
     public function update(User $user, MedicalRecordAttachment $attachment): bool
     {
-        return $attachment->canBeEdited() && $user->hasPermission('medical-records.edit');
+        return $attachment->canBeEdited()
+            && $user->hasPermission('medical-records.edit')
+            && $user->canAccessBranch($attachment->branch_id);
     }
 
     public function delete(User $user, MedicalRecordAttachment $attachment): bool

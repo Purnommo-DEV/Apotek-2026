@@ -14,7 +14,8 @@ class MedicineStockPolicy
 
     public function view(User $user, MedicineStock $medicineStock): bool
     {
-        return $user->hasPermission('stocks.view');
+        return $user->hasPermission('stocks.view')
+            && $user->canAccessBranch($medicineStock->branch_id);
     }
 
     public function adjust(User $user): bool
@@ -24,6 +25,7 @@ class MedicineStockPolicy
 
     public function opname(User $user, MedicineStock $medicineStock): bool
     {
-        return $user->hasPermission('stocks.edit');
+        return $user->hasPermission('stocks.edit')
+            && $user->canAccessBranch($medicineStock->branch_id);
     }
 }

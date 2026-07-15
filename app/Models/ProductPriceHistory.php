@@ -2,11 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThroughOptional;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductPriceHistory extends Model
 {
+    use BelongsToAccessibleBranchThroughOptional;
+
+    protected const ACCESSIBLE_BRANCH_FOREIGN_KEY = 'purchase_order_id';
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'purchaseOrder';
+
     protected $fillable = [
         'medicine_id',
         'supplier_id',

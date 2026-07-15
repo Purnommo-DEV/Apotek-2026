@@ -3,11 +3,16 @@
 namespace App\Models;
 
 use App\Enums\SalePaymentMethod;
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SalePayment extends Model
 {
+    use BelongsToAccessibleBranchThrough;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'sale';
+
     protected $fillable = [
         'sale_id',
         'payment_method',

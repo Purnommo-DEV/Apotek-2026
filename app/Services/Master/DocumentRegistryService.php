@@ -10,12 +10,15 @@ use App\Models\DocumentType;
 use App\Models\PurchaseOrder;
 use App\Models\ReturnOrder;
 use App\Models\User;
+use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Foundation\DocumentNumberService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 class DocumentRegistryService
 {
@@ -23,9 +26,9 @@ class DocumentRegistryService
 
     public function __construct(
         private readonly DocumentNumberService $documentNumberService,
-        private readonly AuditTrailService $auditTrailService
-    ) {
-    }
+        private readonly AuditTrailService $auditTrailService,
+        private readonly AttachmentLifecycleService $attachmentLifecycleService
+    ) {}
 
     /**
      * @return Builder<DocumentRegistry>
@@ -75,13 +78,14 @@ class DocumentRegistryService
     /**
      * @param  array<string, mixed>  $document
      */
-    public function ensureFromPrintDocument(array $document, ?User $actor = null, array $options = []): DocumentRegistry
+    public function ensureFromPrintDocument(array $document, User $actor, array $options = []): DocumentRegistry
     {
         $this->ensureNumberingDefaults();
 
         return DB::transaction(function () use ($document, $actor, $options): DocumentRegistry {
             $documentType = $this->documentTypeFor($document);
             $source = $document['auditable'] ?? null;
+            $actor->authorizeBranch($this->branchId($source instanceof Model ? $source : null));
             $sourceKey = $this->sourceKey($document, $source instanceof Model ? $source : null);
             $contentHash = $this->contentHash($document);
             $current = DocumentRegistry::query()
@@ -134,9 +138,10 @@ class DocumentRegistryService
         });
     }
 
-    public function storePdf(DocumentRegistry $registry, string $pdfBinary): DocumentRegistry
+    public function storePdf(DocumentRegistry $registry, string $pdfBinary, User $actor): DocumentRegistry
     {
-        $registry = DocumentRegistry::query()->lockForUpdate()->findOrFail($registry->id);
+        $actor->authorizeBranch($registry->branch_id);
+        $registry = DocumentRegistry::query()->findOrFail($registry->id);
         $disk = $registry->storage_disk ?: 'local';
 
         if (filled($registry->storage_path) && Storage::disk($disk)->exists($registry->storage_path)) {
@@ -150,32 +155,50 @@ class DocumentRegistryService
             return $registry->refresh();
         }
 
-        $path = $this->storagePath($registry);
-        Storage::disk($disk)->put($path, $pdfBinary);
+        $pendingFiles = [];
+        try {
+            $path = $this->storagePath($registry);
+            $pendingFiles[] = $this->attachmentLifecycleService->stageContents($pdfBinary, $path, $disk, 'document');
+            $result = DB::transaction(function () use ($registry, $disk, $path, &$pendingFiles): DocumentRegistry {
+                $registry = DocumentRegistry::query()->lockForUpdate()->findOrFail($registry->id);
+                if (filled($registry->storage_path) && Storage::disk($disk)->exists($registry->storage_path)) {
+                    return $registry;
+                }
 
-        $before = [
-            'status' => $registry->status->value,
-            'storage_path' => $registry->storage_path,
-        ];
-        $registry->forceFill([
-            'storage_path' => $path,
-            'status' => DocumentRegistryStatus::Published,
-            'published_at' => $registry->published_at ?? now(),
-        ])->save();
+                $before = [
+                    'status' => $registry->status->value,
+                    'storage_path' => $registry->storage_path,
+                ];
+                $registry->forceFill([
+                    'storage_path' => $pendingFiles[0]['temporary_path'],
+                    'status' => DocumentRegistryStatus::Published,
+                    'published_at' => $registry->published_at ?? now(),
+                ])->save();
+                $pendingFiles[0] = $this->attachmentLifecycleService->bind($pendingFiles[0], $registry, 'storage_path');
 
-        $this->audit($registry, 'document.published', 'published', null, $before, [
-            'status' => DocumentRegistryStatus::Published->value,
-            'storage_path' => $path,
-        ], 'Dokumen '.$registry->document_number.' v'.$registry->version.' dipublikasikan ke storage.');
+                $this->audit($registry, 'document.published', 'published', null, $before, [
+                    'status' => DocumentRegistryStatus::Published->value,
+                    'storage_path' => $path,
+                ], 'Dokumen '.$registry->document_number.' v'.$registry->version.' dipublikasikan ke storage.');
 
-        return $registry->refresh();
+                return $registry->refresh();
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+
+        return $result->refresh();
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function recordPrintActivity(DocumentRegistry $registry, ?User $actor, array $data): DocumentPrintHistory
+    public function recordPrintActivity(DocumentRegistry $registry, User $actor, array $data): DocumentPrintHistory
     {
+        $actor->authorizeBranch($registry->branch_id);
         $status = (string) ($data['status'] ?? 'attempt');
         $copyCount = max(1, min(99, (int) ($data['copy_count'] ?? 1)));
 
@@ -215,6 +238,8 @@ class DocumentRegistryService
 
     public function archive(DocumentRegistry $registry, User $actor, ?string $reason = null): DocumentRegistry
     {
+        $actor->authorizeBranch($registry->branch_id);
+
         return DB::transaction(function () use ($registry, $actor, $reason): DocumentRegistry {
             $registry = DocumentRegistry::query()->lockForUpdate()->findOrFail($registry->id);
             $before = ['status' => $registry->status->value];
@@ -305,7 +330,7 @@ class DocumentRegistryService
         ];
     }
 
-    public function documentTypes(): \Illuminate\Support\Collection
+    public function documentTypes(): Collection
     {
         $this->ensureNumberingDefaults();
 
@@ -441,6 +466,19 @@ class DocumentRegistryService
             'footer_lines' => $document['footer_lines'] ?? [],
         ];
 
+        foreach ([
+            'exchange_items',
+            'settlement',
+            'approval_rows',
+            'inspection_rows',
+            'inspection_items',
+            'signatures',
+        ] as $section) {
+            if (! empty($document[$section])) {
+                $payload[$section] = $document[$section];
+            }
+        }
+
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION));
     }
 
@@ -511,12 +549,20 @@ class DocumentRegistryService
         }
 
         if ($source instanceof ReturnOrder) {
+            $type = (string) ($document['type'] ?? '');
+
+            if (in_array($type, ['returns.customer-return-note', 'returns.exchange-settlement-note'], true)) {
+                return $type;
+            }
+
             return 'supplier-return.letter';
         }
 
         return match ((string) ($document['type'] ?? '')) {
             'purchases.order', 'purchases.receipt' => 'procurement-letter.regular',
             'returns.receipt' => 'supplier-return.letter',
+            'returns.customer-return-note' => 'returns.customer-return-note',
+            'returns.exchange-settlement-note' => 'returns.exchange-settlement-note',
             default => null,
         };
     }

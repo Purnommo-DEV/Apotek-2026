@@ -4,11 +4,13 @@ namespace App\Services\Master;
 
 use App\Models\MembershipHistory;
 use App\Models\MembershipLevel;
+use App\Models\Patient;
 use App\Models\PatientMembership;
 use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
 use App\Services\Foundation\DocumentNumberService;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -17,8 +19,7 @@ class MembershipService
     public function __construct(
         private readonly CodeGeneratorService $codeGenerator,
         private readonly DocumentNumberService $documentNumberService
-    ) {
-    }
+    ) {}
 
     /**
      * @return Builder<MembershipLevel>
@@ -61,8 +62,10 @@ class MembershipService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function createLevel(array $data): MembershipLevel
+    public function createLevel(array $data, User $actor): MembershipLevel
     {
+        $this->authorizePermission($actor, 'memberships.create');
+
         return DB::transaction(function () use ($data): MembershipLevel {
             if ($data['is_default']) {
                 MembershipLevel::query()->update(['is_default' => false]);
@@ -75,8 +78,10 @@ class MembershipService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateLevel(MembershipLevel $level, array $data): MembershipLevel
+    public function updateLevel(MembershipLevel $level, array $data, User $actor): MembershipLevel
     {
+        $this->authorizePermission($actor, 'memberships.edit');
+
         return DB::transaction(function () use ($level, $data): MembershipLevel {
             if ($data['is_default']) {
                 MembershipLevel::query()
@@ -90,8 +95,9 @@ class MembershipService
         });
     }
 
-    public function deleteLevel(MembershipLevel $level): void
+    public function deleteLevel(MembershipLevel $level, User $actor): void
     {
+        $this->authorizePermission($actor, 'memberships.delete');
         $level->delete();
     }
 
@@ -100,6 +106,12 @@ class MembershipService
      */
     public function register(array $data, User $actor): PatientMembership
     {
+        $this->authorizePermission($actor, 'memberships.create');
+        $patient = Patient::query()->withoutGlobalScope('accessible_patient')->findOrFail($data['patient_id']);
+        if (! $patient->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
+
         return DB::transaction(function () use ($data, $actor): PatientMembership {
             $data['member_number'] = $this->documentNumberService->resolve(
                 'membership-member',
@@ -123,6 +135,12 @@ class MembershipService
      */
     public function updateMembership(PatientMembership $membership, array $data, User $actor): PatientMembership
     {
+        $this->authorizePermission($actor, 'memberships.edit');
+
+        if (! $membership->patient?->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Membership pasien berada di luar cabang yang dapat diakses.');
+        }
+
         return DB::transaction(function () use ($membership, $data, $actor): PatientMembership {
             $data['member_number'] = $data['member_number'] ?: $membership->member_number;
             $changed = (int) $membership->membership_level_id !== (int) $data['membership_level_id']
@@ -147,6 +165,12 @@ class MembershipService
 
     public function deleteMembership(PatientMembership $membership, User $actor): void
     {
+        $this->authorizePermission($actor, 'memberships.delete');
+
+        if (! $membership->patient?->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Membership pasien berada di luar cabang yang dapat diakses.');
+        }
+
         DB::transaction(function () use ($membership, $actor): void {
             $membership->fill(['status' => 'inactive'])->save();
 
@@ -208,4 +232,10 @@ class MembershipService
         ]);
     }
 
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola membership.');
+        }
+    }
 }

@@ -11,8 +11,14 @@
             storeUrl: @json(route('returns.store')),
             baseUrl: @json(url('returns')),
             universalExportBaseUrl: @json(url('import-export/export')),
+            supplierInvoiceLookupUrl: @json(route('supplier-invoices.lookup')),
+            canViewSupplierInvoices: @json(auth()->user()?->hasPermission('supplier-invoices.view') ?? false),
+            customerReturnNotePrintUrl: @json(route('prints.preview', ['type' => App\Services\Printing\ReceiptService::CUSTOMER_RETURN_NOTE, 'id' => '__ID__'])),
+            exchangeSettlementPrintUrl: @json(route('prints.preview', ['type' => App\Services\Printing\ReceiptService::EXCHANGE_SETTLEMENT_NOTE, 'id' => '__ID__'])),
             canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
             today: @json($today),
+            customerReturnPolicy: @json($customerReturnPolicy),
+            warehouses: @json($warehouses),
         };
     </script>
 
@@ -35,29 +41,45 @@
 
         <div class="grid gap-3 md:grid-cols-4 xl:grid-cols-7" data-return-dashboard>
             <div class="rounded border border-amber-200 bg-amber-50 p-3">
-                <p class="text-xs font-semibold uppercase text-amber-700">Waiting Pickup</p>
+                <p class="text-xs font-semibold uppercase text-amber-700">Menunggu Penjemputan</p>
                 <p class="mt-2 text-2xl font-semibold text-amber-900" data-return-card="waiting_pickup">0</p>
             </div>
             <div class="rounded border border-sky-200 bg-sky-50 p-3">
-                <p class="text-xs font-semibold uppercase text-sky-700">Shipping</p>
+                <p class="text-xs font-semibold uppercase text-sky-700">Sedang Dikirim</p>
                 <p class="mt-2 text-2xl font-semibold text-sky-900" data-return-card="shipping">0</p>
             </div>
             <div class="rounded border border-blue-200 bg-blue-50 p-3">
-                <p class="text-xs font-semibold uppercase text-blue-700">Waiting Credit Note</p>
+                <p class="text-xs font-semibold uppercase text-blue-700">Menunggu Credit Note</p>
                 <p class="mt-2 text-2xl font-semibold text-blue-900" data-return-card="waiting_credit_note">0</p>
             </div>
             <div class="rounded border border-emerald-200 bg-emerald-50 p-3">
-                <p class="text-xs font-semibold uppercase text-emerald-700">Completed</p>
+                <p class="text-xs font-semibold uppercase text-emerald-700">Selesai</p>
                 <p class="mt-2 text-2xl font-semibold text-emerald-900" data-return-card="completed">0</p>
             </div>
             <div class="rounded border border-rose-200 bg-rose-50 p-3">
-                <p class="text-xs font-semibold uppercase text-rose-700">Rejected</p>
+                <p class="text-xs font-semibold uppercase text-rose-700">Ditolak</p>
                 <p class="mt-2 text-2xl font-semibold text-rose-900" data-return-card="rejected">0</p>
             </div>
             <div class="rounded border border-slate-200 bg-slate-50 p-3 xl:col-span-2">
-                <p class="text-xs font-semibold uppercase text-slate-700">Monthly Return Value</p>
+                <p class="text-xs font-semibold uppercase text-slate-700">Nilai Retur Bulan Ini</p>
                 <p class="mt-2 text-xl font-semibold text-slate-900" data-return-card="monthly_return_value">Rp0</p>
-                <p class="mt-1 text-xs text-slate-500">Avg completion: <span data-return-card="average_completion_hours">0</span> jam</p>
+                <p class="mt-1 text-xs text-slate-500">Rata-rata penyelesaian: <span data-return-card="average_completion_hours">0</span> jam</p>
+            </div>
+            <div class="rounded border border-violet-200 bg-violet-50 p-3">
+                <p class="text-xs font-semibold uppercase text-violet-700">Menunggu Apoteker</p>
+                <p class="mt-2 text-2xl font-semibold text-violet-900" data-return-card="waiting_pharmacist_approval">0</p>
+            </div>
+            <div class="rounded border border-fuchsia-200 bg-fuchsia-50 p-3">
+                <p class="text-xs font-semibold uppercase text-fuchsia-700">Menunggu Owner</p>
+                <p class="mt-2 text-2xl font-semibold text-fuchsia-900" data-return-card="waiting_owner_approval">0</p>
+            </div>
+            <div class="rounded border border-teal-200 bg-teal-50 p-3">
+                <p class="text-xs font-semibold uppercase text-teal-700">Disetujui Hari Ini</p>
+                <p class="mt-2 text-2xl font-semibold text-teal-900" data-return-card="approved_today">0</p>
+            </div>
+            <div class="rounded border border-red-200 bg-red-50 p-3">
+                <p class="text-xs font-semibold uppercase text-red-700">Ditolak Hari Ini</p>
+                <p class="mt-2 text-2xl font-semibold text-red-900" data-return-card="rejected_today">0</p>
             </div>
         </div>
 
@@ -108,7 +130,7 @@
             </div>
 
             <div class="overflow-x-auto">
-                <table id="returns-table" class="w-full min-w-[1280px] text-left text-sm">
+                <table id="returns-table" class="w-full min-w-[1420px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">No. Retur</th>
@@ -120,6 +142,7 @@
                             <th class="px-3 py-3">Item</th>
                             <th class="px-3 py-3">Subtotal</th>
                             <th class="px-3 py-3">Status</th>
+                            <th class="px-3 py-3">Governance</th>
                             <th class="px-3 py-3">Approval</th>
                             <th class="px-3 py-3">Aksi</th>
                         </tr>
@@ -138,6 +161,7 @@
             </div>
             <form data-return-form enctype="multipart/form-data" class="space-y-5 p-5">
                 @csrf
+                <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}" data-return-idempotency-key>
                 <div class="grid gap-4 md:grid-cols-4">
                     <div>
                         <label class="mb-1 block text-sm font-medium text-gray-700">No. Retur</label>
@@ -247,7 +271,7 @@
                                     Customer Return
                                     <span data-return-section-state="customer" class="rounded border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Placeholder</span>
                                 </p>
-                                <p class="mt-1 text-xs text-emerald-800">Placeholder UI untuk domain customer return berikutnya. Field Supplier otomatis dinonaktifkan saat tipe ini dipilih.</p>
+                                <p class="mt-1 text-xs text-emerald-800">Validasi invoice, same-day policy, checklist dokumen, dan qty returnable customer.</p>
                             </div>
                         </div>
                         <div class="grid gap-4 md:grid-cols-2">
@@ -256,7 +280,18 @@
                                 <select name="sale_id" class="w-full rounded border border-emerald-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
                                     <option value="">Pilih penjualan</option>
                                     @foreach ($sales as $sale)
-                                        <option value="{{ $sale->id }}" data-customer="{{ $sale->patient?->name }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
+                                        <option
+                                            value="{{ $sale->id }}"
+                                            data-customer="{{ $sale->patient?->name ?: 'Umum' }}"
+                                            data-cashier="{{ $sale->cashier?->name ?: '-' }}"
+                                            data-branch="{{ $sale->branch_id }}"
+                                            data-patient="{{ $sale->patient_id }}"
+                                            data-status="{{ $sale->status?->value }}"
+                                            data-status-label="{{ $sale->status?->label() }}"
+                                            data-paid="{{ $sale->status === App\Enums\SaleStatus::Paid ? 1 : 0 }}"
+                                            data-sale-date="{{ $sale->sale_date?->toDateString() }}"
+                                            data-sale-date-label="{{ $sale->sale_date ? date_id($sale->sale_date) : '-' }}"
+                                        >{{ $sale->sale_number }} - {{ $sale->patient?->name ?: 'Umum' }} - {{ date_id($sale->sale_date) }}</option>
                                     @endforeach
                                 </select>
                                 <p class="mt-1 hidden text-sm text-red-600" data-error-for="sale_id"></p>
@@ -278,10 +313,74 @@
                                 <select name="exchange_sale_id" class="w-full rounded border border-emerald-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
                                     <option value="">Pilih penjualan pengganti</option>
                                     @foreach ($exchangeSales as $sale)
-                                        <option value="{{ $sale->id }}">{{ $sale->sale_number }} - {{ $sale->patient?->name }} - {{ date_id($sale->sale_date) }}</option>
+                                        <option
+                                            value="{{ $sale->id }}"
+                                            data-customer="{{ $sale->patient?->name ?: 'Umum' }}"
+                                            data-branch="{{ $sale->branch_id }}"
+                                            data-patient="{{ $sale->patient_id }}"
+                                            data-paid="{{ $sale->status === App\Enums\SaleStatus::Paid ? 1 : 0 }}"
+                                            data-status="{{ $sale->status?->value }}"
+                                            data-status-label="{{ $sale->status?->label() }}"
+                                            data-grand-total="{{ $sale->grand_total }}"
+                                            data-grand-total-label="{{ currency($sale->grand_total) }}"
+                                            data-sale-date-label="{{ $sale->sale_date ? date_id($sale->sale_date) : '-' }}"
+                                        >{{ $sale->sale_number }} - {{ $sale->patient?->name ?: 'Umum' }} - {{ date_id($sale->sale_date) }} - {{ currency($sale->grand_total) }}</option>
                                     @endforeach
                                 </select>
                                 <p class="mt-1 hidden text-sm text-red-600" data-error-for="exchange_sale_id"></p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <div class="rounded border border-emerald-200 bg-white p-3" data-customer-eligibility-card>
+                                    <div class="mb-3 flex items-center justify-between gap-3">
+                                        <p class="text-sm font-semibold text-emerald-950">Customer Return Eligibility</p>
+                                        <span class="rounded border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600" data-eligibility-status>Belum Dicek</span>
+                                    </div>
+                                    <div class="grid gap-3 text-xs md:grid-cols-3">
+                                        <div><span class="font-semibold text-emerald-900">Invoice Status</span><br><span data-eligibility-invoice-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Paid Status</span><br><span data-eligibility-paid-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Same Day Status</span><br><span data-eligibility-same-day-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Checklist Status</span><br><span data-eligibility-checklist-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Returnable Qty</span><br><span data-eligibility-returnable-qty>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Customer</span><br><span data-eligibility-customer>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Tanggal Penjualan</span><br><span data-eligibility-sale-date>-</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="md:col-span-2">
+                                <div class="rounded border border-emerald-200 bg-white p-3" data-exchange-summary-card>
+                                    <div class="mb-3 flex items-center justify-between gap-3">
+                                        <p class="text-sm font-semibold text-emerald-950">Exchange Summary</p>
+                                        <span class="rounded border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600" data-exchange-summary-status>Belum Dihitung</span>
+                                    </div>
+                                    <div class="grid gap-3 text-xs md:grid-cols-3">
+                                        <div><span class="font-semibold text-emerald-900">Return Total</span><br><span data-exchange-return-total>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Exchange Total</span><br><span data-exchange-total>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Difference</span><br><span data-exchange-difference>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Difference Type</span><br><span data-exchange-difference-type>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Settlement Status</span><br><span data-exchange-settlement-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Exchange Sale</span><br><span data-exchange-sale-number>-</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="mb-2 block text-sm font-medium text-emerald-950">Checklist Kelengkapan Customer Return</label>
+                                <div class="grid gap-2 rounded border border-emerald-200 bg-white p-3 text-sm text-emerald-950 md:grid-cols-3">
+                                    @foreach ([
+                                        'invoice' => 'Invoice',
+                                        'receipt' => 'Struk',
+                                        'packaging' => 'Kemasan',
+                                        'seal' => 'Segel',
+                                        'box' => 'Kotak',
+                                        'accessories' => 'Seluruh Komponen',
+                                    ] as $key => $label)
+                                        <label class="flex items-center gap-2">
+                                            <input type="hidden" name="customer_checklist[{{ $key }}]" value="0">
+                                            <input type="checkbox" name="customer_checklist[{{ $key }}]" value="1" data-customer-checklist="{{ $key }}" class="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500">
+                                            <span>{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <p class="mt-1 hidden text-sm text-red-600" data-error-for="customer_checklist"></p>
                             </div>
                         </div>
                     </fieldset>
@@ -342,7 +441,9 @@
                                 data-max="{{ $item['max_return_quantity'] }}"
                                 data-max-label="{{ $item['max_return_quantity_label'] }}"
                                 data-unit="{{ $item['unit_symbol'] }}"
+                                data-unit-price="{{ $item['unit_price'] }}"
                                 data-price="{{ $item['unit_price_label'] }}"
+                                data-line-total="{{ $item['line_total'] }}"
                                 data-batch="{{ $item['batch_number'] ?: '-' }}"
                                 data-expired="{{ $item['expired_at_label'] }}"
                             >{{ $item['reference_number'] }} - {{ $item['medicine_name'] }} - Maks {{ $item['max_return_quantity_label'] }} {{ $item['unit_symbol'] }}</option>
@@ -397,7 +498,7 @@
             </div>
             <div class="mt-3 grid gap-3 md:grid-cols-2">
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-gray-600">Alasan Supplier Return</label>
+                    <label class="mb-1 block text-xs font-medium text-gray-600" data-return-reason-label>Alasan Retur</label>
                     <select name="items[__INDEX__][reason_code]" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Pilih alasan</option>
                         @foreach ($reasons as $reason)
@@ -408,7 +509,7 @@
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-medium text-gray-600">Catatan Item</label>
-                    <input name="items[__INDEX__][notes]" type="text" placeholder="Kondisi barang, surat supplier, atau catatan batch" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    <input name="items[__INDEX__][notes]" type="text" placeholder="Kondisi barang, dokumen, atau catatan batch" class="w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                 </div>
             </div>
             <textarea name="items[__INDEX__][reason]" rows="1" placeholder="Alasan tambahan" class="mt-3 w-full rounded border border-gray-300 px-2 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>

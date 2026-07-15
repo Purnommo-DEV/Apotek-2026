@@ -14,7 +14,10 @@ class DocumentSignaturePolicy
 
     public function view(User $user, DocumentSignature $documentSignature): bool
     {
-        return $user->hasPermission('documents.view');
+        return $user->hasPermission('documents.view')
+            && ($documentSignature->user === null
+                ? $user->canAccessAllBranches()
+                : $user->canAccessUser($documentSignature->user));
     }
 
     public function create(User $user): bool
@@ -24,11 +27,17 @@ class DocumentSignaturePolicy
 
     public function update(User $user, DocumentSignature $documentSignature): bool
     {
-        return $user->hasPermission('documents.edit');
+        return $user->hasPermission('documents.edit')
+            && ($documentSignature->user === null
+                ? $user->canAccessAllBranches()
+                : $user->canAccessUser($documentSignature->user));
     }
 
     public function delete(User $user, DocumentSignature $documentSignature): bool
     {
-        return $user->hasPermission('documents.delete');
+        return $user->hasPermission('documents.delete')
+            && ($documentSignature->user === null
+                ? $user->canAccessAllBranches()
+                : $user->canAccessUser($documentSignature->user));
     }
 }

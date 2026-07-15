@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\StockOpnameItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class StockOpnameItem extends Model
 {
     /** @use HasFactory<StockOpnameItemFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranchThrough, HasFactory;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'opname';
 
     protected $fillable = [
         'stock_opname_id',

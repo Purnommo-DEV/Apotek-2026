@@ -5,7 +5,9 @@ namespace App\Services\Master;
 use App\Enums\PromotionType;
 use App\Models\Promotion;
 use App\Models\SaleItem;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -13,9 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class PromotionService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
 
     /**
      * @return Builder<Promotion>
@@ -40,23 +40,29 @@ class PromotionService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Promotion
+    public function create(array $data, User $actor): Promotion
     {
+        $this->authorizeMutation($actor, $data['branch_id'] ?? null, 'promotions.create');
+
         return Promotion::query()->create($this->attributes($data));
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Promotion $promotion, array $data): Promotion
+    public function update(Promotion $promotion, array $data, User $actor): Promotion
     {
+        $this->authorizeMutation($actor, $promotion->branch_id, 'promotions.edit');
+        $actor->authorizeBranch($data['branch_id'] ?? $promotion->branch_id);
+
         $promotion->fill($this->attributes($data, $promotion))->save();
 
         return $promotion->refresh();
     }
 
-    public function delete(Promotion $promotion): void
+    public function delete(Promotion $promotion, User $actor): void
     {
+        $this->authorizeMutation($actor, $promotion->branch_id, 'promotions.delete');
         $promotion->delete();
     }
 
@@ -198,5 +204,14 @@ class PromotionService
             'is_active' => $data['is_active'] ?? true,
             'notes' => $data['notes'] ?? null,
         ];
+    }
+
+    private function authorizeMutation(User $actor, mixed $branchId, string $permission): void
+    {
+        $actor->authorizeBranch($branchId);
+
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola promosi.');
+        }
     }
 }

@@ -9,7 +9,6 @@ use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\Pharmacist;
 use App\Models\Prescription;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class PrescriptionSeeder extends Seeder
@@ -24,7 +23,7 @@ class PrescriptionSeeder extends Seeder
         $doctor = Doctor::query()->first();
         $pharmacist = Pharmacist::query()->first();
         $medicine = Medicine::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $patient === null || $medicine === null) {
             return;

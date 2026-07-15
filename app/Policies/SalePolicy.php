@@ -14,7 +14,8 @@ class SalePolicy
 
     public function view(User $user, Sale $sale): bool
     {
-        return $user->hasPermission('sales.view');
+        return $user->hasPermission('sales.view')
+            && $user->canAccessBranch($sale->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,6 +25,7 @@ class SalePolicy
 
     public function delete(User $user, Sale $sale): bool
     {
-        return $user->hasPermission('sales.delete');
+        return $user->hasPermission('sales.delete')
+            && $user->canAccessBranch($sale->branch_id);
     }
 }

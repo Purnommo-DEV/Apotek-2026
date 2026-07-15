@@ -12,17 +12,25 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
+use App\Models\GoodsReceipt;
+use App\Models\Medicine;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\ReportRegistry;
 use App\Models\ReturnOrder;
+use App\Models\ReturnOrderItem;
+use App\Models\ReturnReason;
 use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
 use App\Models\User;
+use App\Services\Master\ImportExportService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class SupplierAccountStatementTest extends TestCase
@@ -40,6 +48,147 @@ class SupplierAccountStatementTest extends TestCase
             ->assertOk()
             ->assertSee('Supplier Account Statement')
             ->assertSee('SUP-STAT');
+    }
+
+    public function test_supplier_360_aggregates_performance_relationship_and_rule_based_guidance(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $supplier = Supplier::factory()->create([
+            'code' => 'SUP-360',
+            'name' => 'Supplier Performance 360',
+        ]);
+        $medicine = Medicine::factory()->create(['name' => 'Produk Supplier 360']);
+        $purchase = PurchaseOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'purchase_number' => 'PO-360-001',
+            'supplier_invoice_number' => 'INV-360-001',
+            'purchase_date' => '2026-07-01',
+            'grand_total' => 1000000,
+            'status' => PurchaseStatus::Received,
+        ]);
+        PurchaseOrderItem::factory()->create([
+            'purchase_order_id' => $purchase->id,
+            'medicine_id' => $medicine->id,
+            'quantity' => 10,
+            'line_total' => 1000000,
+        ]);
+        GoodsReceipt::query()->create([
+            'purchase_order_id' => $purchase->id,
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'received_by' => $actor->id,
+            'receipt_number' => 'GRN-360-001',
+            'receipt_date' => '2026-07-03',
+            'supplier_invoice_number' => 'INV-360-001',
+            'verification_checklist' => ['delivery_exception_status' => 'completed'],
+            'total_ordered_qty' => 10,
+            'total_received_qty' => 10,
+            'total_remaining_qty' => 0,
+        ]);
+        ReturnReason::query()->updateOrCreate(['code' => 'wrong_quantity'], [
+            'code' => 'wrong_quantity',
+            'name' => 'Salah Qty',
+            'is_active' => true,
+            'sort_order' => 10,
+        ]);
+        $returnOrder = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'purchase_order_id' => $purchase->id,
+            'type' => ReturnOrderType::Purchase,
+            'status' => ReturnOrderStatus::Completed,
+            'return_number' => 'RTP-360-001',
+            'return_note_number' => 'RN-360-001',
+            'return_date' => '2026-07-04',
+            'subtotal' => 100000,
+        ]);
+        ReturnOrderItem::factory()->create([
+            'return_order_id' => $returnOrder->id,
+            'medicine_id' => $medicine->id,
+            'quantity' => 1,
+            'line_total' => 100000,
+            'reason_code' => 'wrong_quantity',
+            'reason' => null,
+        ]);
+        $creditNote = CreditNote::query()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'return_order_id' => $returnOrder->id,
+            'purchase_order_id' => $purchase->id,
+            'registered_by' => $actor->id,
+            'credit_note_number' => 'CN-360-001',
+            'issued_date' => '2026-07-05',
+            'effective_date' => '2026-07-05',
+            'initial_amount' => 100000,
+            'status' => CreditNoteStatus::Active,
+            'registered_at' => now(),
+        ]);
+        CreditNoteLedger::query()->create([
+            'credit_note_id' => $creditNote->id,
+            'supplier_id' => $supplier->id,
+            'return_order_id' => $returnOrder->id,
+            'purchase_order_id' => $purchase->id,
+            'created_by' => $actor->id,
+            'entry_type' => CreditNoteLedgerType::Registration,
+            'entry_date' => '2026-07-05 09:00:00',
+            'credit_amount' => 100000,
+            'debit_amount' => 0,
+            'balance_after' => 100000,
+            'reference_number' => 'RTP-360-001',
+        ]);
+        $debt = SupplierDebt::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+            'purchase_order_id' => $purchase->id,
+            'invoice_number' => 'DEBT-360-001',
+            'invoice_date' => '2026-07-05',
+            'due_date' => '2026-08-05',
+            'amount' => 400000,
+            'paid_amount' => 100000,
+            'remaining_amount' => 300000,
+            'status' => SupplierDebtStatus::Partial,
+        ]);
+        SupplierDebtPayment::factory()->create([
+            'supplier_debt_id' => $debt->id,
+            'paid_by' => $actor->id,
+            'payment_date' => '2026-07-06',
+            'amount' => 100000,
+            'payment_method' => 'transfer',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('suppliers.360', [
+                'supplier' => $supplier,
+                'date_from' => '2026-07-01',
+                'date_to' => '2026-07-31',
+            ]))
+            ->assertOk()
+            ->assertSee('Supplier 360')
+            ->assertSee('Supplier Performance 360')
+            ->assertSee('Produk Supplier 360')
+            ->assertSee('Salah Qty')
+            ->assertSee('Suggestion Only')
+            ->assertViewHas('supplier360', function (array $data): bool {
+                return $data['overview'][0]['raw'] === 1000000.0
+                    && $data['lead_time_analysis']['average_days'] === 2.0
+                    && $data['delivery_performance']['accuracy'] === 100.0
+                    && $data['top_products'][0]['quantity'] === 10.0
+                    && $data['return_analysis'][0]['code'] === 'wrong_quantity'
+                    && $data['credit_360_summary'][5]['raw'] === 100000.0
+                    && $data['debt_360_summary'][3]['raw'] === 200000.0
+                    && count($data['activity_timeline']) >= 6
+                    && $data['recommendations'] !== [];
+            });
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'supplier-360.viewed',
+            'module' => 'suppliers',
+            'auditable_type' => Supplier::class,
+            'auditable_id' => $supplier->id,
+        ]);
     }
 
     public function test_supplier_account_statement_aggregates_existing_read_only_sources(): void
@@ -168,7 +317,7 @@ class SupplierAccountStatementTest extends TestCase
         $this->assertSame('750000.00', $debt->refresh()->remaining_amount);
         $this->assertSame(200000.0, round((float) CreditNoteLedger::query()
             ->where('credit_note_id', $creditNote->id)
-            ->sum(\Illuminate\Support\Facades\DB::raw('credit_amount - debit_amount')), 2));
+            ->sum(DB::raw('credit_amount - debit_amount')), 2));
     }
 
     public function test_supplier_account_statement_preview_and_export_are_governed(): void
@@ -195,7 +344,23 @@ class SupplierAccountStatementTest extends TestCase
             ->get(route('supplier-account-statements.export.excel', ['supplier_id' => $supplier->id]));
 
         $response->assertOk();
-        $this->assertStringContainsString('Supplier Account Statement', $response->streamedContent());
+        $excel = $response->streamedContent();
+        $this->assertSame(ImportExportService::EXCEL_MIME_TYPE, $response->headers->get('content-type'));
+        $this->assertStringStartsWith("PK\x03\x04", $excel);
+        $path = tempnam(sys_get_temp_dir(), 'statement-export-');
+        $this->assertNotFalse($path);
+        file_put_contents($path, $excel);
+        try {
+            $spreadsheet = IOFactory::load($path);
+            $this->assertSame('Supplier Account Statement - '.$supplier->name, $spreadsheet->getActiveSheet()->getCell('A2')->getValue());
+            $this->assertSame('Informasi', $spreadsheet->getActiveSheet()->getCell('A7')->getValue());
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            @unlink($path);
+        }
+
+        $excelAudit = AuditLog::query()->where('event', 'report.exported')->latest('id')->firstOrFail();
+        $this->assertSame('excel', $excelAudit->after['format']);
 
         $pdfResponse = $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -203,7 +368,8 @@ class SupplierAccountStatementTest extends TestCase
 
         $pdfResponse->assertOk();
         $this->assertSame('application/pdf', $pdfResponse->headers->get('content-type'));
-        $this->assertStringStartsWith('%PDF', $pdfResponse->getContent());
+        $this->assertStringStartsWith('%PDF-', $pdfResponse->getContent());
+        $this->assertGreaterThan(5000, strlen((string) $pdfResponse->getContent()));
 
         $registry = ReportRegistry::query()->where('report_key', 'supplier-account-statements.report')->firstOrFail();
         $this->assertSame($actor->id, $registry->last_exported_by);

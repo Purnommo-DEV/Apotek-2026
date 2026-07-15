@@ -39,6 +39,14 @@
     let salePreviewRequest = null;
     let latestSalePreview = null;
 
+    function newCommandKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+
     function notifySuccess(message) {
         if (message && window.toastr) {
             window.toastr.success(message);
@@ -874,6 +882,7 @@
     function resetForm() {
         clearErrors($form);
         $form[0].reset();
+        $('[data-sale-idempotency-key]').val(newCommandKey());
         $form.attr('action', config.storeUrl);
         $('#sale-date').val(config.now);
         $('#sale-number').val('');

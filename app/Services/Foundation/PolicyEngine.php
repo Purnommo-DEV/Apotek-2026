@@ -131,6 +131,50 @@ class PolicyEngine
         return $this->bool('supplier_return_policy_warning_enabled', true);
     }
 
+    public function customerReturnSameDayOnly(): bool
+    {
+        return $this->bool('customer_return_same_day_only', true);
+    }
+
+    public function customerReturnWindowDays(): int
+    {
+        if ($this->customerReturnSameDayOnly()) {
+            return 1;
+        }
+
+        return max((int) $this->number('customer_return_window_days', 1), 1);
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function customerReturnRequiredChecklist(): array
+    {
+        return [
+            'invoice' => $this->bool('customer_return_requires_invoice', true),
+            'receipt' => $this->bool('customer_return_requires_receipt', true),
+            'packaging' => $this->bool('customer_return_requires_packaging', true),
+            'seal' => $this->bool('customer_return_requires_seal', true),
+            'box' => $this->bool('customer_return_requires_box', true),
+            'accessories' => $this->bool('customer_return_requires_accessories', true),
+        ];
+    }
+
+    public function customerReturnRequiresPharmacist(): bool
+    {
+        return $this->bool('customer_return_requires_pharmacist', true);
+    }
+
+    public function customerReturnRequiresOwner(): bool
+    {
+        return $this->bool('customer_return_requires_owner', true);
+    }
+
+    public function customerReturnOwnerThreshold(): float
+    {
+        return max($this->number('customer_return_owner_threshold', 1000000), 0);
+    }
+
     public function creditNoteValidityDays(): int
     {
         return max((int) $this->number('credit_note_validity_days', 365), 0);

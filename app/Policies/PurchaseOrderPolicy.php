@@ -14,7 +14,8 @@ class PurchaseOrderPolicy
 
     public function view(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->hasPermission('purchases.view');
+        return $user->hasPermission('purchases.view')
+            && $user->canAccessBranch($purchaseOrder->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,16 +25,19 @@ class PurchaseOrderPolicy
 
     public function update(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->hasPermission('purchases.edit');
+        return $user->hasPermission('purchases.edit')
+            && $user->canAccessBranch($purchaseOrder->branch_id);
     }
 
     public function receive(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->hasPermission('purchases.edit');
+        return $user->hasPermission('purchases.edit')
+            && $user->canAccessBranch($purchaseOrder->branch_id);
     }
 
     public function delete(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return $user->hasPermission('purchases.delete');
+        return $user->hasPermission('purchases.delete')
+            && $user->canAccessBranch($purchaseOrder->branch_id);
     }
 }

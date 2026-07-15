@@ -9,6 +9,7 @@ use App\Models\MembershipLevel;
 use App\Models\PatientMembership;
 use App\Models\Sale;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -38,11 +39,17 @@ class LoyaltyPointService
      */
     public function createManual(array $data, User $actor): LoyaltyPointTransaction
     {
+        $this->authorizePermission($actor, 'loyalty-points.create');
+
         return DB::transaction(function () use ($data, $actor): LoyaltyPointTransaction {
             $membership = PatientMembership::query()
                 ->with('patient')
                 ->lockForUpdate()
                 ->findOrFail($data['patient_membership_id']);
+
+            if (! $membership->patient?->isAccessibleTo($actor)) {
+                throw new AuthorizationException('Membership pasien berada di luar cabang yang dapat diakses.');
+            }
 
             $type = LoyaltyPointTransactionType::from($data['type']);
             $points = (int) $data['points'];
@@ -61,6 +68,8 @@ class LoyaltyPointService
 
     public function earnFromSale(Sale $sale, User $actor): ?LoyaltyPointTransaction
     {
+        $actor->authorizeBranch($sale->branch_id);
+
         if ($sale->patient_id === null || (float) $sale->grand_total <= 0) {
             return null;
         }
@@ -89,6 +98,8 @@ class LoyaltyPointService
 
     public function reverseSaleEarn(Sale $sale, User $actor): void
     {
+        $actor->authorizeBranch($sale->branch_id);
+
         if ($sale->patient_id === null) {
             return;
         }
@@ -119,9 +130,10 @@ class LoyaltyPointService
 
     public function expireDuePoints(User $actor): int
     {
+        $this->authorizePermission($actor, 'loyalty-points.create');
         $expired = 0;
 
-        PatientMembership::query()
+        PatientMembership::query()->accessibleTo($actor)
             ->where('point_balance', '>', 0)
             ->where('status', MembershipStatus::Active)
             ->chunkById(50, function ($memberships) use (&$expired, $actor): void {
@@ -153,6 +165,13 @@ class LoyaltyPointService
             });
 
         return $expired;
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola loyalty point.');
+        }
     }
 
     /**

@@ -14,7 +14,8 @@ class PromotionPolicy
 
     public function view(User $user, Promotion $promotion): bool
     {
-        return $user->hasPermission('promotions.view');
+        return $user->hasPermission('promotions.view')
+            && $user->canAccessBranch($promotion->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class PromotionPolicy
 
     public function update(User $user, Promotion $promotion): bool
     {
-        return $user->hasPermission('promotions.edit');
+        return $user->hasPermission('promotions.edit')
+            && $user->canAccessBranch($promotion->branch_id);
     }
 
     public function delete(User $user, Promotion $promotion): bool
     {
-        return $user->hasPermission('promotions.delete');
+        return $user->hasPermission('promotions.delete')
+            && $user->canAccessBranch($promotion->branch_id);
     }
 }

@@ -7,7 +7,9 @@ use App\Models\MedicineCategory;
 use App\Models\MedicineGroup;
 use App\Models\MedicineManufacturer;
 use App\Models\MedicineUnit;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -89,8 +91,9 @@ class MedicineSupportService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(string $type, array $data): Model
+    public function create(string $type, array $data, User $actor): Model
     {
+        $this->authorizePermission($actor, 'medicines.create');
         /** @var class-string<Model> $model */
         $model = $this->definition($type)['model'];
 
@@ -100,16 +103,18 @@ class MedicineSupportService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(string $type, int $id, array $data): Model
+    public function update(string $type, int $id, array $data, User $actor): Model
     {
+        $this->authorizePermission($actor, 'medicines.edit');
         $model = $this->find($type, $id);
         $model->fill($this->attributes($type, $data, $model))->save();
 
         return $model;
     }
 
-    public function delete(string $type, int $id): void
+    public function delete(string $type, int $id, User $actor): void
     {
+        $this->authorizePermission($actor, 'medicines.delete');
         $this->find($type, $id)->delete();
     }
 
@@ -187,5 +192,12 @@ class MedicineSupportService
             'manufacturers' => 'manufacturer',
             default => $type,
         };
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola master pendukung obat.');
+        }
     }
 }

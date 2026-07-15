@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\PharmacistSipHistoryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,8 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PharmacistSipHistory extends Model
 {
+    protected const ACCESSIBLE_BRANCH_RELATION = 'pharmacist';
+
     /** @use HasFactory<PharmacistSipHistoryFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranchThrough, HasFactory;
 
     protected $fillable = [
         'pharmacist_id',

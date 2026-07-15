@@ -3,12 +3,17 @@
 namespace App\Models;
 
 use App\Enums\CreditNoteLedgerType;
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class CreditNoteLedger extends Model
 {
+    use BelongsToAccessibleBranchThrough;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'creditNote';
+
     protected $fillable = [
         'credit_note_id',
         'supplier_id',

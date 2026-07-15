@@ -11,12 +11,14 @@ use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
 use App\Models\PurchaseOrder;
 use App\Models\ReturnOrder;
+use App\Models\ReturnReason;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
 use App\Models\User;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\FinancialRecordingService;
 use App\Services\Foundation\PolicyEngine;
+use App\Support\TransactionRetry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -29,7 +31,8 @@ class CreditNoteService
         private readonly DocumentNumberService $documentNumberService,
         private readonly FinancialRecordingService $financialRecordingService,
         private readonly AuditTrailService $auditTrailService,
-        private readonly PolicyEngine $policyEngine
+        private readonly PolicyEngine $policyEngine,
+        private readonly TransactionRetry $transactionRetry
     ) {}
 
     /**
@@ -61,6 +64,7 @@ class CreditNoteService
     public function ledgerQuery(array $filters = []): Builder
     {
         return CreditNoteLedger::query()
+            ->whereHas('creditNote')
             ->with(['creditNote:id,credit_note_number,status', 'supplier:id,code,name', 'purchaseOrder:id,purchase_number', 'returnOrder:id,return_number', 'creator:id,name'])
             ->when($filters['supplier_id'] ?? null, fn (Builder $query, string $supplierId): Builder => $query->where('supplier_id', $supplierId))
             ->when($filters['credit_note_id'] ?? null, fn (Builder $query, string $creditNoteId): Builder => $query->where('credit_note_id', $creditNoteId))
@@ -72,10 +76,55 @@ class CreditNoteService
     }
 
     /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function registrationOptions(): Collection
+    {
+        $reasonLabels = ReturnReason::query()
+            ->where('is_active', true)
+            ->pluck('name', 'code');
+
+        return ReturnOrder::query()
+            ->with([
+                'supplier:id,code,name',
+                'purchaseOrder:id,purchase_number',
+                'goodsReceipt:id,receipt_number',
+                'items:id,return_order_id,medicine_id,quantity,reason_code,reason,line_total',
+                'items.medicine:id,name',
+            ])
+            ->where('type', ReturnOrderType::Purchase->value)
+            ->whereIn('status', [
+                ReturnOrderStatus::WaitingCreditNote->value,
+                ReturnOrderStatus::ReceivedBySupplier->value,
+                ReturnOrderStatus::Approved->value,
+            ])
+            ->doesntHave('creditNote')
+            ->latest('id')
+            ->limit(200)
+            ->get([
+                'id',
+                'purchase_order_id',
+                'goods_receipt_id',
+                'supplier_id',
+                'return_number',
+                'subtotal',
+                'credit_note_amount',
+                'credit_note_number',
+                'credit_note_date',
+                'outstanding_credit_amount',
+                'status',
+            ])
+            ->map(fn (ReturnOrder $returnOrder): array => $this->registrationOptionPayload($returnOrder, $reasonLabels->all()))
+            ->values();
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function registerFromReturn(ReturnOrder $returnOrder, User $actor, array $data = []): CreditNote
     {
+        $actor->authorizeBranch($returnOrder->branch_id);
+
         if ($returnOrder->type !== ReturnOrderType::Purchase) {
             throw ValidationException::withMessages(['return_order_id' => 'Credit note hanya dapat dibuat dari retur supplier.']);
         }
@@ -106,9 +155,16 @@ class CreditNoteService
             $issuedDate = CarbonImmutable::parse($data['issued_date'] ?? $data['credit_note_date'] ?? $returnOrder->credit_note_date ?? now());
             $effectiveDate = CarbonImmutable::parse($data['effective_date'] ?? $issuedDate);
             $amount = round((float) ($data['initial_amount'] ?? $data['credit_note_amount'] ?? $returnOrder->credit_note_amount ?? $returnOrder->subtotal), 2);
+            $returnValue = round((float) $returnOrder->subtotal, 2);
 
             if ($amount <= 0) {
                 throw ValidationException::withMessages(['initial_amount' => 'Nilai credit note harus lebih besar dari nol.']);
+            }
+
+            if ($amount > $returnValue) {
+                throw ValidationException::withMessages([
+                    'credit_note_amount' => 'Nilai Credit Note tidak boleh melebihi nilai Supplier Return sebesar '.currency($returnValue).'.',
+                ]);
             }
 
             $number = $this->documentNumberService->resolve(
@@ -167,11 +223,58 @@ class CreditNoteService
     }
 
     /**
+     * @param  array<string, string>  $reasonLabels
+     * @return array<string, mixed>
+     */
+    private function registrationOptionPayload(ReturnOrder $returnOrder, array $reasonLabels): array
+    {
+        $returnValue = round((float) $returnOrder->subtotal, 2);
+        $outstanding = min(
+            round((float) ($returnOrder->outstanding_credit_amount ?: $returnValue), 2),
+            $returnValue
+        );
+
+        return [
+            'id' => $returnOrder->id,
+            'return_number' => $returnOrder->return_number,
+            'supplier_id' => $returnOrder->supplier_id,
+            'supplier_name' => $returnOrder->supplier?->name,
+            'purchase_order_id' => $returnOrder->purchase_order_id,
+            'purchase_number' => $returnOrder->purchaseOrder?->purchase_number,
+            'goods_receipt_id' => $returnOrder->goods_receipt_id,
+            'goods_receipt_number' => $returnOrder->goodsReceipt?->receipt_number,
+            'return_value' => $returnValue,
+            'return_value_label' => currency($returnValue),
+            'outstanding_credit' => $outstanding,
+            'outstanding_credit_label' => currency($outstanding),
+            'credit_note_number' => $returnOrder->credit_note_number,
+            'credit_note_date' => $returnOrder->credit_note_date?->toDateString(),
+            'status' => $returnOrder->status->value,
+            'status_label' => $returnOrder->status->label(),
+            'items' => $returnOrder->items->map(function ($item) use ($reasonLabels): array {
+                $reason = $item->reason
+                    ?: ($reasonLabels[$item->reason_code] ?? ($item->reason_code ? str($item->reason_code)->replace('_', ' ')->title()->toString() : '-'));
+
+                return [
+                    'medicine_name' => $item->medicine?->name ?? '-',
+                    'quantity' => (float) $item->quantity,
+                    'quantity_label' => number($item->quantity, 2),
+                    'reason' => $reason,
+                    'line_total' => round((float) $item->line_total, 2),
+                    'line_total_label' => currency((float) $item->line_total),
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    /**
      * @return array{amount: float, entries: list<array<string, mixed>>}
      */
     public function syncPurchaseUsage(PurchaseOrder $purchase, User $actor, string $mode = 'none', float $requestedAmount = 0): array
     {
-        return DB::transaction(function () use ($purchase, $actor, $mode, $requestedAmount): array {
+        $actor->authorizeBranch($purchase->branch_id);
+
+        return $this->transactionRetry->run(function () use ($purchase, $actor, $mode, $requestedAmount): array {
             $purchase = PurchaseOrder::query()->lockForUpdate()->findOrFail($purchase->id);
             $this->releasePurchaseUsage($purchase, $actor, 'Credit note usage resynced for purchase.');
 
@@ -185,7 +288,7 @@ class CreditNoteService
                 return ['amount' => 0.0, 'entries' => []];
             }
 
-            $available = $this->availableNotesForSupplier((int) $purchase->supplier_id);
+            $available = $this->availableNotesForSupplier((int) $purchase->supplier_id, true);
             $availableBalance = round($available->sum(fn (CreditNote $creditNote): float => $this->balance($creditNote)), 2);
             $amount = $mode === 'all'
                 ? min($availableBalance, $maxUsage)
@@ -255,11 +358,13 @@ class CreditNoteService
             );
 
             return ['amount' => round($amount - max($remaining, 0), 2), 'entries' => $entries];
-        });
+        }, 'credit_note_usage_amount');
     }
 
-    public function releasePurchaseUsage(PurchaseOrder $purchase, ?User $actor = null, ?string $reason = null): void
+    public function releasePurchaseUsage(PurchaseOrder $purchase, User $actor, ?string $reason = null): void
     {
+        $actor->authorizeBranch($purchase->branch_id);
+
         $usages = CreditNoteLedger::query()
             ->with('creditNote')
             ->where('purchase_order_id', $purchase->id)
@@ -284,6 +389,7 @@ class CreditNoteService
                 $this->financialRecordingService->voidReference(
                     $row,
                     FinancialRecordType::CreditNoteUsage,
+                    $actor,
                     'Credit note usage dilepas karena purchase dibatalkan atau disinkronkan ulang.'
                 );
             }
@@ -307,7 +413,9 @@ class CreditNoteService
      */
     public function useForSupplierDebtPayment(SupplierDebt $debt, SupplierDebtPayment $payment, User $actor, string $mode = 'none', float $requestedAmount = 0): array
     {
-        return DB::transaction(function () use ($debt, $payment, $actor, $mode, $requestedAmount): array {
+        $actor->authorizeBranch($debt->branch_id);
+
+        return $this->transactionRetry->run(function () use ($debt, $payment, $actor, $mode, $requestedAmount): array {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
             $payment = SupplierDebtPayment::query()->lockForUpdate()->findOrFail($payment->id);
 
@@ -320,7 +428,7 @@ class CreditNoteService
                 return ['amount' => 0.0, 'entries' => []];
             }
 
-            $available = $this->availableNotesForSupplier((int) $debt->supplier_id);
+            $available = $this->availableNotesForSupplier((int) $debt->supplier_id, true);
             $availableBalance = round($available->sum(fn (CreditNote $creditNote): float => $this->balance($creditNote)), 2);
             $maxUsage = min(round((float) $debt->remaining_amount, 2), round((float) $payment->amount, 2));
             $amount = $mode === 'all'
@@ -401,7 +509,7 @@ class CreditNoteService
             );
 
             return ['amount' => $used, 'entries' => $entries];
-        });
+        }, 'credit_note_usage_amount');
     }
 
     public function expireCredits(?User $actor = null): int
@@ -445,6 +553,8 @@ class CreditNoteService
 
     public function cancel(CreditNote $creditNote, User $actor, ?string $reason = null): CreditNote
     {
+        $actor->authorizeBranch($creditNote->branch_id);
+
         return DB::transaction(function () use ($creditNote, $actor, $reason): CreditNote {
             $creditNote = CreditNote::query()->lockForUpdate()->findOrFail($creditNote->id);
             if ($creditNote->status === CreditNoteStatus::Cancelled) {
@@ -470,6 +580,7 @@ class CreditNoteService
             $this->financialRecordingService->voidReference(
                 $creditNote,
                 FinancialRecordType::CreditNoteRegistered,
+                $actor,
                 'Credit note supplier dibatalkan.'
             );
 
@@ -499,11 +610,11 @@ class CreditNoteService
     /**
      * @return Collection<int, CreditNote>
      */
-    public function availableNotesForSupplier(int $supplierId): Collection
+    public function availableNotesForSupplier(int $supplierId, bool $lockForUpdate = false): Collection
     {
         $today = now()->toDateString();
 
-        return CreditNote::query()
+        $query = CreditNote::query()
             ->with('ledgers')
             ->where('supplier_id', $supplierId)
             ->whereIn('status', [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])
@@ -514,6 +625,13 @@ class CreditNoteService
             ->orderByRaw('CASE WHEN expired_at IS NULL THEN 1 ELSE 0 END')
             ->orderBy('expired_at')
             ->orderBy('issued_date')
+            ->orderBy('id');
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query
             ->get()
             ->filter(fn (CreditNote $creditNote): bool => $this->balance($creditNote) > 0)
             ->values();
@@ -541,7 +659,8 @@ class CreditNoteService
         $base = CreditNote::query()
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId));
         $ledgerBase = CreditNoteLedger::query()
-            ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->whereHas('creditNote', fn (Builder $note) => $note->where('branch_id', $branchId)));
+            ->whereHas('creditNote', fn (Builder $query) => $query
+                ->when($branchId !== null && $branchId !== '', fn (Builder $note) => $note->where('branch_id', $branchId)));
         $monthStart = now()->startOfMonth();
         $monthEnd = now()->endOfMonth();
         $nearDays = max($this->reminderDays());
@@ -565,6 +684,8 @@ class CreditNoteService
                 'credit_usage_this_month' => round((float) (clone $ledgerBase)->where('entry_type', CreditNoteLedgerType::Usage->value)->whereBetween('entry_date', [$monthStart, $monthEnd])->sum('debit_amount'), 2),
             ],
             'top_suppliers' => CreditNoteLedger::query()
+                ->whereHas('creditNote', fn (Builder $query) => $query
+                    ->when($branchId !== null && $branchId !== '', fn (Builder $note) => $note->where('branch_id', $branchId)))
                 ->join('suppliers', 'suppliers.id', '=', 'credit_note_ledgers.supplier_id')
                 ->selectRaw('suppliers.id, suppliers.name, COALESCE(SUM(credit_note_ledgers.credit_amount - credit_note_ledgers.debit_amount), 0) as balance')
                 ->groupBy('suppliers.id', 'suppliers.name')

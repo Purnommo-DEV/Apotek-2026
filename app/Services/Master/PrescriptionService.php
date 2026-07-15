@@ -50,6 +50,7 @@ class PrescriptionService
         return DB::transaction(function () use ($data, $actor): Prescription {
             $examination = $this->examination($data['medical_examination_id'] ?? null);
             $payload = $this->payload($data, $examination);
+            $actor->authorizeBranch($payload['branch_id'] ?? null);
 
             $prescription = Prescription::query()->create([
                 'branch_id' => $payload['branch_id'],
@@ -91,8 +92,10 @@ class PrescriptionService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Prescription $prescription, array $data, ?User $actor = null): Prescription
+    public function update(Prescription $prescription, array $data, User $actor): Prescription
     {
+        $actor->authorizeBranch($prescription->branch_id);
+
         if (! $prescription->canBeEdited()) {
             throw ValidationException::withMessages([
                 'prescription_number' => 'Resep yang sudah diverifikasi atau dibatalkan tidak bisa diperbarui.',
@@ -103,6 +106,7 @@ class PrescriptionService
             $before = $this->auditPayload($prescription->load('items'));
             $examination = $this->examination($data['medical_examination_id'] ?? null);
             $payload = $this->payload($data, $examination);
+            $actor->authorizeBranch($payload['branch_id'] ?? null);
 
             $prescription->fill([
                 'branch_id' => $payload['branch_id'],
@@ -146,6 +150,8 @@ class PrescriptionService
      */
     public function generateFromExamination(MedicalExamination $examination, array $data, User $actor): Prescription
     {
+        $actor->authorizeBranch($examination->branch_id);
+
         if ($examination->status !== MedicalExaminationStatus::Completed) {
             throw ValidationException::withMessages([
                 'medical_examination_id' => 'Resep hanya bisa dibuat dari pemeriksaan yang sudah selesai.',
@@ -167,6 +173,8 @@ class PrescriptionService
      */
     public function verify(Prescription $prescription, array $data, User $actor): Prescription
     {
+        $actor->authorizeBranch($prescription->branch_id);
+
         if (! $prescription->canBeVerified()) {
             throw ValidationException::withMessages([
                 'verification_notes' => 'Hanya resep dengan status menunggu verifikasi yang bisa diverifikasi.',
@@ -194,8 +202,10 @@ class PrescriptionService
         return $prescription->load(['branch', 'patient', 'visit', 'examination', 'doctor', 'pharmacist', 'creator', 'verifier', 'items.medicine.unit']);
     }
 
-    public function cancel(Prescription $prescription, ?User $actor = null): void
+    public function cancel(Prescription $prescription, User $actor): void
     {
+        $actor->authorizeBranch($prescription->branch_id);
+
         if (! $prescription->canBeEdited()) {
             throw ValidationException::withMessages([
                 'prescription_number' => 'Resep yang sudah diverifikasi tidak bisa dibatalkan.',

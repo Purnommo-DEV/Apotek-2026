@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Enums\BranchStatus;
 use App\Models\Branch;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class BranchSeeder extends Seeder
@@ -42,7 +41,7 @@ class BranchSeeder extends Seeder
             ]);
         }
 
-        $superAdmin = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $superAdmin = DatabaseSeeder::bootstrapAdmin();
 
         if ($superAdmin !== null) {
             $branch->users()->syncWithoutDetaching([

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PatientVisitStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\PatientVisitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class PatientVisit extends Model
 {
     /** @use HasFactory<PatientVisitFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'patient_id',

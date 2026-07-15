@@ -2,12 +2,34 @@
 
 namespace App\Models;
 
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Auth;
 
 class MedicalRecordAudit extends Model
 {
     public $timestamps = false;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('accessible_branch', function (Builder $builder): void {
+            $user = Auth::user();
+
+            if ($user instanceof User) {
+                $builder->accessibleTo($user);
+            }
+        });
+
+        static::saving(function (MedicalRecordAudit $audit): void {
+            $user = Auth::user();
+
+            if ($user instanceof User && ! $audit->isAccessibleTo($user)) {
+                throw new AuthorizationException('Audit rekam medis berada di luar cabang yang dapat diakses.');
+            }
+        });
+    }
 
     protected $fillable = [
         'patient_id',
@@ -80,5 +102,41 @@ class MedicalRecordAudit extends Model
     public function attachment(): BelongsTo
     {
         return $this->belongsTo(MedicalRecordAttachment::class, 'medical_record_attachment_id');
+    }
+
+    public function scopeAccessibleTo(Builder $builder, User $user): Builder
+    {
+        if ($user->canAccessAllBranches()) {
+            return $builder;
+        }
+
+        return $builder->where(function (Builder $query) use ($user): void {
+            foreach ($this->branchRelations() as $relation) {
+                $query->orWhereHas($relation, fn (Builder $parent): Builder => $parent->accessibleTo($user));
+            }
+        });
+    }
+
+    public function isAccessibleTo(User $user): bool
+    {
+        if ($user->canAccessAllBranches()) {
+            return true;
+        }
+
+        foreach ($this->branchRelations() as $relation) {
+            $parent = $this->{$relation}()->first();
+
+            if ($parent !== null && method_exists($parent, 'isAccessibleTo') && $parent->isAccessibleTo($user)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    private function branchRelations(): array
+    {
+        return ['examination', 'visit', 'prescription', 'attachment'];
     }
 }

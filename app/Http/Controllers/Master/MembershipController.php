@@ -87,7 +87,7 @@ class MembershipController extends Controller
 
     public function storeLevel(StoreMembershipLevelRequest $request, MembershipService $membershipService): JsonResponse
     {
-        $level = $membershipService->createLevel($request->validated());
+        $level = $membershipService->createLevel($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Level member berhasil ditambahkan.',
@@ -104,7 +104,7 @@ class MembershipController extends Controller
 
     public function updateLevel(UpdateMembershipLevelRequest $request, MembershipLevel $level, MembershipService $membershipService): JsonResponse
     {
-        $level = $membershipService->updateLevel($level, $request->validated());
+        $level = $membershipService->updateLevel($level, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Level member berhasil diperbarui.',
@@ -116,7 +116,7 @@ class MembershipController extends Controller
     {
         Gate::authorize('delete', $level);
 
-        $membershipService->deleteLevel($level);
+        $membershipService->deleteLevel($level, request()->user());
 
         return response()->json(['message' => 'Level member berhasil dihapus.']);
     }

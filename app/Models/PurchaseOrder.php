@@ -3,17 +3,19 @@
 namespace App\Models;
 
 use App\Enums\PurchaseStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\PurchaseOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseOrder extends Model
 {
     /** @use HasFactory<PurchaseOrderFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'branch_id',
@@ -150,6 +152,30 @@ class PurchaseOrder extends Model
     public function returnOrders(): HasMany
     {
         return $this->hasMany(ReturnOrder::class)->latest('return_date')->latest('id');
+    }
+
+    /**
+     * @return HasOne<PurchaseRequest, $this>
+     */
+    public function purchaseRequest(): HasOne
+    {
+        return $this->hasOne(PurchaseRequest::class, 'converted_purchase_order_id');
+    }
+
+    /**
+     * @return HasMany<CreditNote, $this>
+     */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class);
+    }
+
+    /**
+     * @return HasMany<SupplierInvoice, $this>
+     */
+    public function supplierInvoices(): HasMany
+    {
+        return $this->hasMany(SupplierInvoice::class)->latest('invoice_date')->latest('id');
     }
 
     public function isDraft(): bool

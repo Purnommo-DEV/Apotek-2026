@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\DocumentSignature;
 
-use App\Models\DocumentSignature;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 

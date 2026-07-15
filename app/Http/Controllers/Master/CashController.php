@@ -30,7 +30,7 @@ class CashController extends Controller
 
         return view('master.cash.index', [
             'statuses' => CashSessionStatus::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),

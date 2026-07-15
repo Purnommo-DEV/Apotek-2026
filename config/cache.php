@@ -46,6 +46,17 @@ return [
             'lock_table' => env('DB_CACHE_LOCK_TABLE'),
         ],
 
+        'recovery' => [
+            'driver' => env('RECOVERY_LOCK_STORE', 'database'),
+            'connection' => env('RECOVERY_LOCK_CONNECTION', 'recovery_lock'),
+            'table' => env('DB_CACHE_TABLE', 'cache'),
+            'lock_connection' => env('RECOVERY_LOCK_CONNECTION', 'recovery_lock'),
+            'lock_table' => env('DB_CACHE_LOCK_TABLE', 'cache_locks'),
+            'path' => storage_path('framework/cache/data'),
+            'lock_path' => storage_path('framework/cache/data'),
+            'serialize' => false,
+        ],
+
         'file' => [
             'driver' => 'file',
             'path' => storage_path('framework/cache/data'),

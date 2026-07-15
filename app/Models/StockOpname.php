@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StockOpnameStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\StockOpnameFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class StockOpname extends Model
 {
     /** @use HasFactory<StockOpnameFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranch, HasFactory;
 
     protected $fillable = [
         'branch_id',

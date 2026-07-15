@@ -34,6 +34,7 @@ use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -58,7 +59,7 @@ class SaleController extends Controller
                 'baseUnit:id,name,symbol',
                 'sellingUnit:id,name,symbol',
                 'prices:id,medicine_id,customer_type_id,price,discount_percent,is_active',
-                'stocks' => fn($query) => $query
+                'stocks' => fn ($query) => $query
                     ->where('quantity', '>', 0)
                     ->orderByRaw('expired_at is null')
                     ->orderBy('expired_at')
@@ -94,9 +95,9 @@ class SaleController extends Controller
             ->orderByDesc('sold_quantity')
             ->limit(30)
             ->pluck('medicine_id')
-            ->map(fn($id): int => (int) $id);
-        $latestIds = $medicines->sortByDesc('id')->take(30)->pluck('id')->map(fn($id): int => (int) $id);
-        $fallbackFavoriteIds = $medicines->take(12)->pluck('id')->map(fn($id): int => (int) $id);
+            ->map(fn ($id): int => (int) $id);
+        $latestIds = $medicines->sortByDesc('id')->take(30)->pluck('id')->map(fn ($id): int => (int) $id);
+        $fallbackFavoriteIds = $medicines->take(12)->pluck('id')->map(fn ($id): int => (int) $id);
         $favoriteIds = $topSellerIds->isNotEmpty() ? $topSellerIds : $fallbackFavoriteIds;
 
         return view('master.sales.index', [
@@ -104,7 +105,7 @@ class SaleController extends Controller
             'paymentMethods' => SalePaymentMethod::cases(),
             'productTypes' => ProductType::cases(),
             'customerTypes' => $customerTypes,
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -155,20 +156,20 @@ class SaleController extends Controller
             $request->string('branch_id')->toString(),
             $request->string('payment_method')->toString()
         ))
-            ->addColumn('sale_date_label', fn(Sale $sale): string => $this->dateTimeValue($sale->sale_date))
-            ->addColumn('branch_name', fn(Sale $sale): string => $sale->branch?->name ?? '-')
-            ->addColumn('patient_name', fn(Sale $sale): string => $sale->patient?->name ?? '-')
-            ->addColumn('prescription_number', fn(Sale $sale): string => $sale->prescription?->prescription_number ?? '-')
-            ->addColumn('cashier_name', fn(Sale $sale): string => $sale->cashier?->name ?? '-')
-            ->addColumn('payment_method_label', fn(Sale $sale): string => $sale->payment_method->label())
-            ->addColumn('subtotal_label', fn(Sale $sale): string => $this->money($sale->subtotal))
-            ->addColumn('discount_total_label', fn(Sale $sale): string => $this->money($sale->discount_total))
-            ->addColumn('tax_total_label', fn(Sale $sale): string => $this->money($sale->tax_total))
-            ->addColumn('grand_total_label', fn(Sale $sale): string => $this->money($sale->grand_total))
-            ->addColumn('paid_amount_label', fn(Sale $sale): string => $this->money($sale->paid_amount))
-            ->addColumn('change_amount_label', fn(Sale $sale): string => $this->money($sale->change_amount))
-            ->addColumn('status_label', fn(Sale $sale): string => $sale->status->label())
-            ->addColumn('can_void', fn(Sale $sale): bool => $sale->isPaid() && $request->user()->can('delete', $sale))
+            ->addColumn('sale_date_label', fn (Sale $sale): string => $this->dateTimeValue($sale->sale_date))
+            ->addColumn('branch_name', fn (Sale $sale): string => $sale->branch?->name ?? '-')
+            ->addColumn('patient_name', fn (Sale $sale): string => $sale->patient?->name ?? '-')
+            ->addColumn('prescription_number', fn (Sale $sale): string => $sale->prescription?->prescription_number ?? '-')
+            ->addColumn('cashier_name', fn (Sale $sale): string => $sale->cashier?->name ?? '-')
+            ->addColumn('payment_method_label', fn (Sale $sale): string => $sale->payment_method->label())
+            ->addColumn('subtotal_label', fn (Sale $sale): string => $this->money($sale->subtotal))
+            ->addColumn('discount_total_label', fn (Sale $sale): string => $this->money($sale->discount_total))
+            ->addColumn('tax_total_label', fn (Sale $sale): string => $this->money($sale->tax_total))
+            ->addColumn('grand_total_label', fn (Sale $sale): string => $this->money($sale->grand_total))
+            ->addColumn('paid_amount_label', fn (Sale $sale): string => $this->money($sale->paid_amount))
+            ->addColumn('change_amount_label', fn (Sale $sale): string => $this->money($sale->change_amount))
+            ->addColumn('status_label', fn (Sale $sale): string => $sale->status->label())
+            ->addColumn('can_void', fn (Sale $sale): bool => $sale->isPaid() && $request->user()->can('delete', $sale))
             ->toJson();
     }
 
@@ -180,7 +181,7 @@ class SaleController extends Controller
             'promotion_id' => ['nullable', 'integer', 'exists:promotions,id'],
             'items' => ['nullable', 'array'],
             'items.*.row_index' => ['required_with:items', 'integer', 'min:0'],
-            'items.*.medicine_id' => ['nullable', 'integer', 'exists:medicines,id'],
+            'items.*.medicine_id' => ['nullable', 'integer', Rule::exists('medicines', 'id')->where('status', MedicineStatus::Active->value)->whereNull('deleted_at')],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -362,7 +363,7 @@ class SaleController extends Controller
             'payment_method' => $sale->payment_method->value,
             'payment_method_label' => $sale->payment_method->label(),
             'payment_breakdown' => $sale->payments->isNotEmpty()
-                ? $sale->payments->map(fn($payment): string => $payment->payment_method->label() . ' ' . $this->money($payment->amount))->implode(', ')
+                ? $sale->payments->map(fn ($payment): string => $payment->payment_method->label().' '.$this->money($payment->amount))->implode(', ')
                 : $sale->payment_method->label(),
             'subtotal' => $sale->subtotal,
             'subtotal_label' => $this->money($sale->subtotal),
@@ -386,7 +387,7 @@ class SaleController extends Controller
             'voided_at' => $this->dateTimeValue($sale->voided_at),
             'notes' => $sale->notes,
             'void_notes' => $sale->void_notes,
-            'payments' => $sale->payments->map(fn($payment): array => [
+            'payments' => $sale->payments->map(fn ($payment): array => [
                 'id' => $payment->id,
                 'payment_method' => $payment->payment_method->value,
                 'payment_method_label' => $payment->payment_method->label(),
@@ -395,7 +396,7 @@ class SaleController extends Controller
                 'reference_number' => $payment->reference_number,
                 'notes' => $payment->notes,
             ])->values(),
-            'items' => $sale->items->map(fn(SaleItem $item): array => [
+            'items' => $sale->items->map(fn (SaleItem $item): array => [
                 'id' => $item->id,
                 'medicine_id' => $item->medicine_id,
                 'medicine_name' => $item->medicine?->name,
@@ -551,11 +552,11 @@ class SaleController extends Controller
     private function productCards($medicines, $favoriteIds, $latestIds, $topSellerIds, $customerTypes, PricingEngine $pricingEngine)
     {
         return $medicines->map(function (Medicine $medicine) use ($favoriteIds, $latestIds, $topSellerIds, $customerTypes, $pricingEngine): array {
-            $usableStocks = $medicine->stocks->filter(fn($stock): bool => ! $stock->isExpired());
-            $expiredStocks = $medicine->stocks->filter(fn($stock): bool => $stock->isExpired());
+            $usableStocks = $medicine->stocks->filter(fn ($stock): bool => ! $stock->isExpired());
+            $expiredStocks = $medicine->stocks->filter(fn ($stock): bool => $stock->isExpired());
             $activeBatch = $usableStocks->first();
-            $stockTotal = round((float) $usableStocks->sum(fn($stock): float => (float) $stock->quantity), 2);
-            $expiredTotal = round((float) $expiredStocks->sum(fn($stock): float => (float) $stock->quantity), 2);
+            $stockTotal = round((float) $usableStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
+            $expiredTotal = round((float) $expiredStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
             $productType = $medicine->product_type ?? ProductType::Medicine;
             $prescriptionRequired = $productType === ProductType::Medicine
                 && ((bool) $medicine->group?->requires_prescription || (bool) $medicine->requires_prescription);
@@ -573,7 +574,7 @@ class SaleController extends Controller
                 'category_id' => $medicine->medicine_category_id,
                 'category_name' => $medicine->category?->name,
                 'classification' => $medicine->classification,
-                'classification_label' => config('pharmacy.product_classifications.' . $medicine->classification, $medicine->classification ?: '-'),
+                'classification_label' => config('pharmacy.product_classifications.'.$medicine->classification, $medicine->classification ?: '-'),
                 'requires_prescription' => $prescriptionRequired,
                 'group_requires_prescription' => $prescriptionRequired,
                 'allow_fraction_sale' => (bool) $medicine->allow_fraction_sale,
@@ -582,12 +583,12 @@ class SaleController extends Controller
                 'unit_symbol' => $medicine->sellingUnit?->symbol ?? $medicine->unit?->symbol,
                 'price' => (float) $medicine->selling_price,
                 'customer_prices' => $customerTypes
-                    ->mapWithKeys(fn(CustomerType $type): array => [
+                    ->mapWithKeys(fn (CustomerType $type): array => [
                         (string) $type->id => $pricingEngine->sellingPriceFor($medicine, (int) $type->id),
                     ])
                     ->all(),
                 'customer_price_rules' => $customerTypes
-                    ->mapWithKeys(fn(CustomerType $type): array => [
+                    ->mapWithKeys(fn (CustomerType $type): array => [
                         (string) $type->id => $this->customerPriceRule($medicine, $type, $pricingEngine),
                     ])
                     ->all(),

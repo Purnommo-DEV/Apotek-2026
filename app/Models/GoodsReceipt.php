@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class GoodsReceipt extends Model
 {
+    use BelongsToAccessibleBranch;
+
     protected $fillable = [
         'purchase_order_id',
         'branch_id',
@@ -85,5 +89,13 @@ class GoodsReceipt extends Model
     public function returnOrders(): HasMany
     {
         return $this->hasMany(ReturnOrder::class)->latest('return_date')->latest('id');
+    }
+
+    /**
+     * @return HasOne<SupplierInvoice, $this>
+     */
+    public function supplierInvoice(): HasOne
+    {
+        return $this->hasOne(SupplierInvoice::class);
     }
 }

@@ -10,6 +10,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen font-sans text-slate-950 antialiased">
+    <div data-app-progress class="app-progress" role="progressbar" aria-label="Memproses permintaan" aria-hidden="true"><span></span></div>
     <script>
         window.App = {
             ...(window.App || {}),

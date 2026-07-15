@@ -18,12 +18,15 @@ use Yajra\DataTables\Facades\DataTables;
 
 class DocumentSignatureController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         Gate::authorize('viewAny', DocumentSignature::class);
 
         return view('master.document-signatures.index', [
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()
+                ->accessibleTo($request->user())
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']),
         ]);
     }
 
@@ -31,7 +34,7 @@ class DocumentSignatureController extends Controller
     {
         Gate::authorize('viewAny', DocumentSignature::class);
 
-        return DataTables::eloquent($service->query($request->string('active')->toString()))
+        return DataTables::eloquent($service->query($request->string('active')->toString(), $request->user()))
             ->addColumn('user_name', fn (DocumentSignature $signature): string => $signature->user?->name ?? '-')
             ->addColumn('active_label', fn (DocumentSignature $signature): string => $signature->is_active ? 'Aktif' : 'Tidak Aktif')
             ->addColumn('valid_from_label', fn (DocumentSignature $signature): string => $this->dateValue($signature->valid_from))

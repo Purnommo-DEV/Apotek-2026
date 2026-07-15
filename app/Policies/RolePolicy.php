@@ -19,16 +19,16 @@ class RolePolicy
 
     public function create(User $user): bool
     {
-        return $user->hasPermission('roles.create');
+        return $user->canAccessAllBranches() && $user->hasPermission('roles.create');
     }
 
     public function update(User $user, Role $role): bool
     {
-        return $user->hasPermission('roles.edit');
+        return $user->canAccessAllBranches() && $user->hasPermission('roles.edit');
     }
 
     public function delete(User $user, Role $role): bool
     {
-        return $user->hasPermission('roles.delete') && ! $role->is_system;
+        return $user->canAccessAllBranches() && $user->hasPermission('roles.delete') && ! $role->is_system;
     }
 }

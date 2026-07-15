@@ -7,14 +7,16 @@ use App\Models\PatientVisit;
 use App\Models\User;
 use App\Services\Foundation\DocumentNumberService;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class PatientService
 {
-    public function __construct(private readonly DocumentNumberService $documentNumberService)
-    {
-    }
+    public function __construct(
+        private readonly DocumentNumberService $documentNumberService,
+        private readonly AuditTrailService $auditTrailService
+    ) {}
 
     /**
      * @return Builder<Patient>
@@ -46,23 +48,40 @@ class PatientService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Patient
+    public function create(array $data, User $actor): Patient
     {
-        return Patient::query()->create($this->patientAttributes($data));
+        $this->authorizePermission($actor, 'patients.create');
+        $this->ensureActorHasBranchContext($actor);
+
+        $patient = Patient::query()->create($this->patientAttributes($data));
+        $this->auditTrailService->record(
+            'patient.owner_assigned',
+            'created',
+            $actor->id,
+            'patients',
+            $patient,
+            null,
+            ['branch_ids' => $actor->accessibleBranchIds()],
+            'Patient ownership assigned from creator branch access.'
+        );
+
+        return $patient;
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Patient $patient, array $data): Patient
+    public function update(Patient $patient, array $data, User $actor): Patient
     {
+        $this->authorizePatient($patient, $actor, 'patients.edit');
         $patient->fill($this->patientAttributes($data, $patient))->save();
 
         return $patient->refresh();
     }
 
-    public function delete(Patient $patient): void
+    public function delete(Patient $patient, User $actor): void
     {
+        $this->authorizePatient($patient, $actor, 'patients.delete');
         $patient->delete();
     }
 
@@ -71,6 +90,16 @@ class PatientService
      */
     public function createVisit(array $data, User $actor): PatientVisit
     {
+        $this->authorizePermission($actor, 'patients.create');
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+        $patient = Patient::query()
+            ->withoutGlobalScope('accessible_patient')
+            ->findOrFail($data['patient_id']);
+
+        if (! $patient->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
+
         return DB::transaction(function () use ($data, $actor): PatientVisit {
             return PatientVisit::query()
                 ->create([
@@ -127,5 +156,28 @@ class PatientService
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,
         ];
+    }
+
+    private function authorizePatient(Patient $patient, User $actor, string $permission): void
+    {
+        $this->authorizePermission($actor, $permission);
+
+        if (! $patient->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola pasien.');
+        }
+    }
+
+    private function ensureActorHasBranchContext(User $actor): void
+    {
+        if (! $actor->canAccessAllBranches() && $actor->accessibleBranchIds() === []) {
+            throw new AuthorizationException('User tidak memiliki cabang aktif untuk membuat pasien.');
+        }
     }
 }

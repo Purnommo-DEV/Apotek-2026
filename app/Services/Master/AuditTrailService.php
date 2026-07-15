@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Schema;
 
 class AuditTrailService
 {
@@ -92,7 +93,7 @@ class AuditTrailService
      */
     private function safeAttributes(array $attributes): array
     {
-        return Arr::except($attributes, ['password', 'remember_token']);
+        return Arr::except($attributes, ['password', 'remember_token', 'token_hash']);
     }
 
     private function moduleFromModel(Model $model): string
@@ -107,7 +108,7 @@ class AuditTrailService
     private function tableReady(): bool
     {
         try {
-            return \Illuminate\Support\Facades\Schema::hasTable('audit_logs');
+            return Schema::hasTable('audit_logs');
         } catch (\Throwable) {
             return false;
         }

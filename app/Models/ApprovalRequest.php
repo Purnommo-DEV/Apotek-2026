@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -61,5 +62,37 @@ class ApprovalRequest extends Model
     public function approvable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function scopeAccessibleTo(Builder $builder, User $user): Builder
+    {
+        if ($user->canAccessAllBranches()) {
+            return $builder;
+        }
+
+        $branchIds = $user->accessibleBranchIds();
+
+        return $branchIds === []
+            ? $builder->whereRaw('1 = 0')
+            : $builder->whereIn('payload->branch_id', $branchIds);
+    }
+
+    public function branchId(): ?int
+    {
+        $payloadBranchId = $this->payload['branch_id'] ?? null;
+
+        if (is_numeric($payloadBranchId)) {
+            return (int) $payloadBranchId;
+        }
+
+        $this->loadMissing('approvable');
+        $branchId = $this->approvable?->getAttribute('branch_id');
+
+        return is_numeric($branchId) ? (int) $branchId : null;
+    }
+
+    public function isAccessibleTo(User $user): bool
+    {
+        return $user->canAccessAllBranches() || $user->canAccessBranch($this->branchId());
     }
 }

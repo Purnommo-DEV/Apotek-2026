@@ -4,7 +4,9 @@ use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\AuthenticateApiToken;
+use App\Http\Middleware\EnsureAccessibleBranchInput;
 use App\Http\Middleware\ForceJsonResponse;
+use App\Http\Middleware\RequireApiAbility;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SessionTimeout;
 use App\Support\Api\ApiResponse;
@@ -31,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'api.json' => ForceJsonResponse::class,
             'api.token' => AuthenticateApiToken::class,
+            'api.ability' => RequireApiAbility::class,
+            'branch.access' => EnsureAccessibleBranchInput::class,
             'permission' => CheckPermission::class,
             'password.changed' => EnsurePasswordIsChanged::class,
             'session.timeout' => SessionTimeout::class,

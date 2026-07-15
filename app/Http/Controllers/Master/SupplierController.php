@@ -52,7 +52,7 @@ class SupplierController extends Controller
 
     public function store(StoreSupplierRequest $request, SupplierService $supplierService): JsonResponse
     {
-        $supplier = $supplierService->create($request->validated());
+        $supplier = $supplierService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Supplier berhasil ditambahkan.',
@@ -71,7 +71,7 @@ class SupplierController extends Controller
 
     public function update(UpdateSupplierRequest $request, Supplier $supplier, SupplierService $supplierService): JsonResponse
     {
-        $supplier = $supplierService->update($supplier, $request->validated());
+        $supplier = $supplierService->update($supplier, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Supplier berhasil diperbarui.',
@@ -83,7 +83,7 @@ class SupplierController extends Controller
     {
         Gate::authorize('delete', $supplier);
 
-        $supplierService->delete($supplier);
+        $supplierService->delete($supplier, request()->user());
 
         return response()->json([
             'message' => 'Supplier berhasil dihapus.',

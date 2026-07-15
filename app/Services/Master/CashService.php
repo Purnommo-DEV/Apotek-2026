@@ -43,6 +43,8 @@ class CashService
                 ->lockForUpdate()
                 ->findOrFail($data['shift_session_id']);
 
+            $actor->authorizeBranch($shiftSession->branch_id);
+
             if (! $shiftSession->isOpen()) {
                 throw ValidationException::withMessages([
                     'shift_session_id' => 'Shift harian harus aktif untuk membuka kas.',
@@ -79,6 +81,8 @@ class CashService
      */
     public function close(CashSession $cashSession, array $data, User $actor): CashSession
     {
+        $actor->authorizeBranch($cashSession->branch_id);
+
         if (! $cashSession->isOpen()) {
             throw ValidationException::withMessages([
                 'actual_cash' => 'Kas hanya bisa ditutup dari status aktif.',
@@ -106,6 +110,7 @@ class CashService
      */
     public function approve(CashSession $cashSession, array $data, User $actor): CashSession
     {
+        $actor->authorizeBranch($cashSession->branch_id);
         $this->ensurePendingApproval($cashSession);
 
         $cashSession->fill([
@@ -124,6 +129,7 @@ class CashService
      */
     public function reject(CashSession $cashSession, array $data, User $actor): CashSession
     {
+        $actor->authorizeBranch($cashSession->branch_id);
         $this->ensurePendingApproval($cashSession);
 
         $cashSession->fill([

@@ -2,6 +2,7 @@
 
 namespace App\Services\Master;
 
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseMapping;
 use App\Services\Foundation\CodeGeneratorService;
@@ -10,9 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class WarehouseService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
 
     /**
      * @return Builder<Warehouse>
@@ -42,8 +41,10 @@ class WarehouseService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Warehouse
+    public function create(array $data, User $actor): Warehouse
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data): Warehouse {
             $this->syncDefault($data);
 
@@ -54,8 +55,11 @@ class WarehouseService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Warehouse $warehouse, array $data): Warehouse
+    public function update(Warehouse $warehouse, array $data, User $actor): Warehouse
     {
+        $actor->authorizeBranch($warehouse->branch_id);
+        $actor->authorizeBranch($data['branch_id'] ?? $warehouse->branch_id);
+
         return DB::transaction(function () use ($warehouse, $data): Warehouse {
             $this->syncDefault($data, $warehouse->id);
             $warehouse->fill($this->attributes($data, $warehouse))->save();
@@ -64,16 +68,20 @@ class WarehouseService
         });
     }
 
-    public function delete(Warehouse $warehouse): void
+    public function delete(Warehouse $warehouse, User $actor): void
     {
+        $actor->authorizeBranch($warehouse->branch_id);
+
         $warehouse->delete();
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function createMapping(array $data): WarehouseMapping
+    public function createMapping(array $data, User $actor): WarehouseMapping
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data): WarehouseMapping {
             $this->syncPrimaryMapping($data);
 
@@ -84,8 +92,11 @@ class WarehouseService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateMapping(WarehouseMapping $mapping, array $data): WarehouseMapping
+    public function updateMapping(WarehouseMapping $mapping, array $data, User $actor): WarehouseMapping
     {
+        $actor->authorizeBranch($mapping->branch_id);
+        $actor->authorizeBranch($data['branch_id'] ?? $mapping->branch_id);
+
         return DB::transaction(function () use ($mapping, $data): WarehouseMapping {
             $this->syncPrimaryMapping($data, $mapping->id);
             $mapping->fill($this->mappingAttributes($data))->save();
@@ -94,8 +105,10 @@ class WarehouseService
         });
     }
 
-    public function deleteMapping(WarehouseMapping $mapping): void
+    public function deleteMapping(WarehouseMapping $mapping, User $actor): void
     {
+        $actor->authorizeBranch($mapping->branch_id);
+
         $mapping->delete();
     }
 

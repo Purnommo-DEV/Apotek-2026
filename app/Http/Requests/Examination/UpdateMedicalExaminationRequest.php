@@ -4,7 +4,6 @@ namespace App\Http\Requests\Examination;
 
 use App\Enums\MedicalExaminationStatus;
 use App\Models\MedicalExamination;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateMedicalExaminationRequest extends StoreMedicalExaminationRequest

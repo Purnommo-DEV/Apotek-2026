@@ -259,7 +259,13 @@
         <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
                 <h3 class="text-base font-semibold text-gray-900">Detail Supplier</h3>
-                <button type="button" data-supplier-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+                <div class="flex items-center gap-2">
+                    <a data-supplier-360-link href="#" class="inline-flex items-center gap-2 rounded border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+                        <x-ui.icon name="analytics" class="size-4" />
+                        Supplier 360
+                    </a>
+                    <button type="button" data-supplier-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
+                </div>
             </div>
 
             <div class="space-y-5 p-5">

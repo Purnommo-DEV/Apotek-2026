@@ -9,11 +9,14 @@ use App\Support\Api\ApiQueryBuilder;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class StockApiController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', MedicineStock::class);
+
         $paginator = ApiQueryBuilder::paginate(
             MedicineStock::query()->with(['branch', 'warehouse', 'medicine']),
             $request,
@@ -26,8 +29,10 @@ class StockApiController extends Controller
         return ApiResponse::paginated($paginator, StockResource::class);
     }
 
-    public function show(MedicineStock $stock): JsonResponse
+    public function show(string $stock): JsonResponse
     {
+        $stock = MedicineStock::withoutGlobalScope('accessible_branch')->findOrFail($stock);
+        Gate::authorize('view', $stock);
         $stock->load(['branch', 'warehouse', 'medicine']);
 
         return ApiResponse::success(new StockResource($stock), 'Data stok berhasil diambil.');

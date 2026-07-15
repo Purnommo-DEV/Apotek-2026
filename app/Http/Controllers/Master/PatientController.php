@@ -33,7 +33,7 @@ class PatientController extends Controller
             'statuses' => PatientStatus::cases(),
             'genders' => PatientGender::cases(),
             'visitStatuses' => PatientVisitStatus::cases(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
@@ -88,7 +88,7 @@ class PatientController extends Controller
 
     public function store(StorePatientRequest $request, PatientService $patientService): JsonResponse
     {
-        $patient = $patientService->create($request->validated());
+        $patient = $patientService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Pasien berhasil ditambahkan.',
@@ -107,7 +107,7 @@ class PatientController extends Controller
 
     public function update(UpdatePatientRequest $request, Patient $patient, PatientService $patientService): JsonResponse
     {
-        $patient = $patientService->update($patient, $request->validated());
+        $patient = $patientService->update($patient, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Pasien berhasil diperbarui.',
@@ -119,7 +119,7 @@ class PatientController extends Controller
     {
         Gate::authorize('delete', $patient);
 
-        $patientService->delete($patient);
+        $patientService->delete($patient, request()->user());
 
         return response()->json([
             'message' => 'Pasien berhasil dihapus.',

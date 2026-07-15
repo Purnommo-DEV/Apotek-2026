@@ -8,7 +8,6 @@ use App\Models\MedicalExamination;
 use App\Models\MedicalRecordAttachment;
 use App\Models\MedicalRecordAudit;
 use App\Models\Patient;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class MedicalRecordSeeder extends Seeder
@@ -21,7 +20,7 @@ class MedicalRecordSeeder extends Seeder
         $patient = Patient::query()->first();
         $branch = Branch::query()->first();
         $examination = MedicalExamination::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($patient === null || $user === null) {
             return;

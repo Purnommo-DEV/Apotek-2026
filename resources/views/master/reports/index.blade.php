@@ -7,10 +7,14 @@
     <script>
         window.ReportModule = {
             summaryUrl: @json(route('reports.summary')),
+            customerReturnSummaryUrl: @json(route('reports.customer-returns.summary')),
             salesUrl: @json(route('reports.sales.datatable')),
+            customerReturnsUrl: @json(route('reports.customer-returns.datatable')),
             lowStocksUrl: @json(route('reports.stocks.low.datatable')),
             nearExpiryUrl: @json(route('reports.stocks.near-expiry.datatable')),
             salesExportUrl: @json(route('reports.sales.export')),
+            customerReturnsExportUrl: @json(route('reports.customer-returns.export')),
+            customerReturnsExportFormatBaseUrl: @json(url('reports/customer-returns/export')),
             registryUrl: @json(route('reports.registry.datatable')),
             universalExportBaseUrl: @json(url('import-export/export')),
             canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
@@ -21,7 +25,7 @@
 
     <section class="space-y-4">
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-            <div class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+            <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
                 <div>
                     <label for="report-date-from" class="mb-1 block text-sm font-medium text-gray-700">Dari</label>
                     <input id="report-date-from" type="date" value="{{ $dateFrom }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -48,13 +52,49 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="flex items-end gap-2">
+                <div>
+                    <label for="report-patient-filter" class="mb-1 block text-sm font-medium text-gray-700">Customer</label>
+                    <select id="report-patient-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($patients as $patient)
+                            <option value="{{ $patient->id }}">{{ $patient->patient_number }} - {{ $patient->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-cashier-filter" class="mb-1 block text-sm font-medium text-gray-700">Kasir</label>
+                    <select id="report-cashier-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($cashiers as $cashier)
+                            <option value="{{ $cashier->id }}">{{ $cashier->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-pharmacist-filter" class="mb-1 block text-sm font-medium text-gray-700">Apoteker</label>
+                    <select id="report-pharmacist-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($pharmacists as $pharmacist)
+                            <option value="{{ $pharmacist->id }}">{{ $pharmacist->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex flex-wrap items-end gap-2 md:col-span-3 xl:col-span-4 2xl:col-span-7">
                     <button type="button" data-report-refresh class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
                         Terapkan
                     </button>
                     @can('permission', 'reports.export')
                         <a href="{{ route('reports.sales.export') }}" data-report-export-sales class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                            Export
+                            Sales CSV
+                        </a>
+                        <a href="{{ route('reports.customer-returns.export') }}" data-report-export-customer-returns class="rounded border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">
+                            Return CSV
+                        </a>
+                        <a href="{{ route('reports.customer-returns.export.format', ['format' => 'excel']) }}" data-report-export-customer-returns-excel class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+                            Return Excel
+                        </a>
+                        <a href="{{ route('reports.customer-returns.export.format', ['format' => 'pdf']) }}" data-report-export-customer-returns-pdf class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
+                            Return PDF
                         </a>
                     @endcan
                     @can('permission', 'import-export.export')
@@ -64,7 +104,7 @@
                 </div>
             </div>
 
-            <div class="mt-4 grid gap-3 md:grid-cols-4 xl:grid-cols-9">
+            <div class="mt-4 grid gap-3 md:grid-cols-4 xl:grid-cols-11">
                 <div class="xl:col-span-2">
                     <label for="report-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
                     <select id="report-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -122,14 +162,42 @@
                     <label for="report-expired-to-filter" class="mb-1 block text-sm font-medium text-gray-700">Expired s/d</label>
                     <input id="report-expired-to-filter" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                 </div>
+                <div>
+                    <label for="report-return-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status Retur</label>
+                    <select id="report-return-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Impact</option>
+                        @foreach ($returnStatuses as $status)
+                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="report-return-reason-filter" class="mb-1 block text-sm font-medium text-gray-700">Alasan Retur</label>
+                    <select id="report-return-reason-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($returnReasons as $reason)
+                            <option value="{{ $reason->code }}">{{ $reason->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
         </div>
 
-        <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div class="grid gap-3 md:grid-cols-4 xl:grid-cols-8">
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-gray-500">Total Penjualan</p>
                 <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-sales-total>{{ currency(0) }}</p>
                 <p class="mt-1 text-xs text-gray-500" data-summary-sales-count>0 transaksi</p>
+            </div>
+            <div class="rounded border border-indigo-200 bg-indigo-50 p-4 shadow-sm">
+                <p class="text-sm text-indigo-700">Customer Return</p>
+                <p class="mt-2 text-xl font-semibold text-indigo-950" data-summary-customer-return-total>{{ currency(0) }}</p>
+                <p class="mt-1 text-xs text-indigo-700" data-summary-customer-return-count>0 return / 0 item</p>
+            </div>
+            <div class="rounded border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
+                <p class="text-sm text-emerald-700">Net Sales</p>
+                <p class="mt-2 text-xl font-semibold text-emerald-950" data-summary-net-sales-total>{{ currency(0) }}</p>
+                <p class="mt-1 text-xs text-emerald-700" data-summary-net-sales-tax>Tax net {{ currency(0) }}</p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-gray-500">Pembelian Diterima</p>
@@ -155,6 +223,89 @@
                 <p class="text-sm text-gray-500">Price Log</p>
                 <p class="mt-2 text-xl font-semibold text-gray-900" data-summary-price-change>0</p>
                 <p class="mt-1 text-xs text-gray-500" data-summary-stock-minus>0 stock minus</p>
+            </div>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <div class="rounded border border-slate-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-slate-600">Qty Ordered</p>
+                <p class="mt-2 text-xl font-semibold text-slate-900" data-summary-goods-receive-ordered>0</p>
+            </div>
+            <div class="rounded border border-slate-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-slate-600">Qty Received</p>
+                <p class="mt-2 text-xl font-semibold text-slate-900" data-summary-goods-receive-received>0</p>
+            </div>
+            <div class="rounded border border-amber-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-amber-700">Qty Returned</p>
+                <p class="mt-2 text-xl font-semibold text-amber-950" data-summary-goods-receive-returned>0</p>
+            </div>
+            <div class="rounded border border-emerald-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-emerald-700">Net Receive</p>
+                <p class="mt-2 text-xl font-semibold text-emerald-950" data-summary-goods-receive-net>0</p>
+            </div>
+            <div class="rounded border border-rose-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-rose-700">Outstanding Receive</p>
+                <p class="mt-2 text-xl font-semibold text-rose-950" data-summary-goods-receive-outstanding>0</p>
+            </div>
+            <div class="rounded border border-sky-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-sky-700">Delivery Exception</p>
+                <p class="mt-2 text-xl font-semibold text-sky-950" data-summary-goods-receive-exception>0 over / 0 partial</p>
+            </div>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <div class="rounded border border-indigo-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-indigo-700">Total Customer Return</p>
+                <p class="mt-2 text-xl font-semibold text-indigo-950" data-cr-total-return>0</p>
+                <p class="mt-1 text-xs text-indigo-700" data-cr-total-return-value>{{ currency(0) }}</p>
+            </div>
+            <div class="rounded border border-sky-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-sky-700">Total Exchange</p>
+                <p class="mt-2 text-xl font-semibold text-sky-950" data-cr-total-exchange>{{ currency(0) }}</p>
+                <p class="mt-1 text-xs text-sky-700">Nilai barang pengganti</p>
+            </div>
+            <div class="rounded border border-amber-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-amber-700">Net Sales Impact</p>
+                <p class="mt-2 text-xl font-semibold text-amber-950" data-cr-net-sales-impact>{{ currency(0) }}</p>
+                <p class="mt-1 text-xs text-amber-700">Return mengurangi sales</p>
+            </div>
+            <div class="rounded border border-rose-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-rose-700">Return %</p>
+                <p class="mt-2 text-xl font-semibold text-rose-950" data-cr-return-percentage>0%</p>
+                <p class="mt-1 text-xs text-rose-700">Terhadap penjualan</p>
+            </div>
+            <div class="rounded border border-emerald-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-emerald-700">Completed Return</p>
+                <p class="mt-2 text-xl font-semibold text-emerald-950" data-cr-completed-return>0</p>
+                <p class="mt-1 text-xs text-emerald-700">Lifecycle selesai</p>
+            </div>
+            <div class="rounded border border-slate-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-slate-700">Pending Return</p>
+                <p class="mt-2 text-xl font-semibold text-slate-950" data-cr-pending-return>0</p>
+                <p class="mt-1 text-xs text-slate-700">Belum terminal</p>
+            </div>
+        </div>
+
+        <div class="grid gap-3 md:grid-cols-4">
+            <div class="rounded border border-amber-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-amber-700">Menunggu Persetujuan</p>
+                <p class="mt-2 text-xl font-semibold text-amber-950" data-cr-aging-waiting-approval>0</p>
+                <p class="mt-1 text-xs text-amber-700">Customer Return</p>
+            </div>
+            <div class="rounded border border-cyan-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-cyan-700">Menunggu Pemeriksaan</p>
+                <p class="mt-2 text-xl font-semibold text-cyan-950" data-cr-aging-waiting-inspection>0</p>
+                <p class="mt-1 text-xs text-cyan-700">Customer Return</p>
+            </div>
+            <div class="rounded border border-violet-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-violet-700">Waiting Completion</p>
+                <p class="mt-2 text-xl font-semibold text-violet-950" data-cr-aging-waiting-completion>0</p>
+                <p class="mt-1 text-xs text-violet-700">Customer Return</p>
+            </div>
+            <div class="rounded border border-emerald-200 bg-white p-4 shadow-sm">
+                <p class="text-sm text-emerald-700">Average Resolution Time</p>
+                <p class="mt-2 text-xl font-semibold text-emerald-950" data-cr-aging-average-resolution>0 menit</p>
+                <p class="mt-1 text-xs text-emerald-700">Customer Return</p>
             </div>
         </div>
 
@@ -207,7 +358,7 @@
                 <h2 class="text-base font-semibold text-gray-900">Laporan Penjualan</h2>
             </div>
             <div class="overflow-x-auto">
-                <table id="report-sales-table" class="w-full min-w-[1120px] text-left text-sm">
+                <table id="report-sales-table" class="w-full min-w-[1320px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">No. Penjualan</th>
@@ -219,7 +370,9 @@
                             <th class="px-3 py-3">Subtotal</th>
                             <th class="px-3 py-3">Diskon</th>
                             <th class="px-3 py-3">Pajak</th>
-                            <th class="px-3 py-3">Total</th>
+                            <th class="px-3 py-3">Total Bruto</th>
+                            <th class="px-3 py-3">Customer Return</th>
+                            <th class="px-3 py-3">Net Total</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -227,8 +380,157 @@
             </div>
         </div>
 
+        <div class="rounded border border-indigo-200 bg-white p-4 shadow-sm">
+            <div class="mb-3 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-indigo-950">Customer Return Report</h2>
+                    <p class="mt-1 text-sm text-indigo-700">Item return berdasarkan kasir, produk, alasan, status, dan settlement.</p>
+                </div>
+            </div>
+            <div class="mb-4 flex flex-wrap gap-2">
+                <button type="button" data-cr-tab="summary" class="rounded border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700">Summary</button>
+                <button type="button" data-cr-tab="aging" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Aging</button>
+                <button type="button" data-cr-tab="detail" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Detail</button>
+                <button type="button" data-cr-tab="exchange" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Exchange</button>
+                <button type="button" data-cr-tab="net-sales" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Net Sales</button>
+                <button type="button" data-cr-tab="cashier" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Kasir</button>
+                <button type="button" data-cr-tab="product" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Produk</button>
+                <button type="button" data-cr-tab="reason" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Reason</button>
+                <button type="button" data-cr-tab="status" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Status</button>
+            </div>
+            <div data-cr-panel="summary" class="mb-4 grid gap-4 xl:grid-cols-2">
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[520px] text-left text-sm">
+                        <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Metric</th><th class="px-3 py-3">Value</th></tr></thead>
+                        <tbody data-cr-summary-rows></tbody>
+                    </table>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[640px] text-left text-sm">
+                        <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                        <tbody data-cr-status-rows></tbody>
+                    </table>
+                </div>
+            </div>
+            <div data-cr-panel="aging" class="mb-4 hidden space-y-4">
+                <div class="grid gap-4 xl:grid-cols-3">
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[520px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Metric</th><th class="px-3 py-3">Value</th></tr></thead>
+                            <tbody data-cr-aging-summary-rows></tbody>
+                        </table>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[520px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">KPI</th><th class="px-3 py-3">Average</th></tr></thead>
+                            <tbody data-cr-aging-kpi-rows></tbody>
+                        </table>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[520px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">SLA</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <tbody data-cr-aging-sla-rows></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="grid gap-4 xl:grid-cols-2">
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[680px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Open</th><th class="px-3 py-3">Average</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <tbody data-cr-aging-status-rows></tbody>
+                        </table>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[680px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Cabang</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Open</th><th class="px-3 py-3">Average</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <tbody data-cr-aging-branch-rows></tbody>
+                        </table>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[680px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Kasir</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Open</th><th class="px-3 py-3">Average</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <tbody data-cr-aging-cashier-rows></tbody>
+                        </table>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[680px] text-left text-sm">
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Apoteker</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Open</th><th class="px-3 py-3">Average</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <tbody data-cr-aging-pharmacist-rows></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div data-cr-panel="exchange" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[980px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">No Return</th><th class="px-3 py-3">Barang Lama</th><th class="px-3 py-3">Barang Baru</th><th class="px-3 py-3">Return</th><th class="px-3 py-3">Exchange</th><th class="px-3 py-3">Difference</th><th class="px-3 py-3">Settlement</th></tr></thead>
+                    <tbody data-cr-exchange-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="net-sales" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[720px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Total Penjualan</th><th class="px-3 py-3">Total Return</th><th class="px-3 py-3">Net Sales</th><th class="px-3 py-3">Return %</th><th class="px-3 py-3">Source</th></tr></thead>
+                    <tbody data-cr-net-sales-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="cashier" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[760px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Kasir</th><th class="px-3 py-3">Jumlah Return</th><th class="px-3 py-3">Nilai Return</th><th class="px-3 py-3">Nilai Exchange</th><th class="px-3 py-3">Net Difference</th></tr></thead>
+                    <tbody data-cr-cashier-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="product" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[760px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Produk</th><th class="px-3 py-3">Jumlah Diretur</th><th class="px-3 py-3">Nilai Return</th><th class="px-3 py-3">Qty Return</th></tr></thead>
+                    <tbody data-cr-product-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="reason" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[640px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Reason</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Persentase</th></tr></thead>
+                    <tbody data-cr-reason-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="status" class="mb-4 hidden overflow-x-auto">
+                <table class="w-full min-w-[640px] text-left text-sm">
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                    <tbody data-cr-status-tab-rows></tbody>
+                </table>
+            </div>
+            <div data-cr-panel="detail">
+            <div class="overflow-x-auto">
+                <table id="report-customer-returns-table" class="w-full min-w-[1660px] text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-indigo-100 text-xs uppercase text-indigo-700">
+                            <th class="px-3 py-3">No. Return</th>
+                            <th class="px-3 py-3">Tanggal</th>
+                            <th class="px-3 py-3">Cabang</th>
+                            <th class="px-3 py-3">Invoice</th>
+                            <th class="px-3 py-3">Exchange</th>
+                            <th class="px-3 py-3">Customer</th>
+                            <th class="px-3 py-3">Kasir</th>
+                            <th class="px-3 py-3">Apoteker</th>
+                            <th class="px-3 py-3">Produk</th>
+                            <th class="px-3 py-3">Batch</th>
+                            <th class="px-3 py-3">Qty</th>
+                            <th class="px-3 py-3">Alasan</th>
+                            <th class="px-3 py-3">Line Return</th>
+                            <th class="px-3 py-3">Total Return</th>
+                            <th class="px-3 py-3">Exchange Total</th>
+                            <th class="px-3 py-3">Difference</th>
+                            <th class="px-3 py-3">Settlement</th>
+                            <th class="px-3 py-3">Status</th>
+                            <th class="px-3 py-3">Inspection</th>
+                            <th class="px-3 py-3">Document</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            </div>
+        </div>
+
         <div class="grid gap-4 xl:grid-cols-2">
-            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <div class="min-w-0 rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 class="mb-3 text-base font-semibold text-gray-900">Stok Rendah</h2>
                 <div class="overflow-x-auto">
                     <table id="report-low-stocks-table" class="w-full min-w-[1080px] text-left text-sm">
@@ -250,7 +552,7 @@
                 </div>
             </div>
 
-            <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
+            <div class="min-w-0 rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 class="mb-3 text-base font-semibold text-gray-900">Dekat Expired</h2>
                 <div class="overflow-x-auto">
                     <table id="report-near-expiry-table" class="w-full min-w-[1020px] text-left text-sm">

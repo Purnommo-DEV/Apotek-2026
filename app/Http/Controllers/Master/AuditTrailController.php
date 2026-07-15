@@ -23,7 +23,7 @@ class AuditTrailController extends Controller
         return view('master.audit-trails.index', [
             'events' => AuditLog::query()->select('event')->distinct()->orderBy('event')->pluck('event'),
             'modules' => AuditLog::query()->select('module')->whereNotNull('module')->distinct()->orderBy('module')->pluck('module'),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()->accessibleTo(request()->user())->orderBy('name')->get(['id', 'name', 'email']),
             'today' => now()->toDateString(),
         ]);
     }

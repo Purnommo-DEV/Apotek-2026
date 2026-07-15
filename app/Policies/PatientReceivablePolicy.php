@@ -14,7 +14,8 @@ class PatientReceivablePolicy
 
     public function view(User $user, PatientReceivable $patientReceivable): bool
     {
-        return $user->hasPermission('patient-receivables.view');
+        return $user->hasPermission('patient-receivables.view')
+            && $user->canAccessBranch($patientReceivable->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,11 +25,13 @@ class PatientReceivablePolicy
 
     public function update(User $user, PatientReceivable $patientReceivable): bool
     {
-        return $user->hasPermission('patient-receivables.edit');
+        return $user->hasPermission('patient-receivables.edit')
+            && $user->canAccessBranch($patientReceivable->branch_id);
     }
 
     public function delete(User $user, PatientReceivable $patientReceivable): bool
     {
-        return $user->hasPermission('patient-receivables.delete');
+        return $user->hasPermission('patient-receivables.delete')
+            && $user->canAccessBranch($patientReceivable->branch_id);
     }
 }

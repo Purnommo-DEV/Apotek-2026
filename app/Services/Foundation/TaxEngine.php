@@ -9,7 +9,9 @@ use App\Models\Supplier;
 class TaxEngine
 {
     public const MODE_INCLUDE = 'include';
+
     public const MODE_EXCLUDE = 'exclude';
+
     public const MODE_NONE = 'none';
 
     public function __construct(private readonly PolicyEngine $policyEngine) {}

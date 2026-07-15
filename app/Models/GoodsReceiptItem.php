@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class GoodsReceiptItem extends Model
 {
+    use BelongsToAccessibleBranchThrough;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'receipt';
+
     protected $fillable = [
         'goods_receipt_id',
         'purchase_order_id',
@@ -94,5 +100,13 @@ class GoodsReceiptItem extends Model
     public function returnItems(): HasMany
     {
         return $this->hasMany(ReturnOrderItem::class);
+    }
+
+    /**
+     * @return HasOne<SupplierInvoiceItem, $this>
+     */
+    public function supplierInvoiceItem(): HasOne
+    {
+        return $this->hasOne(SupplierInvoiceItem::class);
     }
 }

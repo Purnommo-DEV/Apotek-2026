@@ -5,16 +5,16 @@ namespace App\Services\Master;
 use App\Enums\ShiftSessionStatus;
 use App\Models\Shift;
 use App\Models\ShiftSession;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ShiftService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
 
     /**
      * @return Builder<Shift>
@@ -43,31 +43,39 @@ class ShiftService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Shift
+    public function create(array $data, User $actor): Shift
     {
+        $this->authorizePermission($actor, 'shifts.create');
+
         return Shift::query()->create($this->shiftAttributes($data));
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Shift $shift, array $data): Shift
+    public function update(Shift $shift, array $data, User $actor): Shift
     {
+        $this->authorizePermission($actor, 'shifts.edit');
+
         $shift->fill($this->shiftAttributes($data, $shift))->save();
 
         return $shift->refresh();
     }
 
-    public function delete(Shift $shift): void
+    public function delete(Shift $shift, User $actor): void
     {
+        $this->authorizePermission($actor, 'shifts.delete');
         $shift->delete();
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function openSession(array $data): ShiftSession
+    public function openSession(array $data, User $actor): ShiftSession
     {
+        $this->authorizePermission($actor, 'shifts.create');
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data): ShiftSession {
             $duplicateExists = ShiftSession::query()
                 ->where('branch_id', $data['branch_id'])
@@ -100,8 +108,11 @@ class ShiftService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function closeSession(ShiftSession $session, array $data): ShiftSession
+    public function closeSession(ShiftSession $session, array $data, User $actor): ShiftSession
     {
+        $this->authorizePermission($actor, 'shifts.edit');
+        $actor->authorizeBranch($session->branch_id);
+
         if (! $session->isOpen()) {
             throw ValidationException::withMessages([
                 'closing_notes' => 'Shift harian sudah ditutup.',
@@ -132,5 +143,12 @@ class ShiftService
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,
         ];
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola shift.');
+        }
     }
 }

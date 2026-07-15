@@ -113,6 +113,49 @@ class AuthenticationService
         $request->session()->put('auth_last_activity', now()->timestamp);
     }
 
+    public function recordApiLogin(Request $request, User $user): LoginHistory
+    {
+        return LoginHistory::query()->create([
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'ip_address' => $request->ip(),
+            'user_agent' => $this->apiUserAgent($request),
+            'logged_in_at' => now(),
+            'status' => 'success',
+        ]);
+    }
+
+    public function recordApiFailedLogin(Request $request, string $email, ?User $user, string $reason): void
+    {
+        LoginHistory::query()->create([
+            'user_id' => $user?->id,
+            'email' => $email,
+            'ip_address' => $request->ip(),
+            'user_agent' => $this->apiUserAgent($request),
+            'logged_in_at' => now(),
+            'logged_out_at' => now(),
+            'status' => 'failed',
+            'failure_reason' => $reason,
+        ]);
+    }
+
+    public function recordApiLogout(Request $request, User $user): void
+    {
+        $history = LoginHistory::query()
+            ->where('user_id', $user->id)
+            ->where('status', 'success')
+            ->whereNull('logged_out_at')
+            ->where('user_agent', $this->apiUserAgent($request))
+            ->latest('logged_in_at')
+            ->latest('id')
+            ->first();
+
+        $history?->forceFill([
+            'logged_out_at' => now(),
+            'status' => 'api_logout',
+        ])->save();
+    }
+
     private function recordSuccessfulLogin(Request $request, User $user): LoginHistory
     {
         return LoginHistory::query()->create([
@@ -154,5 +197,10 @@ class AuthenticationService
                 'logged_out_at' => now(),
                 'status' => $status,
             ]);
+    }
+
+    private function apiUserAgent(Request $request): string
+    {
+        return 'API: '.((string) $request->userAgent() ?: 'Unknown Client');
     }
 }

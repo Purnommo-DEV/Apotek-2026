@@ -32,7 +32,7 @@ class MedicalExaminationController extends Controller
             'statuses' => MedicalExaminationStatus::cases(),
             'today' => now()->toDateString(),
             'now' => now()->format('Y-m-d\TH:i'),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),

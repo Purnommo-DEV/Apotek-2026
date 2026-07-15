@@ -13,7 +13,7 @@ class UserPolicy
 
     public function view(User $user, User $targetUser): bool
     {
-        return $user->hasPermission('users.view');
+        return $user->hasPermission('users.view') && $user->canAccessUser($targetUser);
     }
 
     public function create(User $user): bool
@@ -23,21 +23,25 @@ class UserPolicy
 
     public function update(User $user, User $targetUser): bool
     {
-        return $user->hasPermission('users.edit');
+        return $user->hasPermission('users.edit') && $user->canAccessUser($targetUser);
     }
 
     public function resetPassword(User $user, User $targetUser): bool
     {
-        return $user->hasPermission('users.edit');
+        return $user->hasPermission('users.edit') && $user->canAccessUser($targetUser);
     }
 
     public function setStatus(User $user, User $targetUser): bool
     {
-        return $user->hasPermission('users.edit');
+        return $user->hasPermission('users.edit')
+            && ! $user->is($targetUser)
+            && $user->canAccessUser($targetUser);
     }
 
     public function delete(User $user, User $targetUser): bool
     {
-        return $user->hasPermission('users.delete') && ! $user->is($targetUser);
+        return $user->hasPermission('users.delete')
+            && ! $user->is($targetUser)
+            && $user->canAccessUser($targetUser);
     }
 }

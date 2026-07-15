@@ -4,7 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\FinancialRecordType;
 use App\Enums\ProductType;
+use App\Enums\PurchaseRequestPriority;
+use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
+use App\Enums\ReturnOrderStatus;
+use App\Enums\ReturnOrderType;
 use App\Enums\StockMovementType;
 use App\Enums\TaxClass;
 use App\Models\AuditLog;
@@ -19,11 +23,17 @@ use App\Models\ProcurementLetter;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseOrderStatusHistory;
+use App\Models\PurchaseRequest;
+use App\Models\PurchaseRequestItem;
+use App\Models\ReturnOrder;
+use App\Models\ReturnOrderItem;
 use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\Master\ProcurementLetterService;
 use App\Support\ProductGenericSupport;
+use Database\Seeders\BusinessAdjustmentSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +63,137 @@ class PurchaseTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('purchases.index'))
             ->assertOk();
+    }
+
+    public function test_approved_purchase_request_can_be_converted_to_purchase_order_additively(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $warehouse = Warehouse::factory()->create(['branch_id' => $references['branch']->id]);
+        $purchaseRequest = PurchaseRequest::query()->create([
+            'branch_id' => $references['branch']->id,
+            'warehouse_id' => $warehouse->id,
+            'requested_by' => $actor->id,
+            'approved_by' => $actor->id,
+            'request_number' => 'PR-PO-002-001',
+            'request_date' => '2026-07-13',
+            'priority' => PurchaseRequestPriority::High,
+            'estimated_needed_date' => '2026-07-20',
+            'status' => PurchaseRequestStatus::Approved,
+            'product_count' => 1,
+            'total_quantity' => 7,
+            'estimated_value' => 70000,
+            'notes' => 'Kebutuhan operasional dari Purchase Request.',
+            'approved_at' => now(),
+        ]);
+        PurchaseRequestItem::query()->create([
+            'purchase_request_id' => $purchaseRequest->id,
+            'medicine_id' => $references['medicine']->id,
+            'requested_quantity' => 7,
+            'last_purchase_price_snapshot' => 10000,
+            'estimated_value' => 70000,
+            'notes' => 'Catatan item harus berasal dari PR.',
+        ]);
+
+        $payload = $this->purchasePayload($references, [
+            'source_mode' => 'purchase_request',
+            'purchase_request_id' => $purchaseRequest->id,
+            'purchase_number' => 'PO-PR-001',
+            'supplier_invoice_number' => 'INV-PO-002-001',
+            'notes' => '',
+            'items' => [
+                $this->itemPayload($references, [
+                    'quantity' => 99,
+                    'unit_price' => 12500,
+                    'discount_percent' => 5,
+                    'notes' => 'Catatan manipulasi dari form.',
+                ]),
+            ],
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $payload)
+            ->assertCreated()
+            ->assertJsonPath('data.purchase_number', 'PO-PR-001')
+            ->assertJsonPath('data.purchase_request.request_number', 'PR-PO-002-001')
+            ->assertJsonPath('data.purchase_request.warehouse_name', $warehouse->name)
+            ->assertJsonPath('data.procurement_summary.purchase_request_label', 'PR-PO-002-001')
+            ->assertJsonPath('data.supplier_snapshot.active_purchase_orders', 1)
+            ->assertJsonPath('data.procurement_timeline.0.is_active', true)
+            ->assertJsonPath('data.procurement_timeline.4.is_pending', true)
+            ->assertJsonPath('data.procurement_timeline.4.notes', 'Invoice INV-PO-002-001 telah direferensikan dan menunggu Goods Receiving.')
+            ->assertJsonCount(6, 'data.procurement_timeline');
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-PR-001')->firstOrFail();
+        $item = $purchase->items()->firstOrFail();
+        $purchaseRequest->refresh();
+
+        $this->assertSame('7.00', $item->quantity);
+        $this->assertSame('12500.00', $item->unit_price);
+        $this->assertSame('5.00', $item->discount_percent);
+        $this->assertSame('Catatan item harus berasal dari PR.', $item->notes);
+        $this->assertSame('Kebutuhan operasional dari Purchase Request.', $purchase->notes);
+        $this->assertSame(PurchaseRequestStatus::ConvertedToPurchaseOrder, $purchaseRequest->status);
+        $this->assertSame($purchase->id, $purchaseRequest->converted_purchase_order_id);
+        $this->assertSame($purchaseRequest->id, $purchase->purchaseRequest()->firstOrFail()->id);
+        $this->assertDatabaseHas('purchase_request_status_histories', [
+            'purchase_request_id' => $purchaseRequest->id,
+            'from_status' => PurchaseRequestStatus::Approved->value,
+            'to_status' => PurchaseRequestStatus::ConvertedToPurchaseOrder->value,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'purchase_request.converted',
+            'auditable_type' => PurchaseRequest::class,
+            'auditable_id' => $purchaseRequest->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'purchase.created_from_purchase_request',
+            'auditable_type' => PurchaseOrder::class,
+            'auditable_id' => $purchase->id,
+        ]);
+        $this->assertDatabaseCount('goods_receipts', 0);
+        $this->assertDatabaseCount('financial_records', 0);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), array_replace($payload, [
+                'purchase_number' => 'PO-PR-002',
+                'supplier_invoice_number' => 'INV-PO-002-002',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('purchase_request_id');
+
+        $this->assertDatabaseCount('purchase_orders', 1);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('purchases.index'))
+            ->assertOk()
+            ->assertSee('Dari Purchase Request')
+            ->assertSee('Bandingkan Supplier')
+            ->assertSee('Supplier dipilih pada tahap Purchase Order');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('purchase-requests.show', $purchaseRequest))
+            ->assertOk()
+            ->assertJsonPath('data.converted_purchase_order_id', $purchase->id)
+            ->assertJsonPath('data.converted_purchase_order_number', 'PO-PR-001');
+    }
+
+    public function test_purchase_validation_uses_simple_indonesian_messages(): void
+    {
+        $actor = $this->superAdmin();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), [])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.branch_id.0', 'Cabang wajib diisi.')
+            ->assertJsonPath('errors.supplier_id.0', 'Supplier wajib diisi.')
+            ->assertJsonPath('errors.purchase_date.0', 'Tanggal Purchase Order wajib diisi.')
+            ->assertJsonPath('errors.items.0', 'Daftar produk wajib diisi.');
     }
 
     public function test_purchase_draft_can_be_created_updated_and_cancelled(): void
@@ -162,7 +303,7 @@ class PurchaseTest extends TestCase
 
     public function test_purchase_supports_partial_multi_receive_with_batch_history_and_attachment(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $actor = $this->superAdmin();
         $references = $this->references();
@@ -212,6 +353,7 @@ class PurchaseTest extends TestCase
             ->assertJsonPath('data.status', PurchaseStatus::PartiallyReceived->value)
             ->assertJsonPath('data.receive_summary.total_qty_received', 4)
             ->assertJsonPath('data.receive_summary.total_qty_remaining', 6)
+            ->assertJsonPath('data.receive_summary.delivery_status', 'partial_receive')
             ->assertJsonCount(1, 'data.goods_receipts');
 
         $purchase->refresh();
@@ -222,7 +364,7 @@ class PurchaseTest extends TestCase
         $this->assertSame('4.00', $firstReceipt->total_received_qty);
         $this->assertSame('6.00', $firstReceipt->total_remaining_qty);
         $this->assertCount(1, $firstReceipt->attachments);
-        Storage::disk('public')->assertExists($firstReceipt->attachments[0]['path']);
+        Storage::disk('local')->assertExists($firstReceipt->attachments[0]['path']);
         $this->assertDatabaseMissing('financial_records', [
             'reference_id' => $purchase->id,
             'transaction_type' => FinancialRecordType::PurchaseReceived->value,
@@ -266,6 +408,82 @@ class PurchaseTest extends TestCase
             ->where('reference_id', $purchase->id)
             ->where('transaction_type', FinancialRecordType::PurchaseReceived->value)
             ->count());
+    }
+
+    public function test_purchase_receive_supports_over_delivery_confirmation_audit_and_supplier_return_shortcut(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references))
+            ->assertCreated();
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+        $item = $purchase->items()->firstOrFail();
+        $payload = $this->receivePayload($item, [
+            'check_qty_match' => false,
+            'items' => [
+                $this->receiveItemPayload($item, [
+                    'received_quantity' => 20,
+                    'batch_number' => 'BATCH-OVER-001',
+                    'expired_at' => '2027-10-31',
+                ]),
+            ],
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('delivery_exception_action');
+
+        $payload['delivery_exception_action'] = 'accept_full';
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', PurchaseStatus::FullyReceived->value)
+            ->assertJsonPath('data.receive_summary.total_qty_received', 20)
+            ->assertJsonPath('data.receive_summary.total_qty_net_receive', 20)
+            ->assertJsonPath('data.receive_summary.total_qty_over_receive', 10)
+            ->assertJsonPath('data.receive_summary.delivery_status', 'over_received')
+            ->assertJsonPath('data.goods_receipts.0.verification_checklist.delivery_exception_status', 'over_received')
+            ->assertJsonPath('data.goods_receipts.0.verification_checklist.receive_confirmation', 'accept_full');
+
+        $purchase->refresh();
+        $receipt = GoodsReceipt::query()->where('purchase_order_id', $purchase->id)->firstOrFail();
+        $this->assertSame('20.00', $purchase->items()->firstOrFail()->received_quantity);
+        $this->assertSame('20.00', $receipt->total_received_qty);
+        $this->assertSame('0.00', $receipt->total_remaining_qty);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'purchase.delivery_exception.over_delivery',
+            'auditable_type' => PurchaseOrder::class,
+            'auditable_id' => $purchase->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'purchase.receive_confirmation',
+            'auditable_type' => PurchaseOrder::class,
+            'auditable_id' => $purchase->id,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.supplier-return-shortcut', $purchase))
+            ->assertOk()
+            ->assertJsonPath('data.prefill.purchase_order_id', $purchase->id)
+            ->assertJsonPath('data.prefill.goods_receipt_id', $receipt->id)
+            ->assertJsonPath('data.prefill.reason_code', 'wrong_quantity')
+            ->assertJsonPath('data.prefill.items.0.quantity', 10);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'purchase.supplier_return_shortcut',
+            'auditable_type' => PurchaseOrder::class,
+            'auditable_id' => $purchase->id,
+        ]);
     }
 
     public function test_purchase_reconciliation_is_pending_until_supplier_invoice_exists_and_verification_is_audited(): void
@@ -356,6 +574,75 @@ class PurchaseTest extends TestCase
             ->assertJsonPath('data.reconciliation.summary.total_qty_difference', 0)
             ->assertJsonPath('data.reconciliation.summary.total_value_difference', 0)
             ->assertJsonPath('data.reconciliation.details.0.status', 'matched');
+    }
+
+    public function test_purchase_reconciliation_net_quantity_accounts_for_supplier_return(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'supplier_invoice_number' => 'INV-RETURN-001',
+                'invoice_date' => '2026-07-08',
+                'items' => [
+                    $this->itemPayload($references, ['quantity' => 20]),
+                ],
+            ]))
+            ->assertCreated();
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+        $item = $purchase->items()->firstOrFail();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.receive', $purchase), $this->receivePayload($item, [
+                'supplier_invoice_number' => 'INV-RETURN-001',
+                'items' => [$this->receiveItemPayload($item, ['received_quantity' => 20])],
+            ]))
+            ->assertOk();
+
+        $receipt = $purchase->goodsReceipts()->with('items')->latest('id')->firstOrFail();
+        $receiptItem = $receipt->items->firstOrFail();
+        $returnOrder = ReturnOrder::factory()->create([
+            'branch_id' => $purchase->branch_id,
+            'purchase_order_id' => $purchase->id,
+            'goods_receipt_id' => $receipt->id,
+            'supplier_id' => $purchase->supplier_id,
+            'type' => ReturnOrderType::Purchase,
+            'status' => ReturnOrderStatus::Completed,
+            'subtotal' => 100000,
+        ]);
+        ReturnOrderItem::query()->create([
+            'return_order_id' => $returnOrder->id,
+            'purchase_order_item_id' => $item->id,
+            'goods_receipt_item_id' => $receiptItem->id,
+            'medicine_id' => $item->medicine_id,
+            'medicine_stock_id' => $receiptItem->medicine_stock_id,
+            'quantity' => 10,
+            'sent_quantity' => 10,
+            'completed_quantity' => 10,
+            'unit_price' => $item->unit_price,
+            'line_total' => 100000,
+            'reason' => 'Barang rusak saat pemeriksaan supplier return.',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('purchases.show', $purchase))
+            ->assertOk()
+            ->assertJsonPath('data.reconciliation.summary.total_qty_purchase', 20)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_receive', 20)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_returned', 10)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_net_receive', 10)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_remaining', 10)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_invoice', 20)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_reconciled', 10)
+            ->assertJsonPath('data.reconciliation.summary.total_qty_difference', 10)
+            ->assertJsonPath('data.reconciliation.details.0.qty_returned', 10)
+            ->assertJsonPath('data.reconciliation.details.0.qty_net_receive', 10)
+            ->assertJsonPath('data.reconciliation.details.0.status', 'mismatch');
     }
 
     public function test_purchase_workflow_transitions_are_linear_and_audited(): void
@@ -780,7 +1067,7 @@ class PurchaseTest extends TestCase
             'number_length' => 6,
             'product_types' => [ProductType::Medicine->value],
             'default_product_types' => [],
-        ]);
+        ], $actor);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -816,7 +1103,7 @@ class PurchaseTest extends TestCase
             'number_length' => 6,
             'product_types' => [ProductType::Bmhp->value],
             'default_product_types' => [ProductType::Bmhp->value],
-        ]);
+        ], $actor);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -899,7 +1186,7 @@ class PurchaseTest extends TestCase
 
     private function superAdmin(): User
     {
-        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $this->seed([PermissionSeeder::class, RoleSeeder::class, BusinessAdjustmentSeeder::class]);
 
         $user = User::factory()->create();
         $user->roles()->attach(Role::query()->where('name', 'super-admin')->firstOrFail());

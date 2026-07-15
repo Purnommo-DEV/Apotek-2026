@@ -29,7 +29,7 @@ class PatientReceivableController extends Controller
 
         return view('master.patient-receivables.index', [
             'statuses' => PatientReceivableStatus::cases(),
-            'branches' => Branch::query()->where('status', BranchStatus::Active)->orderBy('name')->get(['id', 'code', 'name']),
+            'branches' => Branch::query()->accessibleTo(request()->user())->where('status', BranchStatus::Active)->orderBy('name')->get(['id', 'code', 'name']),
             'patients' => Patient::query()->orderBy('name')->get(['id', 'patient_number', 'name', 'phone']),
             'sales' => Sale::query()->latest('id')->limit(200)->get(['id', 'sale_number', 'patient_id', 'branch_id', 'grand_total']),
         ]);
@@ -103,7 +103,7 @@ class PatientReceivableController extends Controller
     {
         Gate::authorize('delete', $receivable);
 
-        $receivableService->delete($receivable);
+        $receivableService->delete($receivable, request()->user());
 
         return response()->json(['message' => 'Piutang pasien berhasil dihapus.']);
     }

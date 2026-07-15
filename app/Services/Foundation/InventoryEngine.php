@@ -8,6 +8,7 @@ use App\Models\MedicineStock;
 use App\Models\StockMovement;
 use App\Models\StockReservation;
 use App\Models\User;
+use App\Support\ProductGenericSupport;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,8 @@ class InventoryEngine
      */
     public function increase(array $data, StockMovementType $movementType, User $actor): MedicineStock
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return $this->apply($data, $movementType, abs((float) $data['quantity']), $actor);
     }
 
@@ -74,6 +77,8 @@ class InventoryEngine
      */
     public function decrease(array $data, StockMovementType $movementType, User $actor, bool $allowNegative = false): MedicineStock
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return $this->apply($data, $movementType, -abs((float) $data['quantity']), $actor, $allowNegative);
     }
 
@@ -82,8 +87,10 @@ class InventoryEngine
      */
     public function correct(array $data, StockMovementType $movementType, User $actor): MedicineStock
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data, $movementType, $actor): MedicineStock {
-            $stock = $this->findOrCreateStock($data);
+            $stock = $this->findOrCreateStock($data, $actor);
             $before = (float) $stock->quantity;
             $target = round((float) $data['quantity'], 2);
 
@@ -102,6 +109,8 @@ class InventoryEngine
      */
     public function applyToStock(MedicineStock $stock, StockMovementType $movementType, float $baseQuantityChange, User $actor, array $options = [], bool $allowNegative = false): MedicineStock
     {
+        $actor->authorizeBranch($stock->branch_id);
+
         return DB::transaction(function () use ($stock, $movementType, $baseQuantityChange, $actor, $options, $allowNegative): MedicineStock {
             $lockedStock = MedicineStock::query()
                 ->lockForUpdate()
@@ -114,37 +123,38 @@ class InventoryEngine
     /**
      * @param  array<string, mixed>  $data
      */
-    public function findOrCreateStock(array $data): MedicineStock
+    public function findOrCreateStock(array $data, User $actor): MedicineStock
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         $warehouseId = $data['warehouse_id'] ?? null;
         $expiredAt = $data['expired_at'];
+        $identity = MedicineStock::identityFor(
+            (int) $data['branch_id'],
+            $warehouseId !== null ? (int) $warehouseId : null,
+            (int) $data['medicine_id'],
+            (string) $data['batch_number'],
+            $expiredAt
+        );
+        $now = now();
 
-        $query = MedicineStock::query()
-            ->where('branch_id', $data['branch_id'])
-            ->where('medicine_id', $data['medicine_id'])
-            ->where('batch_number', $data['batch_number'])
-            ->whereDate('expired_at', $expiredAt)
-            ->lockForUpdate();
-
-        $warehouseId === null
-            ? $query->whereNull('warehouse_id')
-            : $query->where('warehouse_id', $warehouseId);
-
-        $stock = $query->first();
-
-        if ($stock !== null) {
-            return $stock;
-        }
-
-        return MedicineStock::query()->create([
+        DB::table('medicine_stocks')->upsert([[
             'branch_id' => $data['branch_id'],
             'warehouse_id' => $warehouseId,
             'medicine_id' => $data['medicine_id'],
+            'stock_identity' => $identity,
             'batch_number' => $data['batch_number'],
             'expired_at' => $expiredAt,
             'received_at' => $data['received_at'] ?? now()->toDateString(),
             'quantity' => 0,
-        ]);
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]], ['stock_identity'], ['stock_identity']);
+
+        return MedicineStock::query()
+            ->where('stock_identity', $identity)
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     /**
@@ -168,7 +178,7 @@ class InventoryEngine
 
     public function stockMinusExpiredAt(): string
     {
-        return '2099-12-31';
+        return ProductGenericSupport::DEFAULT_EXPIRY_DATE;
     }
 
     public function usesExpiry(Medicine $medicine): bool
@@ -182,7 +192,7 @@ class InventoryEngine
     private function apply(array $data, StockMovementType $movementType, float $baseQuantityChange, User $actor, bool $allowNegative = false): MedicineStock
     {
         return DB::transaction(function () use ($data, $movementType, $baseQuantityChange, $actor, $allowNegative): MedicineStock {
-            $stock = $this->findOrCreateStock($data);
+            $stock = $this->findOrCreateStock($data, $actor);
 
             return $this->applyToLockedStock($stock, $movementType, round($baseQuantityChange, 2), $actor, $data, $allowNegative);
         });
@@ -193,6 +203,8 @@ class InventoryEngine
      */
     private function applyToLockedStock(MedicineStock $stock, StockMovementType $movementType, float $baseQuantityChange, User $actor, array $options = [], bool $allowNegative = false): MedicineStock
     {
+        $actor->authorizeBranch($stock->branch_id);
+
         $before = (float) $stock->quantity;
         $after = round($before + $baseQuantityChange, 2);
 

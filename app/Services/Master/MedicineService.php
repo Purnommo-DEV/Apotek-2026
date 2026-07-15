@@ -4,10 +4,12 @@ namespace App\Services\Master;
 
 use App\Enums\ProductType;
 use App\Models\Medicine;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\ProductUnitConversionService;
 use App\Support\ProductGenericSupport;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 
 class MedicineService
@@ -43,8 +45,9 @@ class MedicineService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Medicine
+    public function create(array $data, User $actor): Medicine
     {
+        $this->authorizePermission($actor, 'medicines.create');
         $medicine = Medicine::query()->create($this->medicineAttributes($data));
         $this->unitConversionService->sync($medicine, $data['unit_conversions'] ?? []);
         $this->pricingEngine->syncSellingPriceFromCostReference($medicine->refresh());
@@ -55,8 +58,9 @@ class MedicineService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Medicine $medicine, array $data): Medicine
+    public function update(Medicine $medicine, array $data, User $actor): Medicine
     {
+        $this->authorizePermission($actor, 'medicines.edit');
         $medicine->fill($this->medicineAttributes($data, $medicine))->save();
         $this->unitConversionService->sync($medicine->refresh(), $data['unit_conversions'] ?? []);
         $this->pricingEngine->syncSellingPriceFromCostReference($medicine->refresh());
@@ -64,8 +68,9 @@ class MedicineService
         return $medicine->load(['category', 'group', 'dosageForm', 'unit', 'baseUnit', 'purchaseUnit', 'sellingUnit', 'manufacturer', 'unitConversions.unit']);
     }
 
-    public function delete(Medicine $medicine): void
+    public function delete(Medicine $medicine, User $actor): void
     {
+        $this->authorizePermission($actor, 'medicines.delete');
         $medicine->delete();
     }
 
@@ -131,5 +136,12 @@ class MedicineService
             'status' => $data['status'],
             'notes' => $data['notes'] ?? null,
         ];
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola obat.');
+        }
     }
 }

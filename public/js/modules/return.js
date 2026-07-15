@@ -26,6 +26,14 @@
     let itemIndex = 0;
     let filterTimer = null;
 
+    function newCommandKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+
+        return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+
     function escapeHtml(value) {
         return String(value ?? '')
             .replaceAll('&', '&amp;')
@@ -53,8 +61,216 @@
         return [String(config.universalExportBaseUrl || '').replace(/\/$/, ''), encodeURIComponent(target), encodeURIComponent(id), encodeURIComponent(format)].join('/');
     }
 
+    function printUrl(template, id) {
+        return String(template || '').replace('__ID__', encodeURIComponent(id));
+    }
+
     function formatCurrency(value) {
         return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
+    }
+
+    function settlementMeta(difference) {
+        if (difference > 0) {
+            return {
+                type: 'Lebih Mahal',
+                status: 'Additional Payment Required',
+                badge: 'border-amber-200 text-amber-700',
+            };
+        }
+
+        if (difference < 0) {
+            return {
+                type: 'Lebih Murah',
+                status: 'Refund Difference',
+                badge: 'border-sky-200 text-sky-700',
+            };
+        }
+
+        return {
+            type: 'Seimbang',
+            status: 'Balanced',
+            badge: 'border-emerald-200 text-emerald-700',
+        };
+    }
+
+    function dateOnly(value) {
+        if (!value) {
+            return null;
+        }
+
+        const parts = String(value).split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) {
+            return null;
+        }
+
+        return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    }
+
+    function diffDays(from, to) {
+        if (!from || !to) {
+            return null;
+        }
+
+        return Math.floor((to.getTime() - from.getTime()) / 86400000);
+    }
+
+    function customerChecklistComplete() {
+        const policy = config.customerReturnPolicy || {};
+        const required = policy.required_checklist || {};
+
+        return ['invoice', 'receipt', 'packaging', 'seal', 'box', 'accessories'].every(function (key) {
+            if (required[key] === false) {
+                return true;
+            }
+
+            return $('[data-customer-checklist="' + key + '"]').is(':checked');
+        });
+    }
+
+    function returnableQtyForSelectedSale(saleId) {
+        if (!saleId) {
+            return 0;
+        }
+
+        const seen = {};
+        let total = 0;
+
+        $('[data-sale-item-select] option').each(function () {
+            const $option = $(this);
+            const id = String($option.val() || '');
+
+            if (!id || seen[id] || String($option.data('reference') || '') !== String(saleId)) {
+                return;
+            }
+
+            seen[id] = true;
+            total += Number($option.data('max') || 0);
+        });
+
+        return total;
+    }
+
+    function selectedReturnTotal() {
+        if ($('[data-return-type]').val() !== 'sale') {
+            return 0;
+        }
+
+        let total = 0;
+        $items.find('[data-return-item-row]').each(function () {
+            const $row = $(this);
+            const $option = $row.find('[data-sale-item-select] option:selected');
+            const quantity = Number($row.find('[name$="[quantity]"]').val() || 0);
+            const unitPrice = Number($option.data('unit-price') || 0);
+
+            if ($option.val() && quantity > 0 && unitPrice >= 0) {
+                total += quantity * unitPrice;
+            }
+        });
+
+        return Math.round(total * 100) / 100;
+    }
+
+    function filterExchangeSaleOptions() {
+        const type = $('[data-return-type]').val();
+        const $sourceSale = $('[name="sale_id"] option:selected');
+        const sourceSaleId = String($sourceSale.val() || '');
+        const sourceBranch = String($sourceSale.data('branch') || '');
+        const sourcePatient = String($sourceSale.data('patient') || '');
+
+        $('[name="exchange_sale_id"] option').each(function () {
+            const $option = $(this);
+            const exchangeId = String($option.val() || '');
+            const exchangeBranch = String($option.data('branch') || '');
+            const exchangePatient = String($option.data('patient') || '');
+            const paid = Number($option.data('paid') || 0) === 1;
+            const enabled = !exchangeId || (
+                type === 'sale'
+                && sourceSaleId
+                && exchangeId !== sourceSaleId
+                && paid
+                && (!sourceBranch || exchangeBranch === sourceBranch)
+                && (!sourcePatient || exchangePatient === sourcePatient)
+            );
+
+            $option.prop('disabled', !enabled).toggleClass('hidden', !enabled);
+        });
+
+        if ($('[name="exchange_sale_id"] option:selected').prop('disabled')) {
+            $('[name="exchange_sale_id"]').val('');
+        }
+    }
+
+    function updateExchangeSummary() {
+        const type = $('[data-return-type]').val();
+        const $badge = $('[data-exchange-summary-status]');
+
+        filterExchangeSaleOptions();
+
+        if (type !== 'sale') {
+            $('[data-exchange-return-total]').text(formatCurrency(0));
+            $('[data-exchange-total]').text(formatCurrency(0));
+            $('[data-exchange-difference]').text(formatCurrency(0));
+            $('[data-exchange-difference-type]').text('-');
+            $('[data-exchange-settlement-status]').text('-');
+            $('[data-exchange-sale-number]').text('-');
+            $badge
+                .removeClass('border-slate-200 text-slate-600 border-amber-200 text-amber-700 border-sky-200 text-sky-700 border-emerald-200 text-emerald-700')
+                .addClass('border-slate-200 text-slate-600')
+                .text('Tidak Aktif');
+            return;
+        }
+
+        const returnTotal = selectedReturnTotal();
+        const $exchange = $('[name="exchange_sale_id"] option:selected');
+        const exchangeTotal = Number($exchange.data('grand-total') || 0);
+        const hasExchange = Boolean($exchange.val());
+        const difference = Math.round((exchangeTotal - returnTotal) * 100) / 100;
+        const meta = settlementMeta(difference);
+
+        $('[data-exchange-return-total]').text(formatCurrency(returnTotal));
+        $('[data-exchange-total]').text(hasExchange ? ($exchange.data('grand-total-label') || formatCurrency(exchangeTotal)) : formatCurrency(0));
+        $('[data-exchange-difference]').text(hasExchange ? formatCurrency(difference) : formatCurrency(0));
+        $('[data-exchange-difference-type]').text(hasExchange ? meta.type : '-');
+        $('[data-exchange-settlement-status]').text(hasExchange ? meta.status : '-');
+        $('[data-exchange-sale-number]').text(hasExchange ? ($exchange.text() || '-') : '-');
+        $badge
+            .removeClass('border-slate-200 text-slate-600 border-amber-200 text-amber-700 border-sky-200 text-sky-700 border-emerald-200 text-emerald-700')
+            .addClass(hasExchange ? meta.badge : 'border-slate-200 text-slate-600')
+            .text(hasExchange ? meta.status : 'Belum Lengkap');
+    }
+
+    function updateCustomerEligibility() {
+        const type = $('[data-return-type]').val();
+        const $status = $('[data-eligibility-status]');
+        const $sale = $('[name="sale_id"] option:selected');
+        const saleId = String($sale.val() || '');
+        const saleDate = dateOnly($sale.data('sale-date'));
+        const returnDate = dateOnly($form.find('[name="return_date"]').val());
+        const elapsedDays = diffDays(saleDate, returnDate);
+        const policy = config.customerReturnPolicy || {};
+        const windowDays = Math.max(Number(policy.window_days || 1), 1);
+        const paid = Number($sale.data('paid') || 0) === 1;
+        const hasInvoice = type === 'sale' && Boolean(saleId);
+        const withinWindow = elapsedDays !== null && elapsedDays >= 0 && elapsedDays < windowDays;
+        const sameDay = elapsedDays === 0;
+        const checklistComplete = type === 'sale' ? customerChecklistComplete() : false;
+        const eligible = hasInvoice && paid && withinWindow && checklistComplete;
+        const returnableQty = returnableQtyForSelectedSale(saleId);
+
+        $('[data-eligibility-invoice-status]').text(hasInvoice ? ($sale.data('status-label') || '-') : '-');
+        $('[data-eligibility-paid-status]').text(hasInvoice ? (paid ? 'Paid' : 'Belum Paid / Void') : '-');
+        $('[data-eligibility-same-day-status]').text(hasInvoice && elapsedDays !== null
+            ? (sameDay ? 'Hari yang sama' : (withinWindow ? 'Dalam window ' + windowDays + ' hari' : 'Melewati batas'))
+            : '-');
+        $('[data-eligibility-checklist-status]').text(type === 'sale' ? (checklistComplete ? 'Lengkap' : 'Belum lengkap') : '-');
+        $('[data-eligibility-returnable-qty]').text(type === 'sale' ? returnableQty.toFixed(2) : '-');
+        $('[data-eligibility-customer]').text(hasInvoice ? ($sale.data('customer') || '-') : '-');
+        $('[data-eligibility-sale-date]').text(hasInvoice ? ($sale.data('sale-date-label') || '-') : '-');
+
+        $status
+            .removeClass('border-slate-200 text-slate-600 border-emerald-200 text-emerald-700 border-red-200 text-red-700')
+            .addClass(eligible ? 'border-emerald-200 text-emerald-700' : (type === 'sale' ? 'border-red-200 text-red-700' : 'border-slate-200 text-slate-600'))
+            .text(type !== 'sale' ? 'Tidak Aktif' : (eligible ? 'Eligible' : 'Belum Eligible'));
     }
 
     function clearErrors() {
@@ -73,8 +289,18 @@
     function badge(value) {
         const classes = {
             Draft: 'bg-slate-50 text-slate-700 border-slate-200',
+            'Menunggu Persetujuan': 'bg-blue-50 text-blue-700 border-blue-200',
+            Diajukan: 'bg-blue-50 text-blue-700 border-blue-200',
+            'Menunggu Persetujuan Apoteker': 'bg-violet-50 text-violet-700 border-violet-200',
+            'Menunggu Persetujuan Owner': 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+            'Menunggu Penjemputan': 'bg-amber-50 text-amber-700 border-amber-200',
+            'Sedang Dikirim': 'bg-sky-50 text-sky-700 border-sky-200',
+            'Diterima Supplier': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            'Menunggu Credit Note': 'bg-blue-50 text-blue-700 border-blue-200',
             'Waiting Approval': 'bg-blue-50 text-blue-700 border-blue-200',
             Submitted: 'bg-blue-50 text-blue-700 border-blue-200',
+            'Waiting Pharmacist Approval': 'bg-violet-50 text-violet-700 border-violet-200',
+            'Waiting Owner Approval': 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
             Menunggu: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Disetujui: 'bg-green-50 text-green-700 border-green-200',
             'Waiting Pickup': 'bg-amber-50 text-amber-700 border-amber-200',
@@ -87,6 +313,20 @@
             Dibatalkan: 'bg-gray-50 text-gray-700 border-gray-200',
         }[value] || 'bg-gray-50 text-gray-700 border-gray-200';
         return '<span class="inline-flex rounded border px-2 py-1 text-xs font-medium ' + classes + '">' + escapeHtml(value) + '</span>';
+    }
+
+    function governanceBadge(_value, _type, row) {
+        const status = row.governance_status || 'valid';
+        const label = row.governance_label || 'Lifecycle Valid';
+        const count = Number(row.governance_warning_count || 0);
+        const classes = {
+            valid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            warning: 'bg-amber-50 text-amber-700 border-amber-200',
+            locked: 'bg-slate-50 text-slate-700 border-slate-200',
+        }[status] || 'bg-slate-50 text-slate-700 border-slate-200';
+        const suffix = count > 0 ? ' (' + count + ')' : '';
+
+        return '<span class="inline-flex rounded border px-2 py-1 text-xs font-medium ' + classes + '">' + escapeHtml(label + suffix) + '</span>';
     }
 
     function initTable() {
@@ -111,6 +351,7 @@
                 { data: 'items_count', name: 'items_count', searchable: false },
                 { data: 'subtotal_label', name: 'subtotal', searchable: false },
                 { data: 'status_label', name: 'status', render: badge },
+                { data: 'governance_label', name: 'governance_label', orderable: false, searchable: false, render: governanceBadge },
                 { data: 'approved_at_label', name: 'approved_at' },
                 { data: null, orderable: false, searchable: false, render: function (_data, _type, row) { return actions(row); } },
             ],
@@ -134,6 +375,12 @@
             buttons.push('<a href="' + universalExportUrl('supplier-returns', row.id, 'excel') + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Excel</a>');
             buttons.push('<a href="' + universalExportUrl('supplier-returns', row.id, 'pdf') + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">PDF</a>');
         }
+        if (row.type === 'sale' && row.can_generate_customer_document && config.customerReturnNotePrintUrl) {
+            buttons.push('<a href="' + printUrl(config.customerReturnNotePrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">CR Note</a>');
+        }
+        if (row.type === 'sale' && row.can_generate_customer_document && row.exchange_sale_number && config.exchangeSettlementPrintUrl) {
+            buttons.push('<a href="' + printUrl(config.exchangeSettlementPrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-2 py-1 text-xs font-medium text-cyan-700 hover:bg-cyan-50">Settlement</a>');
+        }
         if (row.can_submit) {
             buttons.push('<button type="button" data-return-submit="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Submit</button>');
         }
@@ -147,13 +394,19 @@
             buttons.push('<button type="button" data-return-send="' + row.id + '" class="rounded border border-sky-200 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50">Kirim</button>');
         }
         if (row.can_receive) {
-            buttons.push('<button type="button" data-return-receive="' + row.id + '" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Supplier Receive</button>');
+            buttons.push('<button type="button" data-return-receive="' + row.id + '" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Diterima Supplier</button>');
         }
         if (row.can_credit_note) {
             buttons.push('<button type="button" data-return-credit-note="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Credit Note</button>');
         }
         if (row.can_complete) {
             buttons.push('<button type="button" data-return-complete="' + row.id + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Complete</button>');
+        }
+        if (row.can_start_inspection) {
+            buttons.push('<button type="button" data-return-inspection-start="' + row.id + '" class="rounded border border-violet-200 px-2 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50">Start Inspection</button>');
+        }
+        if (row.can_complete_inspection) {
+            buttons.push('<button type="button" data-return-inspection-complete="' + row.id + '" class="rounded border border-teal-200 px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">Complete Inspection</button>');
         }
         if (row.can_delete) {
             buttons.push('<button type="button" data-return-delete="' + row.id + '" class="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50">Batal</button>');
@@ -195,12 +448,12 @@
             .toggleClass('border-blue-200 text-blue-700', isSupplierReturn)
             .toggleClass('border-slate-200 text-slate-500', !isSupplierReturn);
         $('[data-return-section-state="customer"]')
-            .text(isSupplierReturn ? 'Placeholder' : 'Aktif')
+            .text(isSupplierReturn ? 'Nonaktif' : 'Aktif')
             .toggleClass('border-emerald-200 text-emerald-700', !isSupplierReturn)
             .toggleClass('border-slate-200 text-slate-500', isSupplierReturn);
         $('[data-return-type-helper]').text(isSupplierReturn
             ? 'Supplier Return aktif. Field Customer otomatis dinonaktifkan.'
-            : 'Customer Return aktif sebagai placeholder domain berikutnya. Field Supplier otomatis dinonaktifkan.');
+            : 'Customer Return aktif. Eligibility, same-day policy, checklist, dan qty returnable akan divalidasi.');
     }
 
     function updateReferenceSummary() {
@@ -222,10 +475,13 @@
         updateSectionState(type);
         $('[data-sale-item-select]').prop('disabled', type !== 'sale');
         $('[data-purchase-item-select]').prop('disabled', type !== 'purchase');
-        $('[name$="[reason_code]"]').prop('disabled', type !== 'purchase');
+        $('[name$="[reason_code]"]').prop('disabled', false);
+        $('[data-return-reason-label]').text(type === 'sale' ? 'Alasan Customer Return' : 'Alasan Supplier Return');
         filterReturnItemOptions();
         updateSupplierIndicator();
         updateReferenceSummary();
+        updateCustomerEligibility();
+        updateExchangeSummary();
     }
 
     function selectedReferenceId() {
@@ -314,6 +570,8 @@
         });
 
         updateSupplierIndicator();
+        updateCustomerEligibility();
+        updateExchangeSummary();
     }
 
     function updateSupplierIndicator() {
@@ -350,16 +608,70 @@
                 : 'Supplier belum ditandai mendukung retur expired date. Lanjutkan hanya untuk alasan retur yang sesuai kebijakan supplier.');
 
         updateReferenceSummary();
+        updateExchangeSummary();
     }
 
     function resetForm() {
         clearErrors();
         $form[0].reset();
+        $('[data-return-idempotency-key]').val(newCommandKey());
         $form.find('[name="return_date"]').val(config.today);
         $items.empty();
         itemIndex = 0;
         addItem();
         toggleType();
+    }
+
+    function openSupplierReturnPrefill(prefill) {
+        resetForm();
+        $('[data-return-type]').val('purchase');
+        toggleType();
+        $('[name="purchase_order_id"]').val(prefill.purchase_order_id || '');
+        filterReturnItemOptions();
+        $('[name="goods_receipt_id"]').val(prefill.goods_receipt_id || '');
+        filterReturnItemOptions();
+        $('[name="notes"]').val(prefill.notes || '');
+        $items.empty();
+        itemIndex = 0;
+
+        (prefill.items?.length ? prefill.items : [{}]).forEach(function (item) {
+            addItem();
+            const $row = $items.find('[data-return-item-row]').last();
+            $row.find('[data-purchase-item-select]').val(item.goods_receipt_item_id || '').trigger('change');
+            $row.find('[name$="[quantity]"]').val(item.quantity || '');
+            $row.find('[name$="[reason_code]"]').val(prefill.reason_code || '');
+            $row.find('[name$="[reason]"]').val(prefill.reason || '');
+            $row.find('[name$="[notes]"]').val(item.medicine_name ? 'Over delivery ' + item.medicine_name : 'Over delivery');
+            updateItemInfo($row);
+        });
+
+        updateSupplierIndicator();
+        updateReferenceSummary();
+        $modal.removeClass('hidden').addClass('flex');
+    }
+
+    function supplierReturnPrefillFromQuery() {
+        const params = new URLSearchParams(window.location.search);
+
+        if (params.get('prefill') !== 'supplier_return') {
+            return null;
+        }
+
+        let items = [];
+        try {
+            items = JSON.parse(params.get('items') || '[]');
+        } catch (error) {
+            items = [];
+        }
+
+        return {
+            purchase_order_id: params.get('purchase_order_id') || '',
+            goods_receipt_id: params.get('goods_receipt_id') || '',
+            reason_code: params.get('reason_code') || '',
+            reason: params.get('reason') || 'Over Delivery',
+            notes: params.get('notes') || '',
+            items: Array.isArray(items) ? items : [],
+        };
     }
 
     function simplePost(url, data) {
@@ -468,33 +780,370 @@
     }
 
     function creditNoteAction(id) {
+        $.getJSON(config.baseUrl + '/' + id)
+            .done(function (response) {
+                const data = response.data || {};
+                const registeredAmount = Number(data.credit_note_amount || 0);
+                const outstandingAmount = Number(data.outstanding_credit_amount || 0);
+                const returnValue = Number(data.subtotal || 0);
+                const amount = registeredAmount > 0
+                    ? registeredAmount
+                    : (outstandingAmount > 0 ? outstandingAmount : returnValue);
+                const outstandingLabel = outstandingAmount > 0
+                    ? (data.outstanding_credit_amount_label || formatCurrency(outstandingAmount))
+                    : (data.subtotal_label || formatCurrency(returnValue));
+
+                window.Swal.fire({
+                    title: 'Referensi Credit Note',
+                    html:
+                        '<div class="space-y-4 text-left text-sm">' +
+                        '<div class="rounded border border-slate-200 bg-slate-50 p-4">' +
+                        '<div class="mb-3 flex items-center justify-between gap-3"><div><p class="text-xs font-semibold uppercase text-slate-500">Ringkasan Supplier Return</p><p class="mt-1 font-semibold text-slate-950">' + escapeHtml(data.return_number || '-') + '</p></div><span class="rounded border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-700">' + escapeHtml(data.status_label || '-') + '</span></div>' +
+                        '<div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">' +
+                        '<div><span class="text-slate-500">Supplier</span><p class="mt-1 font-semibold text-slate-900">' + escapeHtml(data.party_name || '-') + '</p></div>' +
+                        '<div><span class="text-slate-500">Purchase Order</span><p class="mt-1 font-semibold text-slate-900">' + escapeHtml(data.reference_number || '-') + '</p></div>' +
+                        '<div><span class="text-slate-500">Goods Receive</span><p class="mt-1 font-semibold text-slate-900">' + escapeHtml(data.goods_receipt_number || '-') + '</p></div>' +
+                        '<div><span class="text-slate-500">Nilai Retur</span><p class="mt-1 font-semibold text-emerald-700">' + escapeHtml(data.subtotal_label || formatCurrency(data.subtotal || 0)) + '</p></div>' +
+                        '<div><span class="text-slate-500">Outstanding</span><p class="mt-1 font-semibold text-amber-700">' + escapeHtml(outstandingLabel) + '</p></div>' +
+                        '</div></div>' +
+                        '<div class="grid gap-3 sm:grid-cols-2">' +
+                        '<div><label for="return-credit-note-number" class="mb-1 block text-xs font-semibold text-slate-600">Nomor Credit Note</label><input id="return-credit-note-number" value="' + escapeHtml(data.credit_note_number || '') + '" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase" placeholder="Nomor dari supplier"></div>' +
+                        '<div><label for="return-credit-note-date" class="mb-1 block text-xs font-semibold text-slate-600">Tanggal Credit Note</label><input id="return-credit-note-date" type="date" value="' + escapeHtml(data.credit_note_date || '') + '" class="w-full rounded border border-gray-300 px-3 py-2 text-sm"></div>' +
+                        '<div><label for="return-credit-note-reference" class="mb-1 block text-xs font-semibold text-slate-600">Referensi Eksternal</label><input id="return-credit-note-reference" value="' + escapeHtml(data.credit_note_reference || '') + '" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase" placeholder="Referensi dokumen supplier"></div>' +
+                        '<div><label for="return-credit-note-amount" class="mb-1 block text-xs font-semibold text-slate-600">Nilai Credit Note</label><input id="return-credit-note-amount" name="credit_note_amount" type="number" min="0" step="0.01" data-numeric-input class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Contoh: 200000"></div>' +
+                        '</div>' +
+                        '<p class="text-xs text-slate-500">Data diisi dari Supplier Return. Sesuaikan hanya bila dokumen Credit Note supplier memiliki nilai atau referensi berbeda.</p>' +
+                        '</div>',
+                    showCancelButton: true,
+                    confirmButtonText: 'Simpan',
+                    cancelButtonText: 'Tutup',
+                    confirmButtonColor: '#2563eb',
+                    width: 760,
+                    didOpen: function () {
+                        if (window.App?.numeric) {
+                            window.App.numeric.init(document.getElementById('return-credit-note-amount'));
+                            window.App.numeric.set('#return-credit-note-amount', amount);
+                        } else {
+                            $('#return-credit-note-amount').val(amount || '');
+                        }
+                    },
+                    preConfirm: function () {
+                        return {
+                            credit_note_number: $('#return-credit-note-number').val(),
+                            credit_note_date: $('#return-credit-note-date').val(),
+                            credit_note_reference: $('#return-credit-note-reference').val(),
+                            credit_note_amount: window.App?.numeric
+                                ? window.App.numeric.raw('#return-credit-note-amount')
+                                : $('#return-credit-note-amount').val(),
+                        };
+                    },
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        simplePost(config.baseUrl + '/' + id + '/credit-note', result.value || {});
+                    }
+                });
+            })
+            .fail(function (xhr) {
+                notifyError((xhr.responseJSON || {}).message || 'Detail retur tidak dapat dimuat.');
+            });
+    }
+
+    function inspectionWarehouseOptions(branchId, selected) {
+        return (config.warehouses || []).filter(function (warehouse) {
+            return !branchId || String(warehouse.branch_id || '') === String(branchId);
+        }).map(function (warehouse) {
+            const value = String(warehouse.id);
+            return '<option value="' + escapeHtml(value) + '"' + (String(selected || '') === value ? ' selected' : '') + '>' +
+                escapeHtml([warehouse.code, warehouse.name].filter(Boolean).join(' - ')) +
+            '</option>';
+        }).join('');
+    }
+
+    function submitInspectionForm(url, formData) {
+        $.ajax({
+            url: url,
+            method: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            success: function (response) {
+                notifySuccess(response.message);
+                table.ajax.reload(null, false);
+                loadDashboard();
+            },
+            error: function (xhr) {
+                notifyError((xhr.responseJSON || {}).message);
+            },
+        });
+    }
+
+    function startInspectionAction(id) {
         window.Swal.fire({
-            title: 'Credit note reference',
+            title: 'Mulai inspection?',
             html:
                 '<div class="space-y-3 text-left">' +
-                '<input id="return-credit-note-number" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Credit note number">' +
-                '<input id="return-credit-note-date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
-                '<input id="return-credit-note-reference" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Reference / external module id">' +
-                '<input id="return-credit-note-amount" type="number" min="0" step="0.01" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Amount">' +
+                '<textarea id="return-inspection-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="4" placeholder="Catatan inspection wajib"></textarea>' +
+                '<input id="return-inspection-attachments" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4,.mov,.webm" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
                 '</div>',
             icon: 'question',
             showCancelButton: true,
-            confirmButtonText: 'Simpan',
+            confirmButtonText: 'Mulai',
             cancelButtonText: 'Tutup',
-            confirmButtonColor: '#2563eb',
+            confirmButtonColor: '#7c3aed',
             preConfirm: function () {
-                return {
-                    credit_note_number: $('#return-credit-note-number').val(),
-                    credit_note_date: $('#return-credit-note-date').val(),
-                    credit_note_reference: $('#return-credit-note-reference').val(),
-                    credit_note_amount: $('#return-credit-note-amount').val(),
-                };
+                const notes = $('#return-inspection-notes').val();
+                if (!notes) {
+                    window.Swal.showValidationMessage('Catatan inspection wajib diisi.');
+                    return false;
+                }
+                return true;
             },
         }).then(function (result) {
-            if (result.isConfirmed) {
-                simplePost(config.baseUrl + '/' + id + '/credit-note', result.value || {});
+            if (!result.isConfirmed) {
+                return;
             }
+
+            const formData = new FormData();
+            formData.append('inspection_notes', $('#return-inspection-notes').val() || '');
+            Array.from($('#return-inspection-attachments')[0].files || []).forEach(function (file) {
+                formData.append('inspection_attachments[]', file);
+            });
+            submitInspectionForm(config.baseUrl + '/' + id + '/inspection/start', formData);
         });
+    }
+
+    function completeInspectionAction(id) {
+        $.getJSON(config.baseUrl + '/' + id, function (response) {
+            const data = response.data || {};
+            const rows = (data.items || []).map(function (item, index) {
+                return '<tr class="border-b border-gray-100" data-inspection-row data-item-id="' + escapeHtml(item.id || '') + '">' +
+                    '<td class="px-2 py-2 align-top">' +
+                        '<div class="font-semibold text-gray-900">' + escapeHtml(item.medicine_name || '-') + '</div>' +
+                        '<div class="text-[11px] text-gray-500">' + escapeHtml(item.batch_number || '-') + ' / ' + escapeHtml(item.expired_at_label || '-') + '</div>' +
+                        '<div class="text-[11px] text-gray-500">Qty: ' + escapeHtml(item.quantity_label || item.quantity || '0') + '</div>' +
+                    '</td>' +
+                    '<td class="px-2 py-2 align-top">' +
+                        '<select id="inspection-result-' + index + '" class="w-full rounded border border-gray-300 px-2 py-1 text-xs" data-inspection-result>' +
+                            '<option value="LAYAK_JUAL">Layak Jual</option>' +
+                            '<option value="KARANTINA">Karantina</option>' +
+                            '<option value="MUSNAH">Musnah</option>' +
+                        '</select>' +
+                    '</td>' +
+                    '<td class="px-2 py-2 align-top">' +
+                        '<select id="inspection-warehouse-' + index + '" class="w-full rounded border border-gray-300 px-2 py-1 text-xs" data-inspection-warehouse>' +
+                            '<option value="">Warehouse karantina</option>' +
+                            inspectionWarehouseOptions(data.branch_id, item.disposition_warehouse_id) +
+                        '</select>' +
+                    '</td>' +
+                    '<td class="px-2 py-2 align-top">' +
+                        '<textarea id="inspection-note-' + index + '" class="w-full rounded border border-gray-300 px-2 py-1 text-xs" rows="2" data-inspection-note placeholder="Catatan item"></textarea>' +
+                    '</td>' +
+                '</tr>';
+            }).join('');
+
+            window.Swal.fire({
+                title: 'Selesaikan inspection',
+                width: 980,
+                html:
+                    '<div class="space-y-3 text-left">' +
+                    '<textarea id="return-inspection-complete-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="3" placeholder="Catatan inspection wajib"></textarea>' +
+                    '<div class="overflow-x-auto rounded border border-gray-200">' +
+                    '<table class="w-full min-w-[780px] text-left text-xs"><thead><tr class="border-b border-gray-100 text-gray-500"><th class="px-2 py-2">Item</th><th class="px-2 py-2">Result</th><th class="px-2 py-2">Karantina</th><th class="px-2 py-2">Note</th></tr></thead><tbody>' +
+                    (rows || '<tr><td colspan="4" class="px-2 py-3 text-gray-500">Tidak ada item.</td></tr>') +
+                    '</tbody></table></div>' +
+                    '<input id="return-inspection-complete-attachments" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4,.mov,.webm" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
+                    '</div>',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Selesaikan',
+                cancelButtonText: 'Tutup',
+                confirmButtonColor: '#0f766e',
+                preConfirm: function () {
+                    if (!$('#return-inspection-complete-notes').val()) {
+                        window.Swal.showValidationMessage('Catatan inspection wajib diisi.');
+                        return false;
+                    }
+
+                    let valid = true;
+                    $('[data-inspection-row]').each(function () {
+                        const result = $(this).find('[data-inspection-result]').val();
+                        const note = $(this).find('[data-inspection-note]').val();
+                        const warehouse = $(this).find('[data-inspection-warehouse]').val();
+                        if (!note || (result === 'KARANTINA' && !warehouse)) {
+                            valid = false;
+                        }
+                    });
+
+                    if (!valid) {
+                        window.Swal.showValidationMessage('Setiap item wajib memiliki catatan. Warehouse wajib untuk KARANTINA.');
+                        return false;
+                    }
+
+                    return true;
+                },
+            }).then(function (result) {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('inspection_notes', $('#return-inspection-complete-notes').val() || '');
+                $('[data-inspection-row]').each(function (index) {
+                    formData.append('items[' + index + '][id]', $(this).data('item-id'));
+                    formData.append('items[' + index + '][inspection_result]', $(this).find('[data-inspection-result]').val() || '');
+                    formData.append('items[' + index + '][inspection_note]', $(this).find('[data-inspection-note]').val() || '');
+                    formData.append('items[' + index + '][disposition_warehouse_id]', $(this).find('[data-inspection-warehouse]').val() || '');
+                });
+                Array.from($('#return-inspection-complete-attachments')[0].files || []).forEach(function (file) {
+                    formData.append('inspection_attachments[]', file);
+                });
+                submitInspectionForm(config.baseUrl + '/' + id + '/inspection/complete', formData);
+            });
+        });
+    }
+
+    function renderCustomerEligibility(data) {
+        if (data.type !== 'sale') {
+            return '';
+        }
+
+        const eligibility = data.customer_return_eligibility || {};
+        const checklist = data.customer_return_checklist || {};
+        const checklistRows = ['invoice', 'receipt', 'packaging', 'seal', 'box', 'accessories'].map(function (key) {
+            const labels = {
+                invoice: 'Invoice',
+                receipt: 'Struk',
+                packaging: 'Kemasan',
+                seal: 'Segel',
+                box: 'Kotak',
+                accessories: 'Seluruh Komponen',
+            };
+
+            return '<div>' + escapeHtml(labels[key]) + ': <strong>' + (checklist[key] ? 'Lengkap' : 'Belum') + '</strong></div>';
+        }).join('');
+
+        return '<div class="rounded border border-emerald-200 bg-emerald-50 p-3">' +
+            '<div class="mb-2 font-semibold text-emerald-950">Customer Return Eligibility</div>' +
+            '<div class="grid gap-2 text-xs md:grid-cols-3">' +
+                '<div>Invoice: <strong>' + escapeHtml(eligibility.invoice_status || '-') + '</strong></div>' +
+                '<div>Paid: <strong>' + (eligibility.paid_status ? 'Paid' : '-') + '</strong></div>' +
+                '<div>Same Day: <strong>' + (eligibility.same_day_status ? 'Ya' : 'Dalam policy') + '</strong></div>' +
+                '<div>Window: <strong>' + escapeHtml(eligibility.window_days || '-') + ' hari</strong></div>' +
+                '<div>Returnable Qty: <strong>' + escapeHtml(eligibility.returnable_quantity || '-') + '</strong></div>' +
+                '<div>Checked: <strong>' + escapeHtml(data.eligibility_checked_at || '-') + '</strong></div>' +
+                checklistRows +
+            '</div>' +
+        '</div>';
+    }
+
+    function renderApprovalTimeline(data) {
+        if (data.type !== 'sale') {
+            return '';
+        }
+
+        const history = (data.approval_history || []).map(function (item) {
+            const meta = item.meta || {};
+            return '<div class="rounded border border-violet-100 bg-white p-2">' +
+                '<div class="font-semibold text-violet-950">' + escapeHtml(item.event_label || item.event || '-') + '</div>' +
+                '<div class="text-xs text-violet-700">' + escapeHtml(item.at || '-') + ' oleh ' + escapeHtml(item.user_name || '-') + '</div>' +
+                '<div class="mt-1 text-[11px] text-gray-500">' + escapeHtml(meta.current_approver || meta.stage || meta.status || '-') + '</div>' +
+            '</div>';
+        }).join('');
+
+        return '<div class="rounded border border-violet-200 bg-violet-50 p-3">' +
+            '<div class="mb-2 flex items-center justify-between gap-2">' +
+                '<div class="font-semibold text-violet-950">Timeline Persetujuan</div>' +
+                '<span class="rounded border border-violet-200 bg-white px-2 py-1 text-xs font-semibold text-violet-700">' + escapeHtml(data.current_approval_status || '-') + '</span>' +
+            '</div>' +
+            '<div class="grid gap-2 text-xs md:grid-cols-4">' +
+                '<div>Diajukan Oleh<br><strong>' + escapeHtml(data.submitted_by_name || '-') + '</strong></div>' +
+                '<div>Waktu Pengajuan<br><strong>' + escapeHtml(data.submitted_at || '-') + '</strong></div>' +
+                '<div>Pemberi Persetujuan Saat Ini<br><strong>' + escapeHtml(data.current_approver || '-') + '</strong></div>' +
+                '<div>Progres<br><strong>' + escapeHtml(data.approval_progress || '-') + '</strong></div>' +
+                '<div>Apoteker<br><strong>' + escapeHtml(data.pharmacist_approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.pharmacist_approved_at || '-') + '</span></div>' +
+                '<div>Owner<br><strong>' + escapeHtml(data.owner_approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.owner_approved_at || '-') + '</span></div>' +
+                '<div>Persetujuan Akhir<br><strong>' + escapeHtml(data.approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.approved_at || '-') + '</span></div>' +
+                '<div>Read Only<br><strong>' + (data.approval_locked ? 'Ya' : 'Belum') + '</strong></div>' +
+            '</div>' +
+            '<div class="mt-3 grid gap-2 md:grid-cols-2">' + (history || '<div class="text-gray-500">Belum ada history approval.</div>') + '</div>' +
+        '</div>';
+    }
+
+    function renderInspectionCard(data) {
+        if (data.type !== 'sale') {
+            return '';
+        }
+
+        const summary = data.disposition_summary || {};
+        const attachments = (data.inspection_attachments || []).map(function (attachment) {
+            return '<li><a class="text-violet-700 hover:underline" href="' + escapeHtml(attachment.url || '#') + '" target="_blank">' + escapeHtml(attachment.original_name || attachment.path || 'Lampiran') + '</a></li>';
+        }).join('');
+        const rows = (data.items || []).map(function (item) {
+            return '<tr class="border-b border-violet-100">' +
+                '<td class="px-2 py-2">' + escapeHtml(item.medicine_name || '-') + '<div class="text-[11px] text-violet-700">' + escapeHtml(item.batch_number || '-') + ' / ' + escapeHtml(item.expired_at_label || '-') + '</div></td>' +
+                '<td class="px-2 py-2">' + escapeHtml(item.quantity_label || item.quantity || '0.00') + '</td>' +
+                '<td class="px-2 py-2">' + escapeHtml(item.inspection_result_label || '-') + '</td>' +
+                '<td class="px-2 py-2">' + escapeHtml(item.disposition_label || '-') + '<div class="text-[11px] text-gray-500">' + escapeHtml(item.disposition_warehouse_name || '-') + '</div></td>' +
+                '<td class="px-2 py-2">' + escapeHtml(item.inspection_note || '-') + '</td>' +
+            '</tr>';
+        }).join('');
+
+        return '<div class="rounded border border-violet-200 bg-violet-50 p-3">' +
+            '<div class="mb-2 flex items-center justify-between gap-2">' +
+                '<div class="font-semibold text-violet-950">Inspection</div>' +
+                '<span class="rounded border border-violet-200 bg-white px-2 py-1 text-xs font-semibold text-violet-700">' + escapeHtml(data.inspection_status_label || '-') + '</span>' +
+            '</div>' +
+            '<div class="grid gap-2 text-xs md:grid-cols-4">' +
+                '<div>Inspector<br><strong>' + escapeHtml(data.inspected_by_name || '-') + '</strong></div>' +
+                '<div>Started<br><strong>' + escapeHtml(data.inspection_started_at || '-') + '</strong></div>' +
+                '<div>Completed<br><strong>' + escapeHtml(data.inspection_completed_at || '-') + '</strong></div>' +
+                '<div>Inventory Posting<br><strong>' + escapeHtml(data.inventory_posted_at || '-') + '</strong></div>' +
+                '<div>Layak Jual<br><strong>' + escapeHtml(summary.layak_jual || '0.00') + '</strong></div>' +
+                '<div>Karantina<br><strong>' + escapeHtml(summary.karantina || '0.00') + '</strong></div>' +
+                '<div>Musnah<br><strong>' + escapeHtml(summary.musnah || '0.00') + '</strong></div>' +
+                '<div>Document<br><strong>' + escapeHtml((data.inspection_snapshot || {}).document_registry_id || '-') + '</strong></div>' +
+            '</div>' +
+            '<div class="mt-2 text-xs text-violet-900">Note: <strong>' + escapeHtml(data.inspection_notes || '-') + '</strong></div>' +
+            '<div class="mt-3 overflow-hidden rounded border border-violet-100 bg-white">' +
+                '<table class="w-full text-xs"><thead><tr class="border-b border-violet-100 text-violet-800"><th class="px-2 py-2 text-left">Produk</th><th class="px-2 py-2 text-left">Qty</th><th class="px-2 py-2 text-left">Result</th><th class="px-2 py-2 text-left">Disposition</th><th class="px-2 py-2 text-left">Note</th></tr></thead><tbody>' +
+                    (rows || '<tr><td colspan="5" class="px-2 py-3 text-gray-500">Inspection item belum tersedia.</td></tr>') +
+                '</tbody></table>' +
+            '</div>' +
+            '<div class="mt-2"><span class="text-xs font-semibold text-violet-900">Lampiran</span><ul class="mt-1 list-disc pl-5 text-xs">' + (attachments || '<li>-</li>') + '</ul></div>' +
+        '</div>';
+    }
+
+    function renderExchangeSettlement(data) {
+        if (data.type !== 'sale') {
+            return '';
+        }
+
+        const exchangeItems = (data.exchange_items || []).map(function (item) {
+            return '<tr class="border-b border-emerald-100">' +
+                '<td class="px-2 py-2">' + escapeHtml(item.medicine_name || '-') + '</td>' +
+                '<td class="px-2 py-2">' + escapeHtml(item.quantity || '0') + ' ' + escapeHtml(item.unit || 'Unit') + '</td>' +
+                '<td class="px-2 py-2">' + formatCurrency(item.line_total || 0) + '</td>' +
+            '</tr>';
+        }).join('');
+
+        return '<div class="rounded border border-emerald-200 bg-emerald-50 p-3">' +
+            '<div class="mb-2 font-semibold text-emerald-950">Exchange Settlement</div>' +
+            '<div class="grid gap-2 text-xs md:grid-cols-3">' +
+                '<div>Return Total: <strong>' + escapeHtml(data.return_amount_label || '-') + '</strong></div>' +
+                '<div>Exchange Total: <strong>' + escapeHtml(data.exchange_amount_label || '-') + '</strong></div>' +
+                '<div>Difference: <strong>' + escapeHtml(data.difference_amount_label || '-') + '</strong></div>' +
+                '<div>Difference Type: <strong>' + escapeHtml(data.difference_type_label || '-') + '</strong></div>' +
+                '<div>Settlement: <strong>' + escapeHtml(data.settlement_status_label || '-') + '</strong></div>' +
+                '<div>Settlement Date: <strong>' + escapeHtml(data.settled_at || '-') + '</strong></div>' +
+                '<div class="md:col-span-3">Exchange Sale: <strong>' + escapeHtml(data.exchange_sale_number || '-') + '</strong></div>' +
+            '</div>' +
+            '<div class="mt-3 overflow-hidden rounded border border-emerald-100 bg-white">' +
+                '<table class="w-full text-xs"><thead><tr class="border-b border-emerald-100 text-emerald-800"><th class="px-2 py-2 text-left">Barang Pengganti</th><th class="px-2 py-2 text-left">Qty</th><th class="px-2 py-2 text-left">Total</th></tr></thead><tbody>' +
+                    (exchangeItems || '<tr><td colspan="3" class="px-2 py-3 text-gray-500">Tidak ada item exchange.</td></tr>') +
+                '</tbody></table>' +
+            '</div>' +
+        '</div>';
     }
 
     function renderDetail(data) {
@@ -512,18 +1161,38 @@
         const warnings = (data.policy_warnings || []).map(function (warning) {
             return '<li>' + escapeHtml(warning.message || '-') + '</li>';
         }).join('');
+        const governanceWarnings = (data.governance_warnings || []).map(function (warning) {
+            return '<li>' + escapeHtml(warning.message || '-') + '</li>';
+        }).join('');
+        const governanceClass = {
+            valid: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+            warning: 'border-amber-200 bg-amber-50 text-amber-800',
+            locked: 'border-slate-200 bg-slate-50 text-slate-700',
+        }[data.governance_status || 'valid'] || 'border-slate-200 bg-slate-50 text-slate-700';
         const timeline = (data.timeline || []).map(function (item) {
-            return '<div class="rounded border border-gray-200 p-2"><div class="font-semibold text-gray-900">' + escapeHtml(item.label || '-') + '</div><div class="text-xs text-gray-500">' + escapeHtml(item.at || '-') + ' oleh ' + escapeHtml(item.user || '-') + '</div></div>';
+            const timelineClass = item.warning ? 'border-amber-200 bg-amber-50' : 'border-gray-200';
+            return '<div class="rounded border ' + timelineClass + ' p-2"><div class="font-semibold text-gray-900">' + escapeHtml(item.label || '-') + '</div><div class="text-xs text-gray-500">' + escapeHtml(item.at || '-') + ' oleh ' + escapeHtml(item.user || '-') + '</div>' + (item.message ? '<div class="mt-1 text-xs text-amber-700">' + escapeHtml(item.message) + '</div>' : '') + '</div>';
         }).join('');
 
         return '<div class="space-y-3 text-left text-sm">' +
+            renderCustomerEligibility(data) +
+            renderApprovalTimeline(data) +
+            renderInspectionCard(data) +
+            renderExchangeSettlement(data) +
+            (data.type === 'sale' && data.can_generate_customer_document && config.customerReturnNotePrintUrl ? '<div class="flex flex-wrap gap-2">' +
+                '<a href="' + printUrl(config.customerReturnNotePrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Customer Return Note</a>' +
+                (data.exchange_sale_number && config.exchangeSettlementPrintUrl ? '<a href="' + printUrl(config.exchangeSettlementPrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-3 py-2 text-xs font-semibold text-cyan-700 hover:bg-cyan-50">Exchange Settlement Note</a>' : '') +
+            '</div>' : '') +
             '<div class="grid gap-2 md:grid-cols-2">' +
                 '<div><span class="text-gray-500">Status</span><br><strong>' + escapeHtml(data.status_label || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Governance</span><br><span class="mt-1 inline-flex rounded border px-2 py-1 text-xs font-semibold ' + governanceClass + '">' + escapeHtml(data.governance_label || '-') + '</span></div>' +
                 '<div><span class="text-gray-500">Referensi</span><br><strong>' + escapeHtml(data.reference_number || '-') + '</strong></div>' +
                 '<div><span class="text-gray-500">Goods Receipt</span><br><strong>' + escapeHtml(data.goods_receipt_number || '-') + '</strong></div>' +
                 '<div><span class="text-gray-500">Pihak</span><br><strong>' + escapeHtml(data.party_name || '-') + '</strong></div>' +
                 '<div><span class="text-gray-500">Return Note</span><br><strong>' + escapeHtml(data.return_note_number || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Supplier Invoice</span><br><strong>' + escapeHtml(data.supplier_invoice_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Customer Return Note</span><br><strong>' + escapeHtml(data.customer_return_note_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Exchange Settlement Note</span><br><strong>' + escapeHtml(data.exchange_settlement_note_number || '-') + '</strong></div>' +
+                renderSupplierInvoiceReference(data) +
             '</div>' +
             '<div class="rounded border border-gray-200">' +
                 '<table class="w-full text-xs"><thead><tr class="border-b border-gray-100 text-gray-500"><th class="px-2 py-2 text-left">Produk</th><th class="px-2 py-2 text-left">Qty</th><th class="px-2 py-2 text-left">Alasan</th><th class="px-2 py-2 text-left">Total</th></tr></thead><tbody>' +
@@ -531,7 +1200,7 @@
                 '</tbody></table>' +
             '</div>' +
             '<div><span class="text-gray-500">Workflow</span><br>' +
-                'Submitted: ' + escapeHtml(data.submitted_at || '-') + ' | Approved: ' + escapeHtml(data.approved_at || '-') + ' | Sent: ' + escapeHtml(data.sent_at || '-') + ' | Supplier Receive: ' + escapeHtml(data.supplier_received_at || '-') + ' | Credit Note: ' + escapeHtml(data.credit_note_created_at || '-') + ' | Completed: ' + escapeHtml(data.completed_at || '-') +
+                'Diajukan: ' + escapeHtml(data.submitted_at || '-') + ' | Disetujui: ' + escapeHtml(data.approved_at || '-') + ' | Dikirim: ' + escapeHtml(data.sent_at || '-') + ' | Diterima Supplier: ' + escapeHtml(data.supplier_received_at || '-') + ' | Credit Note: ' + escapeHtml(data.credit_note_created_at || '-') + ' | Selesai: ' + escapeHtml(data.completed_at || '-') +
             '</div>' +
             '<div><span class="text-gray-500">Shipment</span><br>' +
                 escapeHtml(data.pickup_method_label || '-') + ' | Courier: ' + escapeHtml(data.courier_name || '-') + ' | Tracking: ' + escapeHtml(data.tracking_number || '-') +
@@ -540,11 +1209,33 @@
                 'CN: ' + escapeHtml(data.credit_note_number || '-') + ' | Outstanding: ' + escapeHtml(data.outstanding_credit_amount_label || '-') + ' | Status: ' + escapeHtml(data.credit_settlement_status || '-') +
             '</div>' +
             '<div><span class="text-gray-500">Timeline</span><div class="mt-1 grid gap-2 md:grid-cols-2">' + (timeline || '<div class="text-gray-500">-</div>') + '</div></div>' +
+            '<div><span class="text-gray-500">Governance Warning</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (governanceWarnings || '<li>-</li>') + '</ul></div>' +
             '<div><span class="text-gray-500">Policy Warning</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (warnings || '<li>-</li>') + '</ul></div>' +
             '<div><span class="text-gray-500">Catatan</span><br>' + escapeHtml(data.notes || '-') + '</div>' +
             '<div><span class="text-gray-500">Catatan Dokumen</span><br>' + escapeHtml(data.document_notes || '-') + '</div>' +
             '<div><span class="text-gray-500">Lampiran</span><ul class="mt-1 list-disc pl-5">' + (attachments || '<li>-</li>') + '</ul></div>' +
         '</div>';
+    }
+
+    function renderSupplierInvoiceReference(data) {
+        const invoice = data.supplier_invoice_official;
+        if (!invoice) {
+            return '<div><span class="text-gray-500">Invoice Reference</span><br><strong>' + escapeHtml(data.supplier_invoice_number || '-') + '</strong></div>';
+        }
+
+        return '<div class="md:col-span-2 rounded-lg border border-teal-200 bg-teal-50 p-3"><span class="text-xs text-teal-700">Invoice Reference</span><div class="mt-1 flex flex-wrap items-center justify-between gap-2"><a href="' + escapeHtml(invoice.detail_url) + '" class="font-semibold text-teal-900 hover:underline">' + escapeHtml(invoice.invoice_number) + '</a><span class="text-xs font-semibold text-teal-800">' + escapeHtml(invoice.status_label) + '</span></div><p class="mt-2 text-xs text-teal-800">Outstanding: <strong>' + escapeHtml(invoice.outstanding_amount_label) + '</strong></p></div>';
+    }
+
+    function showReturnDetail(data) {
+        const open = function () { window.Swal.fire({ title: data.return_number, width: 760, html: renderDetail(data) }); };
+        if (!config.canViewSupplierInvoices || !config.supplierInvoiceLookupUrl || data.type !== 'purchase' || !data.supplier_invoice_number) {
+            open();
+            return;
+        }
+
+        $.getJSON(config.supplierInvoiceLookupUrl, { invoice_number: data.supplier_invoice_number })
+            .done(function (response) { data.supplier_invoice_official = (response.data || [])[0] || null; })
+            .always(open);
     }
 
     function loadDashboard() {
@@ -587,8 +1278,16 @@
     }
 
     $(function () {
+        const quickParams = new URLSearchParams(window.location.search);
+        if (quickParams.get('type')) {
+            $('#return-type-filter').val(quickParams.get('type'));
+        }
         initTable();
         loadDashboard();
+        const queryPrefill = supplierReturnPrefillFromQuery();
+        if (!queryPrefill && quickParams.get('search')) {
+            table.search(quickParams.get('search')).draw();
+        }
         $('#return-type-filter, #return-status-filter, #return-branch-filter').on('change input', reloadWithDelay);
         $('[data-return-create]').on('click', function () {
             resetForm();
@@ -596,15 +1295,25 @@
         });
         $('[data-return-close]').on('click', function () { $modal.addClass('hidden').removeClass('flex'); });
         $('[data-return-type]').on('change', toggleType);
-        $('[name="sale_id"], [name="purchase_order_id"], [name="goods_receipt_id"]').on('change', filterReturnItemOptions);
+        $('[name="sale_id"], [name="purchase_order_id"], [name="goods_receipt_id"], [name="exchange_sale_id"]').on('change', filterReturnItemOptions);
+        $('[name="return_date"]').on('change input', updateCustomerEligibility);
+        $form.on('change', '[data-customer-checklist]', updateCustomerEligibility);
         $('[data-return-add-item]').on('click', addItem);
         $items.on('click', '[data-return-remove-item]', function () {
             if ($items.find('[data-return-item-row]').length > 1) {
                 $(this).closest('[data-return-item-row]').remove();
+                updateCustomerEligibility();
+                updateExchangeSummary();
             }
         });
         $items.on('change', '[data-sale-item-select], [data-purchase-item-select]', function () {
             updateItemInfo($(this).closest('[data-return-item-row]'));
+            updateCustomerEligibility();
+            updateExchangeSummary();
+        });
+        $items.on('change input', '[name$="[quantity]"]', function () {
+            updateCustomerEligibility();
+            updateExchangeSummary();
         });
         $form.on('submit', function (event) {
             event.preventDefault();
@@ -641,6 +1350,8 @@
         $('#returns-table').on('click', '[data-return-receive]', function () { receiveAction($(this).data('return-receive')); });
         $('#returns-table').on('click', '[data-return-credit-note]', function () { creditNoteAction($(this).data('return-credit-note')); });
         $('#returns-table').on('click', '[data-return-complete]', function () { processAction($(this).data('return-complete'), 'complete'); });
+        $('#returns-table').on('click', '[data-return-inspection-start]', function () { startInspectionAction($(this).data('return-inspection-start')); });
+        $('#returns-table').on('click', '[data-return-inspection-complete]', function () { completeInspectionAction($(this).data('return-inspection-complete')); });
         $('#returns-table').on('click', '[data-return-delete]', function () {
             const id = $(this).data('return-delete');
             window.Swal.fire({ title: 'Batalkan retur?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Batalkan', cancelButtonText: 'Tutup', confirmButtonColor: '#dc2626' }).then(function (result) {
@@ -651,8 +1362,13 @@
         });
         $('#returns-table').on('click', '[data-return-detail]', function () {
             $.getJSON(config.baseUrl + '/' + $(this).data('return-detail'), function (response) {
-                window.Swal.fire({ title: response.data.return_number, width: 760, html: renderDetail(response.data) });
+                showReturnDetail(response.data);
             });
         });
+
+        if (queryPrefill) {
+            openSupplierReturnPrefill(queryPrefill);
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
     });
 });

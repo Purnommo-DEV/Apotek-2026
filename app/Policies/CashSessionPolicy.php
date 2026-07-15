@@ -14,7 +14,8 @@ class CashSessionPolicy
 
     public function view(User $user, CashSession $cashSession): bool
     {
-        return $user->hasPermission('cash.view');
+        return $user->hasPermission('cash.view')
+            && $user->canAccessBranch($cashSession->branch_id);
     }
 
     public function open(User $user): bool
@@ -24,11 +25,13 @@ class CashSessionPolicy
 
     public function close(User $user, CashSession $cashSession): bool
     {
-        return $user->hasPermission('cash.edit');
+        return $user->hasPermission('cash.edit')
+            && $user->canAccessBranch($cashSession->branch_id);
     }
 
     public function approve(User $user, CashSession $cashSession): bool
     {
-        return $user->hasPermission('cash.approve');
+        return $user->hasPermission('cash.approve')
+            && $user->canAccessBranch($cashSession->branch_id);
     }
 }

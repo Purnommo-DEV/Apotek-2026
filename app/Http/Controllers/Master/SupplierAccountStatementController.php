@@ -10,21 +10,25 @@ use App\Enums\ReturnOrderType;
 use App\Http\Controllers\Controller;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
+use App\Models\GoodsReceipt;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\ReturnOrder;
+use App\Models\ReturnOrderItem;
+use App\Models\ReturnReason;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
 use App\Services\Master\AnalyticsService;
 use App\Services\Master\AuditTrailService;
 use App\Services\Master\CreditNoteService;
+use App\Services\Master\ImportExportService;
 use App\Services\Master\PurchaseService;
 use App\Services\Master\ReportService;
 use App\Services\Master\ReturnOrderService;
 use App\Services\Master\SupplierDebtService;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
-use Dompdf\Dompdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,10 +48,11 @@ class SupplierAccountStatementController extends Controller
         private readonly ReturnOrderService $returnOrderService,
         private readonly AnalyticsService $analyticsService,
         private readonly ReportService $reportService,
-        private readonly AuditTrailService $auditTrailService
+        private readonly AuditTrailService $auditTrailService,
+        private readonly ImportExportService $importExportService
     ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
         Gate::authorize('permission', 'reports.view');
 
@@ -58,9 +63,41 @@ class SupplierAccountStatementController extends Controller
 
         return view('master.supplier-account-statements.index', [
             'suppliers' => $suppliers,
-            'selectedSupplierId' => $suppliers->first()?->id,
+            'selectedSupplierId' => $suppliers->firstWhere('id', $request->integer('supplier_id'))?->id
+                ?? $suppliers->first()?->id,
             'dateFrom' => now()->startOfMonth()->toDateString(),
             'dateTo' => now()->toDateString(),
+        ]);
+    }
+
+    public function supplier360(Request $request, Supplier $supplier): View
+    {
+        Gate::authorize('view', $supplier);
+        $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+        ]);
+
+        $statement = $this->statementFor($supplier, $request, 50);
+        $supplier360 = array_merge($statement, $this->supplier360Performance($supplier, $request, $statement));
+
+        $this->auditTrailService->record(
+            'supplier-360.viewed',
+            'viewed',
+            $request->user()?->id,
+            'suppliers',
+            $supplier,
+            null,
+            [
+                'supplier_id' => $supplier->id,
+                'period' => $supplier360['period'],
+                'read_only' => true,
+            ],
+            'Supplier 360 viewed for '.$supplier->code.'.'
+        );
+
+        return view('master.suppliers.360', [
+            'supplier360' => $supplier360,
         ]);
     }
 
@@ -108,66 +145,19 @@ class SupplierAccountStatementController extends Controller
         Gate::authorize('permission', 'reports.export');
         $supplier = $this->supplierFromRequest($request);
         $statement = $this->statementFor($supplier, $request, 1000);
+        $export = $this->supplierStatementExportRows($statement);
+        $contents = $this->importExportService->excelHtml($export['headers'], $export['rows'], [
+            'title' => 'Supplier Account Statement - '.$supplier->name,
+            'filters' => $this->filters($request),
+            'orientation' => 'landscape',
+        ]);
 
-        $this->reportService->recordExport(self::REPORT_KEY, 'csv', $request->user(), $this->filters($request));
+        $this->reportService->recordExport(self::REPORT_KEY, 'excel', $request->user(), $this->filters($request));
 
-        return response()->streamDownload(function () use ($statement): void {
-            $output = fopen('php://output', 'w');
-
-            fputcsv($output, ['Supplier Account Statement']);
-            fputcsv($output, ['Supplier', $statement['supplier']['name']]);
-            fputcsv($output, ['Kode', $statement['supplier']['code']]);
-            fputcsv($output, ['Periode', $statement['period']['label']]);
-            fputcsv($output, []);
-
-            fputcsv($output, ['Financial Summary']);
-            foreach ($statement['financial_summary'] as $row) {
-                fputcsv($output, [$row['label'], $row['value']]);
-            }
-
-            fputcsv($output, []);
-            fputcsv($output, ['Purchase Summary']);
-            foreach ($statement['purchase_summary'] as $row) {
-                fputcsv($output, [$row['label'], $row['value']]);
-            }
-
-            fputcsv($output, []);
-            fputcsv($output, ['Supplier Return Summary']);
-            foreach ($statement['return_summary'] as $row) {
-                fputcsv($output, [$row['label'], $row['value']]);
-            }
-
-            fputcsv($output, []);
-            fputcsv($output, ['Credit Note Summary']);
-            foreach ($statement['credit_note_summary'] as $row) {
-                fputcsv($output, [$row['label'], $row['value']]);
-            }
-
-            fputcsv($output, []);
-            fputcsv($output, ['Aging Supplier Debt']);
-            fputcsv($output, ['Bucket', 'Nilai', 'Invoice']);
-            foreach ($statement['aging'] as $row) {
-                fputcsv($output, [$row['label'], $row['amount'], $row['count']]);
-            }
-
-            fputcsv($output, []);
-            fputcsv($output, ['Credit Note Ledger']);
-            fputcsv($output, ['Tanggal', 'Dokumen', 'Tipe', 'Catatan', 'Debit', 'Credit', 'Running Balance']);
-            foreach ($statement['credit_note_ledger'] as $row) {
-                fputcsv($output, [
-                    $row['entry_date'],
-                    $row['document'],
-                    $row['entry_type'],
-                    $row['notes'],
-                    $row['debit_amount'],
-                    $row['credit_amount'],
-                    $row['running_balance'],
-                ]);
-            }
-
-            fclose($output);
-        }, 'supplier-account-statement-'.$supplier->code.'-'.now()->format('YmdHis').'.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        return response()->streamDownload(function () use ($contents): void {
+            echo $contents;
+        }, 'supplier-account-statement-'.$supplier->code.'-'.now()->format('YmdHis').'.'.ImportExportService::EXCEL_EXTENSION, [
+            'Content-Type' => ImportExportService::EXCEL_MIME_TYPE,
         ]);
     }
 
@@ -176,23 +166,71 @@ class SupplierAccountStatementController extends Controller
         Gate::authorize('permission', 'reports.export');
         $supplier = $this->supplierFromRequest($request);
         $statement = $this->statementFor($supplier, $request, 500);
+        $export = $this->supplierStatementExportRows($statement);
+        $contents = $this->importExportService->pdf($export['headers'], $export['rows'], [
+            'title' => 'Supplier Account Statement - '.$supplier->name,
+            'filters' => $this->filters($request),
+            'orientation' => 'landscape',
+        ]);
+
         $this->reportService->recordExport(self::REPORT_KEY, 'pdf', $request->user(), $this->filters($request));
 
-        $html = view('master.supplier-account-statements.print', [
-            'statement' => $statement,
-            'autoPrint' => false,
-            'pdfMode' => true,
-        ])->render();
-
-        $dompdf = new Dompdf();
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('a4', 'portrait');
-        $dompdf->render();
-
-        return response($dompdf->output(), 200, [
+        return response($contents, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="supplier-account-statement-'.$supplier->code.'.pdf"',
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $statement
+     * @return array{headers: array<int, string>, rows: array<int, array<int, mixed>>}
+     */
+    private function supplierStatementExportRows(array $statement): array
+    {
+        $rows = [
+            ['Informasi', 'Supplier', $statement['supplier']['name'], $statement['supplier']['code'], null, null, null],
+            ['Informasi', 'Periode', $statement['period']['label'], null, null, null, null],
+        ];
+
+        foreach ([
+            'Financial Summary' => $statement['financial_summary'],
+            'Purchase Summary' => $statement['purchase_summary'],
+            'Supplier Return Summary' => $statement['return_summary'],
+            'Credit Note Summary' => $statement['credit_note_summary'],
+        ] as $section => $metrics) {
+            foreach ($metrics as $metric) {
+                $rows[] = [$section, $metric['label'], $metric['value'], $metric['hint'], null, null, null];
+            }
+        }
+
+        foreach ($statement['aging'] as $aging) {
+            $rows[] = [
+                'Aging Supplier Debt',
+                $aging['label'],
+                number((int) $aging['count']).' invoice',
+                null,
+                null,
+                null,
+                $aging['amount'],
+            ];
+        }
+
+        foreach ($statement['credit_note_ledger'] as $ledger) {
+            $rows[] = [
+                'Credit Note Ledger',
+                $ledger['entry_date'],
+                $ledger['document'],
+                trim($ledger['entry_type'].' - '.$ledger['notes'], ' -'),
+                $ledger['debit_amount'],
+                $ledger['credit_amount'],
+                $ledger['running_balance'],
+            ];
+        }
+
+        return [
+            'headers' => ['Bagian', 'Tanggal / Label', 'Dokumen / Nilai', 'Keterangan', 'Debit Amount', 'Credit Amount', 'Balance Amount'],
+            'rows' => $rows,
+        ];
     }
 
     private function supplierFromRequest(Request $request): Supplier
@@ -313,6 +351,729 @@ class SupplierAccountStatementController extends Controller
     }
 
     /**
+     * @param  array<string, mixed>  $statement
+     * @return array<string, mixed>
+     */
+    private function supplier360Performance(Supplier $supplier, Request $request, array $statement): array
+    {
+        [$from, $to] = $this->period($request);
+        $purchaseQuery = $this->dateFiltered(
+            $this->purchaseService
+                ->query(null, null, (string) $supplier->id)
+                ->whereIn('status', PurchaseStatus::receivedValues()),
+            'purchase_date',
+            $from,
+            $to
+        );
+        $allPurchaseQuery = $this->dateFiltered(
+            $this->purchaseService
+                ->query(null, null, (string) $supplier->id)
+                ->where('status', '!=', PurchaseStatus::Cancelled->value),
+            'purchase_date',
+            $from,
+            $to
+        );
+        $receiptQuery = $this->dateFiltered(
+            GoodsReceipt::query()->where('supplier_id', $supplier->id),
+            'receipt_date',
+            $from,
+            $to
+        );
+        $returnQuery = $this->dateFiltered(
+            $this->returnOrderService
+                ->query(ReturnOrderType::Purchase->value, null, null)
+                ->where('supplier_id', $supplier->id),
+            'return_date',
+            $from,
+            $to
+        );
+        $creditQuery = $this->dateFiltered(
+            $this->creditNoteService
+                ->query(['supplier_id' => (string) $supplier->id])
+                ->where('status', '!=', CreditNoteStatus::Cancelled->value),
+            'issued_date',
+            $from,
+            $to
+        );
+        $debtQuery = $this->dateFiltered(
+            $this->supplierDebtService->query(null, (string) $supplier->id, null),
+            'invoice_date',
+            $from,
+            $to
+        );
+        $paymentQuery = $this->dateFiltered(
+            SupplierDebtPayment::query()
+                ->whereHas('debt', fn (Builder $query): Builder => $query->where('supplier_id', $supplier->id)),
+            'payment_date',
+            $from,
+            $to
+        );
+
+        $purchaseCount = (clone $purchaseQuery)->count();
+        $purchaseValue = round((float) (clone $purchaseQuery)->sum('grand_total'), 2);
+        $returnCount = (clone $returnQuery)->count();
+        $returnValue = round((float) (clone $returnQuery)->sum('subtotal'), 2);
+        $returnRate = $purchaseValue > 0 ? round(($returnValue / $purchaseValue) * 100, 2) : 0.0;
+        $availableCredit = (float) $this->metricRaw($statement['financial_summary'], 'Available Credit Note');
+        $outstandingDebt = (float) $this->metricRaw($statement['financial_summary'], 'Outstanding Supplier Debt');
+        $netPayable = (float) $this->metricRaw($statement['financial_summary'], 'Net Payable');
+        $leadTime = $this->leadTimeAnalysis(clone $receiptQuery);
+        $delivery = $this->deliveryPerformance(clone $receiptQuery);
+        $creditSummary = $this->supplier360CreditSummary($supplier, clone $creditQuery, clone $returnQuery, $from, $to, $availableCredit);
+        $debtSummary = $this->supplier360DebtSummary(clone $debtQuery, $availableCredit);
+        $globalAverageLeadTime = $this->globalAverageLeadTime($from, $to);
+
+        $context = [
+            'purchase_value' => $purchaseValue,
+            'return_rate' => $returnRate,
+            'available_credit' => $availableCredit,
+            'outstanding_debt' => $outstandingDebt,
+            'net_payable' => $netPayable,
+            'lead_time_average' => $leadTime['average_days'],
+            'global_lead_time_average' => $globalAverageLeadTime,
+            'delivery_accuracy' => $delivery['accuracy'],
+            'over_delivery_count' => $delivery['over_delivery'],
+        ];
+
+        return [
+            'overview' => [
+                $this->metric('Total Purchase', $purchaseValue, currency($purchaseValue), $purchaseCount.' purchase diterima.'),
+                $this->metric('Jumlah Purchase', $purchaseCount, number($purchaseCount), 'Purchase berstatus received/fully received/closed.'),
+                $this->metric('Outstanding Hutang', $outstandingDebt, currency($outstandingDebt), 'Saldo hutang supplier yang masih terbuka.'),
+                $this->metric('Saldo Credit Note', $availableCredit, currency($availableCredit), 'Credit Note aktif yang masih dapat digunakan.'),
+                $this->metric('Net Payable', $netPayable, currency($netPayable), 'Outstanding hutang dikurangi saldo Credit Note.'),
+                $this->metric('Return Rate', $returnRate, number($returnRate, 2).'%', 'Nilai retur dibanding nilai purchase diterima.'),
+                $this->metric('Lead Time', $leadTime['average_days'], $leadTime['average_label'], 'Rata-rata Purchase ke Goods Receive.'),
+                $this->metric('Delivery Accuracy', $delivery['accuracy'], $delivery['accuracy_label'], 'Persentase receive tanpa over/under delivery.'),
+            ],
+            'transaction_summary' => [
+                $this->transactionMetric('Purchase', $purchaseCount, $purchaseValue, 'purchase'),
+                $this->transactionMetric('Goods Receive', (clone $receiptQuery)->count(), (float) (clone $receiptQuery)->sum('total_received_qty'), 'quantity'),
+                $this->transactionMetric('Supplier Return', $returnCount, $returnValue, 'return'),
+                $this->transactionMetric('Credit Note', (clone $creditQuery)->count(), (float) (clone $creditQuery)->sum('initial_amount'), 'credit'),
+                $this->transactionMetric('Supplier Debt', (clone $debtQuery)->count(), (float) (clone $debtQuery)->sum('amount'), 'debt'),
+                $this->transactionMetric('Payment', (clone $paymentQuery)->count(), (float) (clone $paymentQuery)->sum('amount'), 'payment'),
+            ],
+            'activity_timeline' => $this->supplierActivityTimeline($supplier, $from, $to),
+            'top_products' => $this->topPurchasedProducts($supplier, $from, $to),
+            'return_analysis' => $this->supplierReturnAnalysis($supplier, $from, $to),
+            'credit_360_summary' => $creditSummary,
+            'debt_360_summary' => $debtSummary,
+            'lead_time_analysis' => $leadTime,
+            'delivery_performance' => $delivery,
+            'document_summary' => $this->documentSummary(
+                clone $allPurchaseQuery,
+                clone $receiptQuery,
+                clone $returnQuery,
+                clone $creditQuery
+            ),
+            'business_insights' => $this->businessInsights($context),
+            'recommendations' => $this->recommendations($context),
+            'quick_reports' => $this->quickReports($request, $supplier),
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $metrics
+     */
+    private function metricRaw(array $metrics, string $label): mixed
+    {
+        return collect($metrics)->firstWhere('label', $label)['raw'] ?? 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function transactionMetric(string $label, int $count, float $amount, string $type): array
+    {
+        $isQuantity = $type === 'quantity';
+
+        return [
+            'label' => $label,
+            'count' => $count,
+            'count_label' => number($count).' transaksi',
+            'amount' => round($amount, 2),
+            'amount_label' => $isQuantity ? number($amount, 2).' qty' : currency($amount),
+            'type' => $type,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function leadTimeAnalysis(Builder $receiptQuery): array
+    {
+        $days = $receiptQuery
+            ->with('purchaseOrder:id,purchase_date')
+            ->get(['id', 'purchase_order_id', 'receipt_date'])
+            ->map(function (GoodsReceipt $receipt): ?int {
+                if ($receipt->purchaseOrder?->purchase_date === null || $receipt->receipt_date === null) {
+                    return null;
+                }
+
+                return max($receipt->purchaseOrder->purchase_date->diffInDays($receipt->receipt_date), 0);
+            })
+            ->filter(fn (?int $value): bool => $value !== null)
+            ->values();
+
+        $average = $days->isEmpty() ? 0.0 : round((float) $days->average(), 1);
+        $fastest = $days->isEmpty() ? 0 : (int) $days->min();
+        $longest = $days->isEmpty() ? 0 : (int) $days->max();
+
+        return [
+            'sample_count' => $days->count(),
+            'average_days' => $average,
+            'average_label' => number($average, 1).' Hari',
+            'fastest_days' => $fastest,
+            'fastest_label' => number($fastest).' Hari',
+            'longest_days' => $longest,
+            'longest_label' => number($longest).' Hari',
+        ];
+    }
+
+    private function globalAverageLeadTime(?CarbonImmutable $from, ?CarbonImmutable $to): float
+    {
+        $query = $this->dateFiltered(GoodsReceipt::query(), 'receipt_date', $from, $to);
+        $values = $query
+            ->with('purchaseOrder:id,purchase_date')
+            ->limit(5000)
+            ->get(['id', 'purchase_order_id', 'receipt_date'])
+            ->map(fn (GoodsReceipt $receipt): ?int => $receipt->purchaseOrder?->purchase_date && $receipt->receipt_date
+                ? max($receipt->purchaseOrder->purchase_date->diffInDays($receipt->receipt_date), 0)
+                : null)
+            ->filter(fn (?int $value): bool => $value !== null);
+
+        return $values->isEmpty() ? 0.0 : round((float) $values->average(), 1);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function deliveryPerformance(Builder $receiptQuery): array
+    {
+        $counts = [
+            'completed' => 0,
+            'partial_receive' => 0,
+            'over_delivery' => 0,
+            'under_delivery' => 0,
+        ];
+
+        foreach ($receiptQuery->get() as $receipt) {
+            $status = $this->receiptDeliveryStatus($receipt);
+            if ($status === 'over_received') {
+                $counts['over_delivery']++;
+            } elseif ($status === 'partial_receive') {
+                $counts['partial_receive']++;
+                $counts['under_delivery']++;
+            } else {
+                $counts['completed']++;
+            }
+        }
+
+        $total = array_sum([$counts['completed'], $counts['partial_receive'], $counts['over_delivery']]);
+        $accuracy = $total > 0 ? round(($counts['completed'] / $total) * 100, 2) : 0.0;
+
+        return array_merge($counts, [
+            'total_delivery' => $total,
+            'accuracy' => $accuracy,
+            'accuracy_label' => number($accuracy, 2).'%',
+        ]);
+    }
+
+    private function receiptDeliveryStatus(GoodsReceipt $receipt): string
+    {
+        $stored = (string) data_get($receipt->verification_checklist, 'delivery_exception_status', '');
+        if ($stored !== '') {
+            return $stored;
+        }
+
+        if ((float) $receipt->total_received_qty > (float) $receipt->total_ordered_qty) {
+            return 'over_received';
+        }
+
+        return (float) $receipt->total_remaining_qty > 0 ? 'partial_receive' : 'completed';
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function topPurchasedProducts(Supplier $supplier, ?CarbonImmutable $from, ?CarbonImmutable $to): array
+    {
+        return PurchaseOrderItem::query()
+            ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
+            ->join('medicines', 'medicines.id', '=', 'purchase_order_items.medicine_id')
+            ->where('purchase_orders.supplier_id', $supplier->id)
+            ->whereNull('purchase_orders.deleted_at')
+            ->whereIn('purchase_orders.status', PurchaseStatus::receivedValues())
+            ->when($from !== null, fn (Builder $query): Builder => $query->whereDate('purchase_orders.purchase_date', '>=', $from->toDateString()))
+            ->when($to !== null, fn (Builder $query): Builder => $query->whereDate('purchase_orders.purchase_date', '<=', $to->toDateString()))
+            ->selectRaw('medicines.id as medicine_id, medicines.name as product_name, COALESCE(SUM(purchase_order_items.quantity), 0) as total_quantity, COALESCE(SUM(purchase_order_items.line_total), 0) as total_value, COUNT(DISTINCT purchase_order_items.purchase_order_id) as frequency')
+            ->groupBy('medicines.id', 'medicines.name')
+            ->orderByDesc('total_quantity')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row): array => [
+                'medicine_id' => (int) $row->medicine_id,
+                'product_name' => $row->product_name,
+                'quantity' => round((float) $row->total_quantity, 2),
+                'quantity_label' => number($row->total_quantity, 2),
+                'value' => round((float) $row->total_value, 2),
+                'value_label' => currency($row->total_value),
+                'frequency' => (int) $row->frequency,
+                'frequency_label' => number($row->frequency).' purchase',
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function supplierReturnAnalysis(Supplier $supplier, ?CarbonImmutable $from, ?CarbonImmutable $to): array
+    {
+        $rows = ReturnOrderItem::query()
+            ->join('return_orders', 'return_orders.id', '=', 'return_order_items.return_order_id')
+            ->where('return_orders.supplier_id', $supplier->id)
+            ->where('return_orders.type', ReturnOrderType::Purchase->value)
+            ->whereNull('return_orders.deleted_at')
+            ->when($from !== null, fn (Builder $query): Builder => $query->whereDate('return_orders.return_date', '>=', $from->toDateString()))
+            ->when($to !== null, fn (Builder $query): Builder => $query->whereDate('return_orders.return_date', '<=', $to->toDateString()))
+            ->selectRaw('return_order_items.reason_code, COUNT(*) as total_count, COALESCE(SUM(return_order_items.line_total), 0) as total_value')
+            ->groupBy('return_order_items.reason_code')
+            ->get()
+            ->keyBy(fn ($row): string => (string) ($row->reason_code ?: 'other'));
+        $reasons = ReturnReason::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['code', 'name'])
+            ->mapWithKeys(fn (ReturnReason $reason): array => [$reason->code => $reason->name]);
+
+        foreach ($rows->keys() as $code) {
+            if (! $reasons->has($code)) {
+                $reasons->put($code, $code === 'other' ? 'Lainnya' : str($code)->replace('_', ' ')->title()->toString());
+            }
+        }
+
+        $total = max((int) $rows->sum('total_count'), 0);
+
+        return $reasons
+            ->map(function (string $name, string $code) use ($rows, $total): array {
+                $row = $rows->get($code);
+                $count = (int) ($row?->total_count ?? 0);
+                $value = round((float) ($row?->total_value ?? 0), 2);
+                $percentage = $total > 0 ? round(($count / $total) * 100, 2) : 0.0;
+
+                return [
+                    'code' => $code,
+                    'name' => $name,
+                    'count' => $count,
+                    'count_label' => number($count),
+                    'percentage' => $percentage,
+                    'percentage_label' => number($percentage, 2).'%',
+                    'value' => $value,
+                    'value_label' => currency($value),
+                ];
+            })
+            ->sortByDesc('count')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function supplier360CreditSummary(
+        Supplier $supplier,
+        Builder $creditQuery,
+        Builder $returnQuery,
+        ?CarbonImmutable $from,
+        ?CarbonImmutable $to,
+        float $availableCredit
+    ): array {
+        $total = round((float) (clone $creditQuery)->sum('initial_amount'), 2);
+        $active = (clone $creditQuery)
+            ->whereIn('status', [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])
+            ->count();
+        $used = $this->creditLedgerDebit($supplier, CreditNoteLedgerType::Usage, $from, $to);
+        $expired = $this->creditLedgerDebit($supplier, CreditNoteLedgerType::Expired, $from, $to);
+        $expiredCount = (clone $creditQuery)->where('status', CreditNoteStatus::Expired->value)->count();
+        $waiting = (clone $returnQuery)
+            ->where('status', ReturnOrderStatus::WaitingCreditNote->value)
+            ->doesntHave('creditNote')
+            ->count();
+
+        return [
+            $this->metric('Total Credit Note', $total, currency($total), (clone $creditQuery)->count().' dokumen.'),
+            $this->metric('Credit Note Aktif', $active, number($active), 'Status aktif atau terpakai sebagian.'),
+            $this->metric('Credit Note Digunakan', $used, currency($used), 'Pemakaian Credit Note pada periode.'),
+            $this->metric('Credit Note Menunggu', $waiting, number($waiting), 'Supplier Return berstatus Waiting Credit Note.'),
+            $this->metric('Credit Note Expired', $expired, currency($expired), number($expiredCount).' dokumen expired.'),
+            $this->metric('Remaining Credit', $availableCredit, currency($availableCredit), 'Saldo yang masih tersedia untuk digunakan.'),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function supplier360DebtSummary(Builder $debtQuery, float $availableCredit): array
+    {
+        $total = round((float) (clone $debtQuery)->sum('amount'), 2);
+        $paid = round((float) (clone $debtQuery)->sum('paid_amount'), 2);
+        $outstanding = round((float) (clone $debtQuery)->sum('remaining_amount'), 2);
+        $netPayable = round($outstanding - $availableCredit, 2);
+
+        return [
+            $this->metric('Total Hutang', $total, currency($total), (clone $debtQuery)->count().' invoice hutang.'),
+            $this->metric('Sudah Dibayar', $paid, currency($paid), 'Akumulasi pembayaran hutang supplier.'),
+            $this->metric('Outstanding', $outstanding, currency($outstanding), 'Saldo hutang yang masih terbuka.'),
+            $this->metric('Net Payable', $netPayable, currency($netPayable), 'Outstanding dikurangi remaining Credit Note.'),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function documentSummary(Builder $purchaseQuery, Builder $receiptQuery, Builder $returnQuery, Builder $creditQuery): array
+    {
+        $supplierInvoices = collect((clone $purchaseQuery)->whereNotNull('supplier_invoice_number')->pluck('supplier_invoice_number'))
+            ->merge((clone $receiptQuery)->whereNotNull('supplier_invoice_number')->pluck('supplier_invoice_number'))
+            ->filter()
+            ->unique()
+            ->count();
+
+        return [
+            $this->metric('Purchase Order', (clone $purchaseQuery)->count(), number((clone $purchaseQuery)->count()), 'Dokumen Purchase Order pada periode.'),
+            $this->metric('Goods Receive', (clone $receiptQuery)->count(), number((clone $receiptQuery)->count()), 'Dokumen Goods Receive pada periode.'),
+            $this->metric('Return Note', (clone $returnQuery)->whereNotNull('return_note_number')->count(), number((clone $returnQuery)->whereNotNull('return_note_number')->count()), 'Return Note resmi yang tersedia.'),
+            $this->metric('Credit Note', (clone $creditQuery)->count(), number((clone $creditQuery)->count()), 'Dokumen Credit Note supplier.'),
+            $this->metric('Supplier Invoice', $supplierInvoices, number($supplierInvoices), 'Nomor invoice supplier unik.'),
+        ];
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function supplierActivityTimeline(Supplier $supplier, ?CarbonImmutable $from, ?CarbonImmutable $to): array
+    {
+        $items = collect();
+        $purchases = $this->dateFiltered(
+            $this->purchaseService->query(null, null, (string) $supplier->id)->where('status', '!=', PurchaseStatus::Cancelled->value),
+            'purchase_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($purchases as $purchase) {
+            $items->push($this->activityItem(
+                'purchase',
+                'Purchase',
+                $purchase->purchase_number,
+                $purchase->purchase_date,
+                currency($purchase->grand_total),
+                $purchase->status->label()
+            ));
+        }
+
+        $receipts = $this->dateFiltered(
+            GoodsReceipt::query()->where('supplier_id', $supplier->id)->latest('receipt_date')->latest('id'),
+            'receipt_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($receipts as $receipt) {
+            $items->push($this->activityItem(
+                'goods_receive',
+                'Goods Receive',
+                $receipt->receipt_number,
+                $receipt->receipt_date,
+                number($receipt->total_received_qty, 2).' qty',
+                $this->deliveryStatusLabel($this->receiptDeliveryStatus($receipt))
+            ));
+        }
+
+        $returns = $this->dateFiltered(
+            $this->returnOrderService
+                ->query(ReturnOrderType::Purchase->value, null, null)
+                ->where('supplier_id', $supplier->id),
+            'return_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($returns as $returnOrder) {
+            $items->push($this->activityItem(
+                'supplier_return',
+                'Supplier Return',
+                $returnOrder->return_number,
+                $returnOrder->return_date,
+                currency($returnOrder->subtotal),
+                $returnOrder->status->label()
+            ));
+        }
+
+        $creditNotes = $this->dateFiltered(
+            $this->creditNoteService->query(['supplier_id' => (string) $supplier->id]),
+            'issued_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($creditNotes as $creditNote) {
+            $items->push($this->activityItem(
+                'credit_note',
+                'Credit Note',
+                $creditNote->credit_note_number,
+                $creditNote->issued_date,
+                currency($creditNote->initial_amount),
+                $creditNote->status->label()
+            ));
+        }
+
+        $debts = $this->dateFiltered(
+            $this->supplierDebtService->query(null, (string) $supplier->id, null),
+            'invoice_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($debts as $debt) {
+            $items->push($this->activityItem(
+                'supplier_debt',
+                'Supplier Debt',
+                $debt->invoice_number,
+                $debt->invoice_date,
+                currency($debt->amount),
+                $debt->status->label()
+            ));
+        }
+
+        $payments = $this->dateFiltered(
+            $this->supplierDebtService
+                ->paymentQuery()
+                ->whereHas('debt', fn (Builder $query): Builder => $query->where('supplier_id', $supplier->id)),
+            'payment_date',
+            $from,
+            $to
+        )->limit(8)->get();
+        foreach ($payments as $payment) {
+            $items->push($this->activityItem(
+                'payment',
+                'Payment',
+                $payment->reference_number ?: ($payment->debt?->invoice_number ?? '-'),
+                $payment->payment_date,
+                currency($payment->amount),
+                str($payment->payment_method)->replace('_', ' ')->title()->toString()
+            ));
+        }
+
+        return $items
+            ->filter(fn (array $item): bool => $item['timestamp'] !== null)
+            ->sortByDesc('timestamp')
+            ->take(30)
+            ->map(function (array $item): array {
+                unset($item['timestamp']);
+
+                return $item;
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function activityItem(string $type, string $label, string $document, mixed $date, string $value, string $status): array
+    {
+        $parsed = $date ? CarbonImmutable::parse($date) : null;
+
+        return [
+            'type' => $type,
+            'label' => $label,
+            'document' => $document,
+            'date' => $parsed?->toDateString(),
+            'date_label' => $this->dateValue($date),
+            'value' => $value,
+            'status' => $status,
+            'timestamp' => $parsed?->getTimestamp(),
+        ];
+    }
+
+    private function deliveryStatusLabel(string $status): string
+    {
+        return match ($status) {
+            'over_received' => 'Over Delivery',
+            'partial_receive' => 'Partial Receive / Under Delivery',
+            default => 'Completed',
+        };
+    }
+
+    /**
+     * @param  array<string, float|int>  $context
+     * @return array<int, array<string, mixed>>
+     */
+    private function businessInsights(array $context): array
+    {
+        $insights = collect();
+
+        if ($context['over_delivery_count'] > 0) {
+            $insights->push($this->insight(
+                'Supplier sering mengalami Over Delivery',
+                'Terdapat receive dengan kuantitas lebih besar dari Purchase Order.',
+                number($context['over_delivery_count']).' kejadian Over Delivery',
+                'warning'
+            ));
+        }
+
+        if ($context['return_rate'] >= 5) {
+            $insights->push($this->insight(
+                'Return Rate supplier tinggi',
+                'Nilai retur sudah mencapai atau melewati 5% dari nilai purchase diterima.',
+                number($context['return_rate'], 2).'% Return Rate',
+                'danger'
+            ));
+        } elseif ($context['purchase_value'] > 0) {
+            $insights->push($this->insight(
+                'Return Rate supplier terkendali',
+                'Nilai retur masih di bawah ambang evaluasi 5%.',
+                number($context['return_rate'], 2).'% Return Rate',
+                'positive'
+            ));
+        }
+
+        if ($context['lead_time_average'] > 0 && $context['global_lead_time_average'] > 0) {
+            $faster = $context['lead_time_average'] < $context['global_lead_time_average'];
+            $insights->push($this->insight(
+                $faster ? 'Lead Time supplier lebih cepat dibanding rata-rata' : 'Lead Time supplier perlu dipantau',
+                $faster
+                    ? 'Rata-rata penerimaan supplier ini lebih cepat dari keseluruhan supplier.'
+                    : 'Rata-rata penerimaan supplier ini sama atau lebih lambat dari keseluruhan supplier.',
+                number($context['lead_time_average'], 1).' hari vs '.number($context['global_lead_time_average'], 1).' hari',
+                $faster ? 'positive' : 'warning'
+            ));
+        }
+
+        if ($context['outstanding_debt'] > 0) {
+            $ratio = $context['purchase_value'] > 0
+                ? round(($context['outstanding_debt'] / $context['purchase_value']) * 100, 2)
+                : 100;
+            $insights->push($this->insight(
+                $ratio >= 25 ? 'Outstanding Hutang cukup tinggi' : 'Outstanding Hutang masih terbuka',
+                'Saldo hutang perlu dipertimbangkan bersama termin pembayaran dan Credit Note tersedia.',
+                currency($context['outstanding_debt']).' atau '.number($ratio, 2).'% dari purchase periode',
+                $ratio >= 25 ? 'danger' : 'info'
+            ));
+        }
+
+        if ($context['available_credit'] > 0) {
+            $insights->push($this->insight(
+                'Credit Note masih tersedia',
+                'Saldo Credit Note dapat dipertimbangkan pada pembelian atau pembayaran hutang berikutnya.',
+                currency($context['available_credit']).' remaining credit',
+                'info'
+            ));
+        }
+
+        if ($insights->isEmpty()) {
+            $insights->push($this->insight(
+                'Aktivitas supplier belum cukup untuk dianalisis',
+                'Tambahkan transaksi aktual agar indikator hubungan supplier semakin representatif.',
+                'Belum ada evidence transaksi pada periode',
+                'neutral'
+            ));
+        }
+
+        return $insights->values()->all();
+    }
+
+    /**
+     * @param  array<string, float|int>  $context
+     * @return array<int, array<string, mixed>>
+     */
+    private function recommendations(array $context): array
+    {
+        $recommendations = collect();
+
+        if ($context['delivery_accuracy'] >= 95 && $context['return_rate'] < 3 && $context['purchase_value'] > 0) {
+            $recommendations->push($this->insight(
+                'Prioritaskan supplier ini',
+                'Delivery Accuracy tinggi dan Return Rate rendah mendukung prioritas operasional.',
+                number($context['delivery_accuracy'], 2).'% accuracy; '.number($context['return_rate'], 2).'% return rate',
+                'positive'
+            ));
+        }
+
+        if ($context['delivery_accuracy'] < 90 || $context['return_rate'] >= 5) {
+            $recommendations->push($this->insight(
+                'Evaluasi supplier',
+                'Tinjau kualitas pengiriman, alasan retur, dan kesesuaian dokumen sebelum purchase berikutnya.',
+                number($context['delivery_accuracy'], 2).'% accuracy; '.number($context['return_rate'], 2).'% return rate',
+                'warning'
+            ));
+        }
+
+        if ($context['available_credit'] > 0) {
+            $recommendations->push($this->insight(
+                'Gunakan Credit Note pada pembelian berikutnya',
+                'Pemanfaatan saldo dapat mengurangi net payable tanpa mengubah workflow pembayaran.',
+                currency($context['available_credit']).' available credit',
+                'info'
+            ));
+        }
+
+        if ($context['net_payable'] > 0) {
+            $recommendations->push($this->insight(
+                'Lakukan pembayaran hutang sesuai jatuh tempo',
+                'Gunakan aging Supplier Debt dan termin supplier sebagai dasar jadwal pembayaran.',
+                currency($context['net_payable']).' net payable',
+                'warning'
+            ));
+        }
+
+        if ($recommendations->isEmpty()) {
+            $recommendations->push($this->insight(
+                'Lanjutkan monitoring supplier',
+                'Belum ada kondisi yang memerlukan tindakan khusus pada periode ini.',
+                'Suggestion only; tidak ada automation',
+                'neutral'
+            ));
+        }
+
+        return $recommendations
+            ->map(fn (array $item): array => array_merge($item, ['suggestion_only' => true]))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function insight(string $title, string $description, string $evidence, string $tone): array
+    {
+        return compact('title', 'description', 'evidence', 'tone');
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    private function quickReports(Request $request, Supplier $supplier): array
+    {
+        $user = $request->user();
+        $reports = [
+            ['label' => 'Purchase', 'permission' => 'purchases.view', 'url' => route('purchases.index', ['supplier_id' => $supplier->id])],
+            ['label' => 'Return', 'permission' => 'returns.view', 'url' => route('returns.index', ['supplier_id' => $supplier->id, 'type' => ReturnOrderType::Purchase->value])],
+            ['label' => 'Credit Note', 'permission' => 'credit-notes.view', 'url' => route('credit-notes.index', ['supplier_id' => $supplier->id])],
+            ['label' => 'Supplier Account Statement', 'permission' => 'reports.view', 'url' => route('supplier-account-statements.index', ['supplier_id' => $supplier->id])],
+            ['label' => 'Export Statement', 'permission' => 'reports.export', 'url' => route('supplier-account-statements.export.excel', ['supplier_id' => $supplier->id])],
+        ];
+
+        return collect($reports)
+            ->filter(fn (array $report): bool => $user?->can('permission', $report['permission']) ?? false)
+            ->map(fn (array $report): array => [
+                'label' => $report['label'],
+                'url' => $report['url'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function supplierPayload(Supplier $supplier): array
@@ -364,6 +1125,7 @@ class SupplierAccountStatementController extends Controller
 
     /**
      * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>
      */
@@ -533,10 +1295,12 @@ class SupplierAccountStatementController extends Controller
     {
         $user = $request->user();
         $actions = [
+            ['label' => 'Buat Purchase', 'permission' => 'purchases.create', 'url' => route('purchases.index', ['action' => 'create', 'supplier_id' => $supplier->id])],
             ['label' => 'View Purchase', 'permission' => 'purchases.view', 'url' => route('purchases.index', ['supplier_id' => $supplier->id])],
             ['label' => 'View Supplier Return', 'permission' => 'returns.view', 'url' => route('returns.index', ['supplier_id' => $supplier->id, 'type' => ReturnOrderType::Purchase->value])],
             ['label' => 'View Credit Note', 'permission' => 'credit-notes.view', 'url' => route('credit-notes.index', ['supplier_id' => $supplier->id])],
             ['label' => 'View Supplier Debt', 'permission' => 'supplier-debts.view', 'url' => route('supplier-debts.index', ['supplier_id' => $supplier->id])],
+            ['label' => 'Supplier Account Statement', 'permission' => 'reports.view', 'url' => route('supplier-account-statements.index', ['supplier_id' => $supplier->id])],
         ];
 
         return collect($actions)

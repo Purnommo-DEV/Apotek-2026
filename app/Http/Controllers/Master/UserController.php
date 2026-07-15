@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Master;
 
-use App\Enums\BranchStatus;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\ResetUserPasswordRequest;
@@ -21,17 +20,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request, UserService $userService): View
     {
         Gate::authorize('viewAny', User::class);
 
         return view('master.users.index', [
             'statuses' => UserStatus::cases(),
-            'roles' => Role::query()->orderBy('display_name')->get(['id', 'name', 'display_name']),
-            'branches' => Branch::query()
-                ->where('status', BranchStatus::Active)
-                ->orderBy('name')
-                ->get(['id', 'code', 'name']),
+            'roles' => $userService->assignableRoles($request->user()),
+            'branches' => $request->user()->accessibleBranches(),
         ]);
     }
 
@@ -40,6 +36,7 @@ class UserController extends Controller
         Gate::authorize('viewAny', User::class);
 
         return DataTables::eloquent($userService->query(
+            $request->user(),
             $request->string('status')->toString(),
             $request->string('role_id')->toString(),
             $request->string('branch_id')->toString()
@@ -57,7 +54,7 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request, UserService $userService): JsonResponse
     {
-        $user = $userService->create($request->validated());
+        $user = $userService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'User berhasil ditambahkan.',
@@ -76,7 +73,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user, UserService $userService): JsonResponse
     {
-        $user = $userService->update($user, $request->validated());
+        $user = $userService->update($user, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'User berhasil diperbarui.',
@@ -100,29 +97,29 @@ class UserController extends Controller
         User $user,
         UserService $userService
     ): JsonResponse {
-        $userService->resetPassword($user, $request->validated());
+        $userService->resetPassword($user, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Password user berhasil direset.',
         ]);
     }
 
-    public function activate(User $user, UserService $userService): JsonResponse
+    public function activate(Request $request, User $user, UserService $userService): JsonResponse
     {
         Gate::authorize('setStatus', $user);
 
-        $userService->setStatus($user, UserStatus::Active);
+        $userService->setStatus($user, UserStatus::Active, $request->user());
 
         return response()->json([
             'message' => 'User berhasil diaktifkan.',
         ]);
     }
 
-    public function deactivate(User $user, UserService $userService): JsonResponse
+    public function deactivate(Request $request, User $user, UserService $userService): JsonResponse
     {
         Gate::authorize('setStatus', $user);
 
-        $userService->setStatus($user, UserStatus::Inactive);
+        $userService->setStatus($user, UserStatus::Inactive, $request->user());
 
         return response()->json([
             'message' => 'User berhasil dinonaktifkan.',

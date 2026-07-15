@@ -7,7 +7,6 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\StockMovement;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class StockSeeder extends Seeder
@@ -19,7 +18,7 @@ class StockSeeder extends Seeder
     {
         $branch = Branch::query()->where('code', 'PST-001')->first();
         $medicine = Medicine::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $medicine === null) {
             return;

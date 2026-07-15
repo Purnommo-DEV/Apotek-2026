@@ -16,6 +16,8 @@ class ApiDocumentationController extends Controller
                 'type' => 'Bearer Token',
                 'login' => 'POST /api/v1/auth/login',
                 'header' => 'Authorization: Bearer {access_token}',
+                'authorization' => 'Token ability, current permission, policy, and branch ownership are enforced.',
+                'expiry' => 'Every token has a finite expiry and logout revokes the current token.',
             ],
             'response_format' => [
                 'success' => 'boolean',

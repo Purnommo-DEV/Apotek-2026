@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\MembershipStatus;
+use App\Models\Concerns\BelongsToAccessibleBranchThrough;
 use Database\Factories\PatientMembershipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class PatientMembership extends Model
 {
     /** @use HasFactory<PatientMembershipFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranchThrough, HasFactory, SoftDeletes;
+
+    protected const ACCESSIBLE_BRANCH_RELATION = 'patient';
 
     protected $fillable = [
         'patient_id',

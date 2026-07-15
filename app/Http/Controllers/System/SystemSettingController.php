@@ -38,7 +38,7 @@ class SystemSettingController extends Controller
         UpdateSystemSettingRequest $request,
         SystemSettingService $systemSettingService
     ): JsonResponse {
-        $systemSettingService->update($request->validated());
+        $systemSettingService->update($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Pengaturan sistem berhasil disimpan.',
@@ -61,7 +61,7 @@ class SystemSettingController extends Controller
         RestoreDatabaseBackupRequest $request,
         DatabaseBackupService $databaseBackupService
     ): JsonResponse {
-        $databaseBackupService->restore($request->file('backup_file'));
+        $databaseBackupService->restore($request->file('backup_file'), $request->user());
 
         return response()->json([
             'message' => 'Restore database berhasil diproses.',

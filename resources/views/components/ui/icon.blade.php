@@ -16,10 +16,19 @@
             <path d="M3 3v18h18" />
             <path d="m7 15 4-4 3 3 5-7" />
             @break
+        @case('alert-triangle')
+            <path d="m12 3 9 16H3z" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+            @break
         @case('archive')
             <path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8" />
             <path d="M1 3h22v5H1z" />
             <path d="M10 12h4" />
+            @break
+        @case('arrow-right')
+            <path d="M5 12h14" />
+            <path d="m13 6 6 6-6 6" />
             @break
         @case('badge')
             <path d="M8 7V5a4 4 0 0 1 8 0v2" />
@@ -69,6 +78,11 @@
         @case('circle')
             <circle cx="12" cy="12" r="9" />
             @break
+        @case('circle-help')
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.6 9a2.4 2.4 0 1 1 4.3 1.5c-.8.8-1.9 1.1-1.9 2.5" />
+            <path d="M12 17h.01" />
+            @break
         @case('database')
             <ellipse cx="12" cy="5" rx="8" ry="3" />
             <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5" />
@@ -86,9 +100,19 @@
             <path d="M8 13h8" />
             <path d="M8 17h5" />
             @break
+        @case('filter')
+            <path d="M4 5h16" />
+            <path d="M7 12h10" />
+            <path d="M10 19h4" />
+            @break
         @case('heartbeat')
             <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z" />
             <path d="M7 12h2l1.5-3 3 6L15 12h2" />
+            @break
+        @case('history')
+            <path d="M3 12a9 9 0 1 0 3-6.7" />
+            <path d="M3 4v6h6" />
+            <path d="M12 7v5l3 2" />
             @break
         @case('log-out')
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

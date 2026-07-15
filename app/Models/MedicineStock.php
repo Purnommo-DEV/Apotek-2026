@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToAccessibleBranch;
+use Carbon\Carbon;
 use Database\Factories\MedicineStockFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,12 +14,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class MedicineStock extends Model
 {
     /** @use HasFactory<MedicineStockFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranch, HasFactory;
 
     protected $fillable = [
         'branch_id',
         'warehouse_id',
         'medicine_id',
+        'stock_identity',
         'batch_number',
         'expired_at',
         'received_at',
@@ -31,6 +34,35 @@ class MedicineStock extends Model
             'received_at' => 'date',
             'quantity' => 'decimal:2',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (MedicineStock $stock): void {
+            if ($stock->branch_id !== null
+                && $stock->medicine_id !== null
+                && filled($stock->batch_number)
+                && $stock->expired_at !== null) {
+                $stock->stock_identity = self::identityFor(
+                    (int) $stock->branch_id,
+                    $stock->warehouse_id !== null ? (int) $stock->warehouse_id : null,
+                    (int) $stock->medicine_id,
+                    (string) $stock->batch_number,
+                    $stock->expired_at
+                );
+            }
+        });
+    }
+
+    public static function identityFor(int $branchId, ?int $warehouseId, int $medicineId, string $batchNumber, mixed $expiredAt): string
+    {
+        return hash('sha256', implode('|', [
+            $branchId,
+            $warehouseId ?? 0,
+            $medicineId,
+            mb_strtoupper(trim($batchNumber)),
+            Carbon::parse($expiredAt)->toDateString(),
+        ]));
     }
 
     /**

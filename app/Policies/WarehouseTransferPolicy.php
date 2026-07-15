@@ -14,7 +14,8 @@ class WarehouseTransferPolicy
 
     public function view(User $user, WarehouseTransfer $warehouseTransfer): bool
     {
-        return $user->hasPermission('warehouse-transfers.view');
+        return $user->hasPermission('warehouse-transfers.view')
+            && $warehouseTransfer->isAccessibleTo($user);
     }
 
     public function create(User $user): bool
@@ -24,16 +25,19 @@ class WarehouseTransferPolicy
 
     public function update(User $user, WarehouseTransfer $warehouseTransfer): bool
     {
-        return $user->hasPermission('warehouse-transfers.edit');
+        return $user->hasPermission('warehouse-transfers.edit')
+            && $warehouseTransfer->isAccessibleTo($user);
     }
 
     public function delete(User $user, WarehouseTransfer $warehouseTransfer): bool
     {
-        return $user->hasPermission('warehouse-transfers.delete');
+        return $user->hasPermission('warehouse-transfers.delete')
+            && $warehouseTransfer->isAccessibleTo($user);
     }
 
     public function approve(User $user, WarehouseTransfer $warehouseTransfer): bool
     {
-        return $user->hasPermission('warehouse-transfers.approve');
+        return $user->hasPermission('warehouse-transfers.approve')
+            && $warehouseTransfer->isAccessibleTo($user);
     }
 }

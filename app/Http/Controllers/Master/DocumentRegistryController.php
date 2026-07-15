@@ -28,7 +28,7 @@ class DocumentRegistryController extends Controller
             'statuses' => DocumentRegistryStatus::cases(),
             'documentTypes' => $service->documentTypes(),
             'modules' => DocumentRegistry::query()->select('source_module')->distinct()->orderBy('source_module')->pluck('source_module'),
-            'branches' => Branch::query()->orderBy('name')->get(['id', 'code', 'name']),
+            'branches' => Branch::query()->accessibleTo(request()->user())->orderBy('name')->get(['id', 'code', 'name']),
         ]);
     }
 

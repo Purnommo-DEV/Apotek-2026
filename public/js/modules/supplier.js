@@ -148,6 +148,7 @@
 
     function renderActions(row) {
         const buttons = [
+            '<a href="' + supplierUrl(row.id) + '/360" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Supplier 360</a>',
             '<button type="button" data-supplier-detail="' + row.id + '" class="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Detail</button>',
         ];
 
@@ -287,6 +288,7 @@
     }
 
     function showDetail(supplier) {
+        $('[data-supplier-360-link]').attr('href', supplierUrl(supplier.id) + '/360');
         $('[data-supplier-detail-code]').text(supplier.code);
         $('[data-supplier-detail-name]').text(supplier.name);
         $('[data-supplier-detail-status]').text(supplier.status_label);

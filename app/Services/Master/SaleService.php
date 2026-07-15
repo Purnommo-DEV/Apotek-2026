@@ -3,6 +3,7 @@
 namespace App\Services\Master;
 
 use App\Enums\CashSessionStatus;
+use App\Enums\MedicineStatus;
 use App\Enums\PrescriptionStatus;
 use App\Enums\ProductType;
 use App\Enums\SalePaymentMethod;
@@ -19,12 +20,15 @@ use App\Models\User;
 use App\Services\Foundation\ApprovalEngine;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\FinancialRecordingService;
+use App\Services\Foundation\IdempotencyService;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\ProductUnitConversionService;
 use App\Services\Foundation\TaxEngine;
+use App\Support\TransactionRetry;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +44,9 @@ class SaleService
         private readonly PolicyEngine $policyEngine,
         private readonly TaxEngine $taxEngine,
         private readonly ApprovalEngine $approvalEngine,
-        private readonly FinancialRecordingService $financialRecordingService
+        private readonly FinancialRecordingService $financialRecordingService,
+        private readonly IdempotencyService $idempotencyService,
+        private readonly TransactionRetry $transactionRetry
     ) {}
 
     /**
@@ -66,116 +72,151 @@ class SaleService
             ->latest('id');
     }
 
+    public function customerReturnInvoice(mixed $saleId): ?Sale
+    {
+        if ($saleId === null || $saleId === '') {
+            return null;
+        }
+
+        return Sale::query()->with(['patient', 'cashier'])->find($saleId);
+    }
+
+    public function customerReturnInvoiceFailureMessage(Sale $sale): ?string
+    {
+        if ($sale->status === SaleStatus::Voided || $sale->voided_at !== null) {
+            return 'Invoice telah dibatalkan.';
+        }
+
+        if ($sale->status !== SaleStatus::Paid) {
+            return 'Invoice belum dibayar.';
+        }
+
+        return null;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */
     public function create(array $data, User $actor): Sale
     {
-        return DB::transaction(function () use ($data, $actor): Sale {
-            $this->validateTransactionType($data);
-            $approvalContext = (bool) ($data['_approval_context'] ?? false);
+        $approvalContext = (bool) ($data['_approval_context'] ?? false);
+        $this->authorizeSaleMutation($actor, $data['branch_id'] ?? null, $approvalContext);
 
-            $branchId = (int) $data['branch_id'];
-            $cashSession = $this->cashSession($data['cash_session_id'] ?? null, $branchId);
-            $prescription = $this->prescription($data['prescription_id'] ?? null, $branchId, $data['patient_id'] ?? null);
-            $patientId = $data['patient_id'] ?? $prescription?->patient_id;
-            $customerTypeId = $data['customer_type_id'] ?? null;
+        /** @var Sale $sale */
+        $sale = $this->idempotencyService->execute(
+            'sale:create',
+            $data['idempotency_key'] ?? null,
+            $actor,
+            $data,
+            function () use ($data, $actor): Sale {
+                $this->validateTransactionType($data);
+                $approvalContext = (bool) ($data['_approval_context'] ?? false);
 
-            $saleNumber = $this->documentNumberService->resolve(
-                'sale',
-                $data['sale_number'] ?? null,
-                'sales',
-                'sale_number',
-                null,
-                Carbon::parse($data['sale_date'])
-            );
+                $branchId = (int) $data['branch_id'];
+                $cashSession = $this->cashSession($data['cash_session_id'] ?? null, $branchId);
+                $prescription = $this->prescription($data['prescription_id'] ?? null, $branchId, $data['patient_id'] ?? null);
+                $patientId = $data['patient_id'] ?? $prescription?->patient_id;
+                $customerTypeId = $data['customer_type_id'] ?? null;
 
-            $sale = Sale::query()->create([
-                'branch_id' => $branchId,
-                'patient_id' => $patientId,
-                'customer_type_id' => $customerTypeId,
-                'prescription_id' => $prescription?->id,
-                'promotion_id' => null,
-                'cash_session_id' => $cashSession?->id,
-                'cashier_id' => $actor->id,
-                'sale_number' => $saleNumber,
-                'sale_date' => $data['sale_date'],
-                'payment_method' => $data['payment_method'],
-                'subtotal' => 0,
-                'discount_total' => 0,
-                'promo_discount_amount' => 0,
-                'tax_total' => 0,
-                'grand_total' => 0,
-                'paid_amount' => $data['paid_amount'],
-                'change_amount' => 0,
-                'status' => SaleStatus::Paid,
-                'notes' => $data['notes'] ?? null,
-            ]);
-
-            $totals = $this->createItems($sale, $branchId, $data['items'], $actor, $customerTypeId, $approvalContext);
-            $promotionResult = app(PromotionService::class)->discountForSaleItems(
-                $data['promotion_id'] ?? null,
-                $branchId,
-                $sale->items()->with('medicine:id,medicine_category_id,name')->get(),
-                $totals['grand_total']
-            );
-            $promoDiscount = $promotionResult['discount'];
-            $totals['discount_total'] = round($totals['discount_total'] + $promoDiscount, 2);
-            $rawGrandTotal = max(round($totals['grand_total'] - $promoDiscount, 2), 0);
-            $totals['grand_total'] = $this->roundTransactionTotal($rawGrandTotal);
-            $paidAmount = round((float) $data['paid_amount'], 2);
-            $paymentMethod = SalePaymentMethod::from($data['payment_method']);
-            $paymentRows = $this->paymentRows($paymentMethod, $data['payments'] ?? [], $paidAmount);
-            if ($paymentMethod === SalePaymentMethod::Mixed) {
-                $paidAmount = round(array_sum(array_column($paymentRows, 'amount')), 2);
-            }
-            $creditAmount = max(round($totals['grand_total'] - $paidAmount, 2), 0);
-
-            if ($paymentMethod !== SalePaymentMethod::Credit && $paidAmount < $totals['grand_total']) {
-                throw ValidationException::withMessages([
-                    'paid_amount' => 'Nominal bayar tidak boleh lebih kecil dari total penjualan.',
-                ]);
-            }
-
-            if ($paymentMethod === SalePaymentMethod::Credit && $patientId === null) {
-                throw ValidationException::withMessages([
-                    'patient_id' => 'Penjualan kredit wajib memilih pasien.',
-                ]);
-            }
-
-            $sale->fill([
-                'promotion_id' => $promotionResult['promotion']?->id,
-                'subtotal' => $totals['subtotal'],
-                'discount_total' => $totals['discount_total'],
-                'promo_discount_amount' => $promoDiscount,
-                'tax_total' => $totals['tax_total'],
-                'grand_total' => $totals['grand_total'],
-                'paid_amount' => $paidAmount,
-                'change_amount' => max(round($paidAmount - $totals['grand_total'], 2), 0),
-            ])->save();
-
-            $this->replacePayments($sale, $paymentRows);
-
-            if ($promotionResult['promotion'] !== null) {
-                app(PromotionService::class)->markUsed($promotionResult['promotion']);
-            }
-
-            if ($paymentMethod === SalePaymentMethod::Credit && $creditAmount > 0) {
-                app(PatientReceivableService::class)->createFromSale(
-                    $sale->refresh(),
-                    $actor,
-                    $creditAmount,
-                    (int) ($data['credit_term_days'] ?? 14),
-                    $data['credit_due_date'] ?? null
+                $saleNumber = $this->documentNumberService->resolve(
+                    'sale',
+                    $data['sale_number'] ?? null,
+                    'sales',
+                    'sale_number',
+                    null,
+                    Carbon::parse($data['sale_date'])
                 );
-            }
 
-            $this->increaseExpectedCash($cashSession, $this->cashExpectedAmount($paymentMethod, $paymentRows, $totals['grand_total'], $paidAmount));
-            app(LoyaltyPointService::class)->earnFromSale($sale->refresh(), $actor);
-            $this->financialRecordingService->recordSalePaid($sale->refresh(), $actor);
+                $sale = Sale::query()->create([
+                    'branch_id' => $branchId,
+                    'patient_id' => $patientId,
+                    'customer_type_id' => $customerTypeId,
+                    'prescription_id' => $prescription?->id,
+                    'promotion_id' => null,
+                    'cash_session_id' => $cashSession?->id,
+                    'cashier_id' => $actor->id,
+                    'sale_number' => $saleNumber,
+                    'sale_date' => $data['sale_date'],
+                    'payment_method' => $data['payment_method'],
+                    'subtotal' => 0,
+                    'discount_total' => 0,
+                    'promo_discount_amount' => 0,
+                    'tax_total' => 0,
+                    'grand_total' => 0,
+                    'paid_amount' => $data['paid_amount'],
+                    'change_amount' => 0,
+                    'status' => SaleStatus::Paid,
+                    'notes' => $data['notes'] ?? null,
+                ]);
 
-            return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
-        });
+                $totals = $this->createItems($sale, $branchId, $data['items'], $actor, $customerTypeId, $approvalContext);
+                $promotionResult = app(PromotionService::class)->discountForSaleItems(
+                    $data['promotion_id'] ?? null,
+                    $branchId,
+                    $sale->items()->with('medicine:id,medicine_category_id,name')->get(),
+                    $totals['grand_total']
+                );
+                $promoDiscount = $promotionResult['discount'];
+                $totals['discount_total'] = round($totals['discount_total'] + $promoDiscount, 2);
+                $rawGrandTotal = max(round($totals['grand_total'] - $promoDiscount, 2), 0);
+                $totals['grand_total'] = $this->roundTransactionTotal($rawGrandTotal);
+                $paidAmount = round((float) $data['paid_amount'], 2);
+                $paymentMethod = SalePaymentMethod::from($data['payment_method']);
+                $paymentRows = $this->paymentRows($paymentMethod, $data['payments'] ?? [], $paidAmount);
+                if ($paymentMethod === SalePaymentMethod::Mixed) {
+                    $paidAmount = round(array_sum(array_column($paymentRows, 'amount')), 2);
+                }
+                $creditAmount = max(round($totals['grand_total'] - $paidAmount, 2), 0);
+
+                if ($paymentMethod !== SalePaymentMethod::Credit && $paidAmount < $totals['grand_total']) {
+                    throw ValidationException::withMessages([
+                        'paid_amount' => 'Nominal bayar tidak boleh lebih kecil dari total penjualan.',
+                    ]);
+                }
+
+                if ($paymentMethod === SalePaymentMethod::Credit && $patientId === null) {
+                    throw ValidationException::withMessages([
+                        'patient_id' => 'Penjualan kredit wajib memilih pasien.',
+                    ]);
+                }
+
+                $sale->fill([
+                    'promotion_id' => $promotionResult['promotion']?->id,
+                    'subtotal' => $totals['subtotal'],
+                    'discount_total' => $totals['discount_total'],
+                    'promo_discount_amount' => $promoDiscount,
+                    'tax_total' => $totals['tax_total'],
+                    'grand_total' => $totals['grand_total'],
+                    'paid_amount' => $paidAmount,
+                    'change_amount' => max(round($paidAmount - $totals['grand_total'], 2), 0),
+                ])->save();
+
+                $this->replacePayments($sale, $paymentRows);
+
+                if ($promotionResult['promotion'] !== null) {
+                    app(PromotionService::class)->markUsed($promotionResult['promotion']);
+                }
+
+                if ($paymentMethod === SalePaymentMethod::Credit && $creditAmount > 0) {
+                    app(PatientReceivableService::class)->createFromSale(
+                        $sale->refresh(),
+                        $actor,
+                        $creditAmount,
+                        (int) ($data['credit_term_days'] ?? 14),
+                        $data['credit_due_date'] ?? null
+                    );
+                }
+
+                $this->increaseExpectedCash($cashSession, $this->cashExpectedAmount($paymentMethod, $paymentRows, $totals['grand_total'], $paidAmount));
+                app(LoyaltyPointService::class)->earnFromSale($sale->refresh(), $actor);
+                $this->financialRecordingService->recordSalePaid($sale->refresh(), $actor);
+
+                return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
+            },
+            'sale_number'
+        );
+
+        return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
     }
 
     /**
@@ -183,6 +224,7 @@ class SaleService
      */
     public function requestApprovalIfNeeded(array $data, User $actor): ?ApprovalRequest
     {
+        $this->authorizeSaleMutation($actor, $data['branch_id'] ?? null);
         $this->validateTransactionType($data);
 
         if ((bool) ($data['_approval_context'] ?? false)) {
@@ -228,6 +270,10 @@ class SaleService
 
     public function approveSaleRequest(ApprovalRequest $approvalRequest, User $actor, ?string $notes = null): Sale
     {
+        if (! $approvalRequest->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Approval penjualan berada di luar cabang yang dapat diakses.');
+        }
+
         if (! in_array([$approvalRequest->module, $approvalRequest->action], [
             ['sales', 'prescription-product'],
             ['inventory', 'stock-minus'],
@@ -253,7 +299,14 @@ class SaleService
             ]);
         }
 
-        return DB::transaction(function () use ($approvalRequest, $actor, $notes): Sale {
+        return $this->transactionRetry->run(function () use ($approvalRequest, $actor, $notes): Sale {
+            $approvalRequest = ApprovalRequest::query()->lockForUpdate()->findOrFail($approvalRequest->id);
+            if ($approvalRequest->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Approval request sudah diproses.',
+                ]);
+            }
+
             $payload = (array) $approvalRequest->payload;
             $payload['_approval_context'] = true;
 
@@ -267,7 +320,7 @@ class SaleService
             ])->save();
 
             return $sale;
-        });
+        }, 'approval_request');
     }
 
     /**
@@ -275,6 +328,12 @@ class SaleService
      */
     public function void(Sale $sale, array $data, User $actor): Sale
     {
+        $actor->authorizeBranch($sale->branch_id);
+
+        if (! $actor->hasPermission('sales.delete')) {
+            throw new AuthorizationException('User tidak memiliki izin untuk membatalkan penjualan.');
+        }
+
         if (! $sale->isPaid()) {
             throw ValidationException::withMessages([
                 'void_notes' => 'Hanya penjualan lunas yang bisa dibatalkan.',
@@ -402,6 +461,12 @@ class SaleService
 
         foreach ($items as $index => $item) {
             $medicine = Medicine::query()->findOrFail($item['medicine_id']);
+            if ($medicine->status !== MedicineStatus::Active) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.medicine_id" => 'Produk nonaktif tidak dapat digunakan pada transaksi POS baru.',
+                ]);
+            }
+
             $requestedQuantity = round((float) $item['quantity'], 2);
             $this->validateSaleQuantityPolicy($medicine, $requestedQuantity, $index);
 
@@ -909,5 +974,18 @@ class SaleService
         $cashSession->fill([
             'expected_cash' => max(round((float) $cashSession->expected_cash - $amount, 2), 0),
         ])->save();
+    }
+
+    private function authorizeSaleMutation(User $actor, mixed $branchId, bool $approvalContext = false): void
+    {
+        $actor->authorizeBranch($branchId);
+
+        $allowed = $approvalContext
+            ? $actor->hasAnyPermission(['sales.approve', 'stocks.approve'])
+            : $actor->hasPermission('sales.create');
+
+        if (! $allowed) {
+            throw new AuthorizationException('User tidak memiliki izin untuk memproses penjualan.');
+        }
     }
 }

@@ -8,12 +8,15 @@ use App\Enums\FinancialRecordDirection;
 use App\Enums\FinancialRecordStatus;
 use App\Enums\FinancialRecordType;
 use App\Enums\OperationalExpenseCategory;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class FinancialRecord extends Model
 {
+    use BelongsToAccessibleBranch;
+
     protected $fillable = [
         'branch_id',
         'cash_session_id',

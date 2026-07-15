@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ProductType;
 use App\Enums\StockMovementType;
 use App\Enums\StockOpnameStatus;
-use App\Enums\ProductType;
 use App\Models\ApprovalRequest;
 use App\Models\Branch;
 use App\Models\Medicine;
@@ -107,6 +107,10 @@ class StockTest extends TestCase
     {
         $actor = $this->stockEditor();
         $references = $this->references();
+        $actor->branches()->attach($references['branch']->id, [
+            'is_primary' => true,
+            'status' => 'active',
+        ]);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])

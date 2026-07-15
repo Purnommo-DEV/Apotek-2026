@@ -3,6 +3,8 @@
 namespace App\Services\Access;
 
 use App\Models\Role;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,8 +26,10 @@ class RoleService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Role
+    public function create(array $data, User $actor): Role
     {
+        $this->authorizeMutation($actor, 'roles.create');
+
         return DB::transaction(function () use ($data): Role {
             $role = Role::query()->create([
                 'name' => $data['name'],
@@ -43,8 +47,10 @@ class RoleService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Role $role, array $data): Role
+    public function update(Role $role, array $data, User $actor): Role
     {
+        $this->authorizeMutation($actor, 'roles.edit');
+
         return DB::transaction(function () use ($role, $data): Role {
             $role->fill([
                 'name' => $role->is_system ? $role->name : $data['name'],
@@ -58,8 +64,10 @@ class RoleService
         });
     }
 
-    public function delete(Role $role): void
+    public function delete(Role $role, User $actor): void
     {
+        $this->authorizeMutation($actor, 'roles.delete');
+
         if ($role->is_system) {
             throw ValidationException::withMessages([
                 'role' => 'Role sistem tidak dapat dihapus.',
@@ -76,5 +84,12 @@ class RoleService
             $role->permissions()->detach();
             $role->delete();
         });
+    }
+
+    private function authorizeMutation(User $actor, string $permission): void
+    {
+        if (! $actor->canAccessAllBranches() || ! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('Pengelolaan role hanya diizinkan untuk pengelola pusat.');
+        }
     }
 }

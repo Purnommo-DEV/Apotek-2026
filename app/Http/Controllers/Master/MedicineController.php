@@ -88,7 +88,7 @@ class MedicineController extends Controller
 
     public function store(StoreMedicineRequest $request, MedicineService $medicineService): JsonResponse
     {
-        $medicine = $medicineService->create($request->validated());
+        $medicine = $medicineService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Produk berhasil ditambahkan.',
@@ -163,7 +163,7 @@ class MedicineController extends Controller
 
     public function update(UpdateMedicineRequest $request, Medicine $medicine, MedicineService $medicineService): JsonResponse
     {
-        $medicine = $medicineService->update($medicine, $request->validated());
+        $medicine = $medicineService->update($medicine, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Produk berhasil diperbarui.',
@@ -175,7 +175,7 @@ class MedicineController extends Controller
     {
         Gate::authorize('delete', $medicine);
 
-        $medicineService->delete($medicine);
+        $medicineService->delete($medicine, request()->user());
 
         return response()->json([
             'message' => 'Produk berhasil dihapus.',

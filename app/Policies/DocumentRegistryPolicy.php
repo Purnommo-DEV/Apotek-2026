@@ -14,7 +14,8 @@ class DocumentRegistryPolicy
 
     public function view(User $user, DocumentRegistry $documentRegistry): bool
     {
-        return $user->hasPermission('documents.view');
+        return $user->hasPermission('documents.view')
+            && $user->canAccessBranch($documentRegistry->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,12 +25,14 @@ class DocumentRegistryPolicy
 
     public function update(User $user, DocumentRegistry $documentRegistry): bool
     {
-        return $user->hasPermission('documents.edit');
+        return $user->hasPermission('documents.edit')
+            && $user->canAccessBranch($documentRegistry->branch_id);
     }
 
     public function delete(User $user, DocumentRegistry $documentRegistry): bool
     {
-        return $user->hasPermission('documents.delete');
+        return $user->hasPermission('documents.delete')
+            && $user->canAccessBranch($documentRegistry->branch_id);
     }
 
     public function export(User $user): bool

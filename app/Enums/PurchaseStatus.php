@@ -18,12 +18,12 @@ enum PurchaseStatus: string
     {
         return match ($this) {
             self::Draft => 'Draft',
-            self::Submitted => 'Submitted',
-            self::Approved => 'Approved',
-            self::Ordered => 'Ordered',
-            self::PartiallyReceived => 'Partially Received',
-            self::FullyReceived, self::Received => 'Fully Received',
-            self::Closed => 'Closed',
+            self::Submitted => 'Diajukan',
+            self::Approved => 'Disetujui',
+            self::Ordered => 'Dipesan',
+            self::PartiallyReceived => 'Diterima Sebagian',
+            self::FullyReceived, self::Received => 'Diterima Penuh',
+            self::Closed => 'Ditutup',
             self::Cancelled => 'Dibatalkan',
         };
     }

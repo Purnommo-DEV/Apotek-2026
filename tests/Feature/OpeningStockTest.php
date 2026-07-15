@@ -10,7 +10,6 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\ProductPriceHistory;
-use App\Models\ProductSupplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\Role;

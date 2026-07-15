@@ -18,8 +18,7 @@ class MedicalExaminationService
     public function __construct(
         private readonly MedicalRecordAuditService $auditService,
         private readonly DocumentNumberService $documentNumberService
-    ) {
-    }
+    ) {}
 
     /**
      * @return Builder<MedicalExamination>
@@ -61,6 +60,8 @@ class MedicalExaminationService
                 }
             }
 
+            $actor->authorizeBranch($payload['branch_id'] ?? null);
+
             $payload['created_by'] = $actor->id;
             $payload['examination_number'] = $this->documentNumberService->resolve(
                 'medical-examination',
@@ -91,8 +92,10 @@ class MedicalExaminationService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(MedicalExamination $examination, array $data, ?User $actor = null): MedicalExamination
+    public function update(MedicalExamination $examination, array $data, User $actor): MedicalExamination
     {
+        $actor->authorizeBranch($examination->branch_id);
+
         if (! $examination->canBeEdited()) {
             throw ValidationException::withMessages([
                 'status' => 'Pemeriksaan yang sudah selesai atau dibatalkan tidak bisa diperbarui.',
@@ -101,7 +104,10 @@ class MedicalExaminationService
 
         $before = $this->auditPayload($examination);
 
-        $examination->fill(array_merge($this->payload($data), [
+        $payload = $this->payload($data);
+        $actor->authorizeBranch($payload['branch_id'] ?? null);
+
+        $examination->fill(array_merge($payload, [
             'examination_number' => $this->documentNumberService->resolve(
                 'medical-examination',
                 $data['examination_number'] ?? null,
@@ -126,8 +132,10 @@ class MedicalExaminationService
         return $examination->load(['branch', 'doctor', 'patient', 'visit', 'queue', 'creator']);
     }
 
-    public function complete(MedicalExamination $examination, ?User $actor = null): MedicalExamination
+    public function complete(MedicalExamination $examination, User $actor): MedicalExamination
     {
+        $actor->authorizeBranch($examination->branch_id);
+
         if (! $examination->canBeCompleted()) {
             throw ValidationException::withMessages([
                 'status' => 'Pemeriksaan hanya bisa diselesaikan dari status draft.',
@@ -166,8 +174,10 @@ class MedicalExaminationService
         });
     }
 
-    public function cancel(MedicalExamination $examination, ?User $actor = null): void
+    public function cancel(MedicalExamination $examination, User $actor): void
     {
+        $actor->authorizeBranch($examination->branch_id);
+
         if (! $examination->canBeCancelled()) {
             throw ValidationException::withMessages([
                 'status' => 'Pemeriksaan tidak bisa dibatalkan dari status saat ini.',

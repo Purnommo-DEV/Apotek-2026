@@ -9,8 +9,11 @@ use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\Patient;
+use App\Models\Role;
 use App\Models\Sale;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -186,13 +189,26 @@ class RestApiTest extends TestCase
 
     private function tokenFor(User $user): string
     {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $user->roles()->syncWithoutDetaching(Role::query()->where('name', 'super-admin')->firstOrFail());
+
         $plainToken = 'test_'.Str::random(48);
 
         ApiToken::query()->create([
             'user_id' => $user->id,
             'name' => 'Feature Test',
             'token_hash' => hash('sha256', $plainToken),
-            'abilities' => ['*'],
+            'abilities' => [
+                'auth.logout',
+                'profile.view',
+                'docs.view',
+                'patients.view',
+                'medicines.view',
+                'doctors.view',
+                'sales.view',
+                'stocks.view',
+            ],
+            'expires_at' => now()->addDay(),
         ]);
 
         return $plainToken;

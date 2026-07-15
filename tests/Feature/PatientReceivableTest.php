@@ -44,6 +44,8 @@ class PatientReceivableTest extends TestCase
 
     public function test_patient_receivable_can_be_created_updated_paid_and_deleted(): void
     {
+        $this->travelTo('2026-07-01 12:00:00');
+
         $actor = $this->superAdmin();
         $branch = Branch::factory()->create();
         $patient = Patient::factory()->create();
@@ -125,6 +127,8 @@ class PatientReceivableTest extends TestCase
             'quantity' => 10,
             'expired_at' => now()->addYear()->toDateString(),
         ]);
+        $saleDate = now()->startOfDay();
+        $dueDate = $saleDate->copy()->addDays(10);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -132,11 +136,11 @@ class PatientReceivableTest extends TestCase
                 'branch_id' => $branch->id,
                 'patient_id' => $patient->id,
                 'sale_number' => 'SL-CREDIT-001',
-                'sale_date' => '2026-06-30 10:00:00',
+                'sale_date' => $saleDate->setTime(10, 0)->toDateTimeString(),
                 'payment_method' => SalePaymentMethod::Credit->value,
                 'paid_amount' => 5000,
                 'credit_term_days' => 10,
-                'credit_due_date' => '2026-07-10',
+                'credit_due_date' => $dueDate->toDateString(),
                 'items' => [[
                     'medicine_id' => $medicine->id,
                     'quantity' => 2,
@@ -158,7 +162,7 @@ class PatientReceivableTest extends TestCase
             'remaining_amount' => 15000,
             'status' => PatientReceivableStatus::Unpaid->value,
             'term_days' => 10,
-            'due_date' => '2026-07-10 00:00:00',
+            'due_date' => $dueDate->toDateTimeString(),
         ]);
     }
 

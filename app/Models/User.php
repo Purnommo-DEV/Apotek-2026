@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\BranchStatus;
 use App\Enums\UserStatus;
 use App\Traits\HasRoles;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +21,9 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable, SoftDeletes;
+
+    /** @var list<int>|null */
+    private ?array $accessibleBranchIdsCache = null;
 
     /**
      * The attributes that are mass assignable.
@@ -100,6 +107,85 @@ class User extends Authenticatable
         return $this->belongsToMany(Branch::class)
             ->withPivot(['is_primary', 'status'])
             ->withTimestamps();
+    }
+
+    public function canAccessAllBranches(): bool
+    {
+        return $this->hasRole(['super-admin', 'admin-pusat', 'owner']);
+    }
+
+    /** @return list<int> */
+    public function accessibleBranchIds(): array
+    {
+        if ($this->accessibleBranchIdsCache !== null) {
+            return $this->accessibleBranchIdsCache;
+        }
+
+        $query = $this->canAccessAllBranches()
+            ? Branch::query()->where('status', BranchStatus::Active)
+            : $this->branches()
+                ->wherePivot('status', BranchStatus::Active->value)
+                ->where('branches.status', BranchStatus::Active);
+
+        return $this->accessibleBranchIdsCache = $query
+            ->pluck('branches.id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function canAccessBranch(int|string|null $branchId): bool
+    {
+        if ($this->canAccessAllBranches()) {
+            return true;
+        }
+
+        return $branchId !== null && in_array((int) $branchId, $this->accessibleBranchIds(), true);
+    }
+
+    public function authorizeBranch(int|string|null $branchId): void
+    {
+        if (! $this->canAccessBranch($branchId)) {
+            throw new AuthorizationException('Resource berada di luar cabang yang dapat diakses.');
+        }
+    }
+
+    public function canAccessUser(User $targetUser): bool
+    {
+        if ($this->is($targetUser) || $this->canAccessAllBranches()) {
+            return true;
+        }
+
+        if ($targetUser->canAccessAllBranches()) {
+            return false;
+        }
+
+        return array_intersect($this->accessibleBranchIds(), $targetUser->accessibleBranchIds()) !== [];
+    }
+
+    public function scopeAccessibleTo(Builder $builder, User $actor): Builder
+    {
+        if ($actor->canAccessAllBranches()) {
+            return $builder;
+        }
+
+        return $builder->where(function (Builder $query) use ($actor): void {
+            $query->whereKey($actor->id)
+                ->orWhereHas('branches', fn (Builder $branches): Builder => $branches
+                    ->whereIn('branches.id', $actor->accessibleBranchIds())
+                    ->where('branch_user.status', BranchStatus::Active->value)
+                    ->where('branches.status', BranchStatus::Active->value));
+        });
+    }
+
+    /** @return Collection<int, Branch> */
+    public function accessibleBranches(): Collection
+    {
+        return Branch::query()
+            ->whereIn('id', $this->accessibleBranchIds())
+            ->where('status', BranchStatus::Active)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
     }
 
     public function isActive(): bool

@@ -28,11 +28,11 @@ class DoctorController extends Controller
         return view('master.doctors.index', [
             'statuses' => DoctorStatus::cases(),
             'days' => $doctorService->days(),
-            'branches' => Branch::query()
+            'branches' => Branch::query()->accessibleTo(request()->user())
                 ->where('status', BranchStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
-            'users' => User::query()
+            'users' => User::query()->accessibleTo(request()->user())
                 ->where('status', UserStatus::Active)
                 ->whereHas('roles', fn ($query) => $query->where('name', 'dokter'))
                 ->orderBy('name')
@@ -64,7 +64,7 @@ class DoctorController extends Controller
 
     public function store(StoreDoctorRequest $request, DoctorService $doctorService): JsonResponse
     {
-        $doctor = $doctorService->create($request->validated());
+        $doctor = $doctorService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Dokter berhasil ditambahkan.',
@@ -83,7 +83,7 @@ class DoctorController extends Controller
 
     public function update(UpdateDoctorRequest $request, Doctor $doctor, DoctorService $doctorService): JsonResponse
     {
-        $doctor = $doctorService->update($doctor, $request->validated());
+        $doctor = $doctorService->update($doctor, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Dokter berhasil diperbarui.',
@@ -95,7 +95,7 @@ class DoctorController extends Controller
     {
         Gate::authorize('delete', $doctor);
 
-        $doctorService->delete($doctor);
+        $doctorService->delete($doctor, request()->user());
 
         return response()->json([
             'message' => 'Dokter berhasil dihapus.',

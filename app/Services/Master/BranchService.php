@@ -3,23 +3,25 @@
 namespace App\Services\Master;
 
 use App\Models\Branch;
+use App\Models\User;
 use App\Services\Foundation\CodeGeneratorService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class BranchService
 {
-    public function __construct(private readonly CodeGeneratorService $codeGenerator)
-    {
-    }
+    public function __construct(private readonly CodeGeneratorService $codeGenerator) {}
 
     /**
      * @return Builder<Branch>
      */
-    public function query(?string $status = null, ?string $city = null): Builder
+    public function query(?string $status = null, ?string $city = null, ?User $actor = null): Builder
     {
         return Branch::query()
             ->withCount('users')
+            ->when($actor instanceof User && ! $actor->canAccessAllBranches(), fn (Builder $query): Builder => $query
+                ->whereIn('id', $actor->accessibleBranchIds()))
             ->when($status !== null && $status !== '', fn (Builder $query) => $query->where('status', $status))
             ->when($city !== null && $city !== '', fn (Builder $query) => $query->where('city', 'like', "%{$city}%"))
             ->latest('id');
@@ -28,8 +30,12 @@ class BranchService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Branch
+    public function create(array $data, User $actor): Branch
     {
+        if (! $actor->canAccessAllBranches() || ! $actor->hasPermission('branches.create')) {
+            throw new AuthorizationException('Pembuatan cabang hanya diizinkan untuk pengelola pusat.');
+        }
+
         return DB::transaction(function () use ($data): Branch {
             $branch = Branch::query()->create($this->branchAttributes($data));
 
@@ -43,8 +49,14 @@ class BranchService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Branch $branch, array $data): Branch
+    public function update(Branch $branch, array $data, User $actor): Branch
     {
+        $actor->authorizeBranch($branch->id);
+
+        if (! $actor->hasPermission('branches.edit')) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengubah cabang.');
+        }
+
         return DB::transaction(function () use ($branch, $data): Branch {
             $branch->fill($this->branchAttributes($data, $branch))->save();
 
@@ -55,8 +67,14 @@ class BranchService
         });
     }
 
-    public function delete(Branch $branch): void
+    public function delete(Branch $branch, User $actor): void
     {
+        $actor->authorizeBranch($branch->id);
+
+        if (! $actor->hasPermission('branches.delete')) {
+            throw new AuthorizationException('User tidak memiliki izin untuk menghapus cabang.');
+        }
+
         DB::transaction(function () use ($branch): void {
             $branch->users()->detach();
             $branch->delete();

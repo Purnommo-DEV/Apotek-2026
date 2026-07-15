@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PromotionType;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\PromotionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Promotion extends Model
 {
     /** @use HasFactory<PromotionFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'branch_id',

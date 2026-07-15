@@ -2,7 +2,6 @@
 
 namespace App\Services\Master;
 
-use App\Enums\MedicalRecordAttachmentCategory;
 use App\Models\MedicalExamination;
 use App\Models\MedicalRecordAttachment;
 use App\Models\MedicalRecordAudit;
@@ -10,19 +9,22 @@ use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\Prescription;
 use App\Models\User;
+use App\Services\Foundation\AttachmentLifecycleService;
 use DateTimeInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MedicalRecordService
 {
-    public function __construct(private readonly MedicalRecordAuditService $auditService)
-    {
-    }
+    public function __construct(
+        private readonly MedicalRecordAuditService $auditService,
+        private readonly AttachmentLifecycleService $attachmentLifecycleService
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -163,30 +165,56 @@ class MedicalRecordService
      */
     public function storeAttachment(array $data, UploadedFile $file, User $actor): MedicalRecordAttachment
     {
-        return DB::transaction(function () use ($data, $file, $actor): MedicalRecordAttachment {
-            $path = $file->store('medical-records/'.$data['patient_id'], 'public');
+        $this->authorizePermission($actor, 'medical-records.create');
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+        $patient = Patient::query()->withoutGlobalScope('accessible_patient')->findOrFail($data['patient_id']);
 
-            $attachment = MedicalRecordAttachment::query()->create(array_merge($this->attachmentPayload($data), [
-                'uploaded_by' => $actor->id,
-                'file_path' => $path,
-                'file_name' => $file->getClientOriginalName(),
-                'mime_type' => $file->getClientMimeType(),
-                'file_size' => $file->getSize() ?: 0,
-                'is_active' => true,
-            ]));
+        if (! $patient->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
 
-            $this->auditService->record(
-                (int) $attachment->patient_id,
-                'medical-record.attachment.created',
-                $actor,
-                $attachment,
-                null,
-                $this->auditPayload($attachment),
-                'Lampiran rekam medis ditambahkan.'
-            );
+        $this->validateAttachmentFile($file);
 
-            return $attachment->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
-        });
+        $pendingFiles = [];
+        try {
+            $result = DB::transaction(function () use ($data, $file, $actor, &$pendingFiles): MedicalRecordAttachment {
+                $pending = $this->attachmentLifecycleService->stage(
+                    $file,
+                    'medical-records/'.$data['patient_id'],
+                    'local',
+                    'file'
+                );
+
+                $attachment = MedicalRecordAttachment::query()->create(array_merge($this->attachmentPayload($data), [
+                    'uploaded_by' => $actor->id,
+                    'file_path' => $pending['temporary_path'],
+                    'file_name' => $file->getClientOriginalName(),
+                    'mime_type' => $file->getClientMimeType(),
+                    'file_size' => $file->getSize() ?: 0,
+                    'is_active' => true,
+                ]));
+                $pendingFiles[] = $this->attachmentLifecycleService->bind($pending, $attachment, 'file_path');
+
+                $this->auditService->record(
+                    (int) $attachment->patient_id,
+                    'medical-record.attachment.created',
+                    $actor,
+                    $attachment,
+                    null,
+                    $this->auditPayload($attachment),
+                    'Lampiran rekam medis ditambahkan.'
+                );
+
+                return $attachment->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+
+        return $result->refresh()->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
     }
 
     /**
@@ -194,47 +222,99 @@ class MedicalRecordService
      */
     public function updateAttachment(MedicalRecordAttachment $attachment, array $data, User $actor, ?UploadedFile $file = null): MedicalRecordAttachment
     {
+        $this->authorizePermission($actor, 'medical-records.edit');
+        $actor->authorizeBranch($attachment->branch_id);
+
+        if (! $attachment->patient?->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
+
+        $this->validateAttachmentFile($file);
+
         if (! $attachment->canBeEdited()) {
             throw ValidationException::withMessages([
                 'status' => 'Lampiran yang sudah diarsipkan tidak bisa diperbarui.',
             ]);
         }
 
-        return DB::transaction(function () use ($attachment, $data, $actor, $file): MedicalRecordAttachment {
-            $before = $this->auditPayload($attachment);
-            $payload = $this->attachmentPayload(array_merge($attachment->only([
-                'patient_id',
-                'branch_id',
-                'medical_examination_id',
-                'patient_visit_id',
-                'prescription_id',
-            ]), $data));
+        $pendingFiles = [];
+        $deletions = [];
+        try {
+            $result = DB::transaction(function () use ($attachment, $data, $actor, $file, &$pendingFiles, &$deletions): MedicalRecordAttachment {
+                $before = $this->auditPayload($attachment);
+                $payload = $this->attachmentPayload(array_merge($attachment->only([
+                    'patient_id',
+                    'branch_id',
+                    'medical_examination_id',
+                    'patient_visit_id',
+                    'prescription_id',
+                ]), $data));
+                $oldPath = null;
+                $pending = null;
 
-            if ($file !== null) {
-                $payload['file_path'] = $file->store('medical-records/'.$attachment->patient_id, 'public');
-                $payload['file_name'] = $file->getClientOriginalName();
-                $payload['mime_type'] = $file->getClientMimeType();
-                $payload['file_size'] = $file->getSize() ?: 0;
-            }
+                if ($file !== null) {
+                    $oldPath = $attachment->file_path;
+                    $pending = $this->attachmentLifecycleService->stage(
+                        $file,
+                        'medical-records/'.$attachment->patient_id,
+                        'local',
+                        'file'
+                    );
+                    $payload['file_path'] = $pending['temporary_path'];
+                    $payload['file_name'] = $file->getClientOriginalName();
+                    $payload['mime_type'] = $file->getClientMimeType();
+                    $payload['file_size'] = $file->getSize() ?: 0;
+                }
 
-            $attachment->fill($payload)->save();
+                $attachment->fill($payload)->save();
 
-            $this->auditService->record(
-                (int) $attachment->patient_id,
-                'medical-record.attachment.updated',
-                $actor,
-                $attachment,
-                $before,
-                $this->auditPayload($attachment),
-                'Metadata lampiran rekam medis diperbarui.'
-            );
+                if (is_array($pending)) {
+                    $pendingFiles[] = $this->attachmentLifecycleService->bind($pending, $attachment, 'file_path');
+                }
+                if ($oldPath !== null) {
+                    $deletions[] = $this->attachmentLifecycleService->prepareDeletion(
+                        $attachment,
+                        'file_path',
+                        'local',
+                        $oldPath,
+                        false,
+                        'file'
+                    );
+                }
 
-            return $attachment->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
-        });
+                $this->auditService->record(
+                    (int) $attachment->patient_id,
+                    'medical-record.attachment.updated',
+                    $actor,
+                    $attachment,
+                    $before,
+                    $this->auditPayload($attachment),
+                    'Metadata lampiran rekam medis diperbarui.'
+                );
+
+                return $attachment->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
+            });
+        } catch (Throwable $exception) {
+            $this->attachmentLifecycleService->discardAll($pendingFiles);
+            $this->attachmentLifecycleService->cancelDeletions($deletions);
+            throw $exception;
+        }
+
+        $this->attachmentLifecycleService->publishAll($pendingFiles);
+        $this->attachmentLifecycleService->commitDeletions($deletions);
+
+        return $result->refresh()->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
     }
 
     public function archiveAttachment(MedicalRecordAttachment $attachment, User $actor, ?string $reason = null): MedicalRecordAttachment
     {
+        $this->authorizePermission($actor, 'medical-records.edit');
+        $actor->authorizeBranch($attachment->branch_id);
+
+        if (! $attachment->patient?->isAccessibleTo($actor)) {
+            throw new AuthorizationException('Pasien berada di luar cabang yang dapat diakses.');
+        }
+
         if (! $attachment->canBeEdited()) {
             throw ValidationException::withMessages([
                 'status' => 'Lampiran sudah berada di arsip.',
@@ -261,6 +341,28 @@ class MedicalRecordService
 
             return $attachment->load(['patient', 'branch', 'examination', 'visit', 'prescription', 'uploader']);
         });
+    }
+
+    private function authorizePermission(User $actor, string $permission): void
+    {
+        if (! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('User tidak memiliki izin untuk mengelola rekam medis.');
+        }
+    }
+
+    private function validateAttachmentFile(?UploadedFile $file): void
+    {
+        if (! $file instanceof UploadedFile) {
+            return;
+        }
+
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'], true)
+            || $file->getSize() > 5 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'file' => 'Lampiran rekam medis harus berupa PDF, JPG, PNG, DOC, atau DOCX maksimal 5 MB.',
+            ]);
+        }
     }
 
     /**

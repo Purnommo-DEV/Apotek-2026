@@ -14,9 +14,11 @@ use App\Models\ReturnOrder;
 use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Master\ImportExportService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CreditNoteTest extends TestCase
@@ -54,6 +56,36 @@ class CreditNoteTest extends TestCase
             'entry_type' => CreditNoteLedgerType::Registration->value,
             'credit_amount' => 100000,
             'balance_after' => 100000,
+        ]);
+    }
+
+    public function test_credit_note_registration_auto_populates_return_value_and_summary_source(): void
+    {
+        $actor = $this->superAdmin();
+        [$branch, $supplier] = $this->branchAndSupplier();
+        $returnOrder = $this->waitingCreditNoteReturn($branch, $supplier, 175000);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('credit-notes.index'))
+            ->assertOk()
+            ->assertSee('Ringkasan Retur')
+            ->assertSee($returnOrder->return_number);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('credit-notes.store'), [
+                'return_order_id' => $returnOrder->id,
+                'issued_date' => '2026-07-11',
+                'effective_date' => '2026-07-11',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.initial_amount', '175000.00')
+            ->assertJsonPath('data.balance', 175000);
+
+        $this->assertDatabaseHas('credit_notes', [
+            'return_order_id' => $returnOrder->id,
+            'initial_amount' => 175000,
         ]);
     }
 
@@ -98,7 +130,7 @@ class CreditNoteTest extends TestCase
 
         $creditNote->refresh();
         $this->assertSame(CreditNoteStatus::Partial, $creditNote->status);
-        $this->assertSame(60000.0, round((float) CreditNoteLedger::query()->where('credit_note_id', $creditNote->id)->sum(\Illuminate\Support\Facades\DB::raw('credit_amount - debit_amount')), 2));
+        $this->assertSame(60000.0, round((float) CreditNoteLedger::query()->where('credit_note_id', $creditNote->id)->sum(DB::raw('credit_amount - debit_amount')), 2));
     }
 
     public function test_credit_note_dashboard_export_and_expiration_workflow(): void
@@ -113,7 +145,11 @@ class CreditNoteTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->getJson(route('credit-notes.dashboard', ['branch_id' => $branch->id]))
             ->assertOk()
-            ->assertJsonStructure(['data' => ['cards', 'top_suppliers', 'reminders']]);
+            ->assertJsonStructure(['data' => ['cards', 'top_suppliers', 'reminders']])
+            ->assertJsonPath('data.cards.total_credit_balance', 50000)
+            ->assertJsonPath('data.cards.active_credit_notes', 1)
+            ->assertJsonPath('data.cards.expired_credit_notes', 0)
+            ->assertJsonPath('data.cards.waiting_credit_note', 1);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -130,10 +166,20 @@ class CreditNoteTest extends TestCase
             'balance_after' => 0,
         ]);
 
-        $this->actingAs($actor)
+        $excelResponse = $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('credit-notes.export.excel'))
             ->assertOk();
+        $this->assertSame(ImportExportService::EXCEL_MIME_TYPE, $excelResponse->headers->get('content-type'));
+        $this->assertStringStartsWith("PK\x03\x04", $excelResponse->streamedContent());
+
+        $pdfResponse = $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('credit-notes.export.pdf'))
+            ->assertOk();
+        $this->assertSame('application/pdf', $pdfResponse->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
+        $this->assertGreaterThan(5000, strlen((string) $pdfResponse->getContent()));
     }
 
     public function test_credit_note_datatable_supports_supplier_search_order_and_summary(): void
@@ -166,6 +212,7 @@ class CreditNoteTest extends TestCase
                 ],
             ]))
             ->assertOk()
+            ->assertJsonPath('draw', 1)
             ->assertJsonPath('data.0.supplier_name', $supplier->name)
             ->assertJsonPath('summary.total_notes', 1)
             ->assertJsonPath('summary.outstanding_balance', 75000);
@@ -187,7 +234,10 @@ class CreditNoteTest extends TestCase
      */
     private function branchAndSupplier(): array
     {
-        return [Branch::factory()->create(), Supplier::factory()->create()];
+        return [
+            Branch::factory()->create(),
+            Supplier::factory()->create(['name' => 'Supplier Credit Note Test']),
+        ];
     }
 
     private function waitingCreditNoteReturn(Branch $branch, Supplier $supplier, float $amount): ReturnOrder

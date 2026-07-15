@@ -7,6 +7,8 @@ enum ReturnOrderStatus: string
     case Draft = 'draft';
     case WaitingApproval = 'waiting_approval';
     case Submitted = 'submitted';
+    case WaitingPharmacistApproval = 'waiting_pharmacist_approval';
+    case WaitingOwnerApproval = 'waiting_owner_approval';
     case Pending = 'pending';
     case Approved = 'approved';
     case WaitingPickup = 'waiting_pickup';
@@ -22,15 +24,17 @@ enum ReturnOrderStatus: string
     {
         return match ($this) {
             self::Draft => 'Draft',
-            self::WaitingApproval => 'Waiting Approval',
-            self::Submitted => 'Submitted',
+            self::WaitingApproval => 'Menunggu Persetujuan',
+            self::Submitted => 'Diajukan',
+            self::WaitingPharmacistApproval => 'Menunggu Persetujuan Apoteker',
+            self::WaitingOwnerApproval => 'Menunggu Persetujuan Owner',
             self::Pending => 'Menunggu',
             self::Approved => 'Disetujui',
-            self::WaitingPickup => 'Waiting Pickup',
-            self::Shipping => 'Shipping',
+            self::WaitingPickup => 'Menunggu Penjemputan',
+            self::Shipping => 'Sedang Dikirim',
             self::SentToSupplier => 'Dikirim ke Supplier',
-            self::ReceivedBySupplier => 'Received by Supplier',
-            self::WaitingCreditNote => 'Waiting Credit Note',
+            self::ReceivedBySupplier => 'Diterima Supplier',
+            self::WaitingCreditNote => 'Menunggu Credit Note',
             self::Completed => 'Selesai',
             self::Rejected => 'Ditolak',
             self::Cancelled => 'Dibatalkan',
@@ -43,6 +47,8 @@ enum ReturnOrderStatus: string
             self::Draft,
             self::WaitingApproval,
             self::Submitted,
+            self::WaitingPharmacistApproval,
+            self::WaitingOwnerApproval,
             self::Pending,
             self::Approved,
             self::WaitingPickup,

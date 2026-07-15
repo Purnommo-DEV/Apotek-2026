@@ -53,6 +53,8 @@ class OpeningStockService
      */
     public function create(array $data, User $actor): OpeningStock
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data, $actor): OpeningStock {
             $medicine = Medicine::query()->with('unitConversions')->findOrFail($data['medicine_id']);
             $warehouseId = $data['warehouse_id'] ?? null;

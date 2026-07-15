@@ -31,6 +31,10 @@ class AuthenticateApiToken
             return ApiResponse::error('Token API tidak valid atau sudah kedaluwarsa.', Response::HTTP_UNAUTHORIZED);
         }
 
+        if ($token->user->force_password_change) {
+            return ApiResponse::error('Password wajib diubah sebelum menggunakan API.', Response::HTTP_FORBIDDEN);
+        }
+
         $token->forceFill(['last_used_at' => now()])->save();
         $request->attributes->set('api_token', $token);
         $request->setUserResolver(fn () => $token->user);

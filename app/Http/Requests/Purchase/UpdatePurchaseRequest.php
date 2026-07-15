@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Purchase;
 
+use App\Enums\MedicineStatus;
+use App\Enums\SupplierStatus;
 use App\Models\PurchaseOrder;
 use App\Support\ProductGenericSupport;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,7 +14,10 @@ class UpdatePurchaseRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('update', $this->route('purchase')) ?? false;
+        $user = $this->user();
+
+        return ($user?->can('update', $this->route('purchase')) ?? false)
+            && (! $this->filled('branch_id') || $user->canAccessBranch($this->input('branch_id')));
     }
 
     /**
@@ -25,7 +30,13 @@ class UpdatePurchaseRequest extends FormRequest
 
         return [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
-            'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')->whereNull('deleted_at')],
+            'supplier_id' => [
+                'required',
+                'integer',
+                Rule::exists('suppliers', 'id')
+                    ->where('status', SupplierStatus::Active->value)
+                    ->whereNull('deleted_at'),
+            ],
             'procurement_letter_id' => ['nullable', 'integer', Rule::exists('procurement_letters', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'purchase_number' => ['nullable', 'string', 'max:100', Rule::unique('purchase_orders', 'purchase_number')->ignore($purchase->id)],
             'supplier_invoice_number' => ['nullable', 'string', 'max:120', Rule::unique('purchase_orders', 'supplier_invoice_number')->whereNull('deleted_at')->ignore($purchase->id)],
@@ -47,7 +58,13 @@ class UpdatePurchaseRequest extends FormRequest
             'shipping_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.medicine_id' => ['required', 'integer', Rule::exists('medicines', 'id')->whereNull('deleted_at')],
+            'items.*.medicine_id' => [
+                'required',
+                'integer',
+                Rule::exists('medicines', 'id')
+                    ->where('status', MedicineStatus::Active->value)
+                    ->whereNull('deleted_at'),
+            ],
             'items.*.unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
             'items.*.batch_number' => ['nullable', 'string', 'max:100'],
             'items.*.expired_at' => ['nullable', 'date'],
@@ -110,7 +127,44 @@ class UpdatePurchaseRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'required' => ':attribute wajib diisi.',
+            'integer' => ':attribute tidak valid.',
+            'exists' => ':attribute tidak ditemukan atau sudah tidak aktif.',
+            'numeric' => ':attribute harus berupa angka.',
+            'date' => ':attribute harus berupa tanggal yang valid.',
+            'after_or_equal' => ':attribute tidak boleh sebelum tanggal Purchase Order.',
+            'in' => ':attribute yang dipilih tidak valid.',
+            'min' => ':attribute harus bernilai minimal :min.',
+            'max' => ':attribute melebihi batas yang diperbolehkan.',
+            'purchase_number.unique' => 'Nomor Purchase Order sudah digunakan.',
             'supplier_invoice_number.unique' => 'Nomor faktur supplier yang sama pernah digunakan.',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'branch_id' => 'Cabang',
+            'supplier_id' => 'Supplier',
+            'procurement_letter_id' => 'Surat pemesanan',
+            'purchase_number' => 'Nomor Purchase Order',
+            'supplier_invoice_number' => 'Nomor faktur supplier',
+            'delivery_note_number' => 'Nomor surat jalan',
+            'purchase_date' => 'Tanggal Purchase Order',
+            'invoice_date' => 'Tanggal faktur',
+            'received_date' => 'Estimasi pengiriman',
+            'due_date' => 'Tanggal jatuh tempo',
+            'order_method' => 'Metode pemesanan',
+            'payment_method' => 'Metode pembayaran',
+            'items' => 'Daftar produk',
+            'items.*.medicine_id' => 'Produk',
+            'items.*.unit_id' => 'Satuan',
+            'items.*.batch_number' => 'Batch',
+            'items.*.expired_at' => 'Tanggal kedaluwarsa',
+            'items.*.quantity' => 'Jumlah produk',
+            'items.*.unit_price' => 'Harga produk',
+            'items.*.discount_percent' => 'Diskon produk',
         ];
     }
 }

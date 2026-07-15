@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SalePaymentMethod;
 use App\Enums\SaleStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\SaleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Sale extends Model
 {
     /** @use HasFactory<SaleFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'branch_id',
@@ -128,6 +129,22 @@ class Sale extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class);
+    }
+
+    /**
+     * @return HasMany<ReturnOrder, $this>
+     */
+    public function returnOrders(): HasMany
+    {
+        return $this->hasMany(ReturnOrder::class, 'sale_id');
+    }
+
+    /**
+     * @return HasMany<ReturnOrder, $this>
+     */
+    public function exchangeReturnOrders(): HasMany
+    {
+        return $this->hasMany(ReturnOrder::class, 'exchange_sale_id');
     }
 
     /**

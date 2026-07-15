@@ -5,15 +5,32 @@
 | Item | Status |
 | --- | --- |
 | Project | Enterprise Pharmacy Management System |
-| Version | v1.3.3 |
-| Latest Baseline | BASELINE-001C |
-| Latest Patch | BA-PATCH-000 - Interview Alignment Correction |
-| Latest Value-Added Enhancement | Post Baseline Enhancement Phase 1 |
-| Patch Status | CLOSED |
+| Version | v2.0.0 |
+| Latest Baseline Artifact | ERP-CERT-001 V2 Production Baseline |
+| Latest Safety Gate | ERP-CON-001 FAIL / GO-LIVE HOLD |
+| Latest Patch | ERP-SEC-001 - Enterprise Security Hardening |
+| Latest Value-Added Enhancement | UX-PATCH-001 - Enterprise User Experience |
+| Patch Status | ERP-PATCH-002 PASS / ERP-SEC-001 PASS |
 | Value-Added Status | CLOSED |
-| Regression | PASS |
-| Documentation | SYNCHRONIZED |
-| Date | 2026-07-09 |
+| Regression | ERP-CON focused 106/1050 PASS; baseline 408/3116 PASS |
+| Documentation | ERP-CON-001 SYNCHRONIZED |
+| Production Traffic | HOLD pending concurrency remediation and recertification |
+| Date | 2026-07-14 |
+
+## ERP-CON-001 Safety Override
+
+Project implementation closure remains historical and the v2.0.0 artifact baseline
+remains traceable. Production readiness is currently **NO** because ERP-CON-001
+found 11 High and 1 Medium concurrency findings across 150 parallel attempts.
+Traffic activation is suspended until all High findings close and ERP-CON-001
+recertification passes. This validation changed documentation only.
+
+## ERP-CERT-001 V2 Closure
+
+Enterprise ERP v2.0.0 is approved as the Production Baseline with Accepted
+Deviation for target environment post-deployment validation. Critical/High
+business and security findings are zero; full regression and 493 read-only
+integrity checks pass without anomaly.
 
 ## BA-PATCH Implementation Summary
 
@@ -83,5 +100,22 @@ Note: Vite chunk size warning remains as non-blocking frontend optimization debt
 ```
 
 ## Final Status
+
+## UX-PATCH-001 Closure Summary
+
+UX-PATCH-001 is closed as a presentation-only enterprise UX patch.
+
+- Global guided interface, Help Panel, onboarding, helper text, tooltips, responsive styling, Sales cash reminder, and Credit Note summary presentation are implemented.
+- No business rule, workflow, governance, settlement, inventory, financial, audit, reporting, BI, API, database, migration, or engine change was introduced.
+- Required regression passed with 59 tests and 480 assertions; build, view cache, JavaScript parse check, browser desktop/mobile verification, and `git diff --check` passed.
+
+```text
+Version: v1.3.14
+Patch: UX-PATCH-001
+Status: PASS / CLOSED
+Production Ready: YES
+Architecture Stable: YES
+Documentation Complete: YES
+```
 
 PASS / CLOSED

@@ -39,7 +39,7 @@ class PermissionController extends Controller
 
     public function store(StorePermissionRequest $request, PermissionService $permissionService): JsonResponse
     {
-        $permission = $permissionService->create($request->validated());
+        $permission = $permissionService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Permission berhasil ditambahkan.',
@@ -61,7 +61,7 @@ class PermissionController extends Controller
         Permission $permission,
         PermissionService $permissionService
     ): JsonResponse {
-        $permission = $permissionService->update($permission, $request->validated());
+        $permission = $permissionService->update($permission, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Permission berhasil diperbarui.',
@@ -73,7 +73,7 @@ class PermissionController extends Controller
     {
         Gate::authorize('delete', $permission);
 
-        $permissionService->delete($permission);
+        $permissionService->delete($permission, request()->user());
 
         return response()->json([
             'message' => 'Permission berhasil dihapus.',

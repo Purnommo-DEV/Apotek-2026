@@ -77,6 +77,14 @@ class Supplier extends Model
     }
 
     /**
+     * @return HasMany<SupplierInvoice, $this>
+     */
+    public function supplierInvoices(): HasMany
+    {
+        return $this->hasMany(SupplierInvoice::class);
+    }
+
+    /**
      * @return HasMany<CreditNoteLedger, $this>
      */
     public function creditNoteLedgers(): HasMany

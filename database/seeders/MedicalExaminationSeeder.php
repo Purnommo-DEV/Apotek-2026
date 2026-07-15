@@ -6,7 +6,6 @@ use App\Models\Branch;
 use App\Models\Doctor;
 use App\Models\MedicalExamination;
 use App\Models\Patient;
-use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class MedicalExaminationSeeder extends Seeder
@@ -23,7 +22,7 @@ class MedicalExaminationSeeder extends Seeder
         $branch = Branch::query()->where('code', 'PST-001')->first();
         $patient = Patient::query()->first();
         $doctor = Doctor::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $patient === null || $doctor === null) {
             return;

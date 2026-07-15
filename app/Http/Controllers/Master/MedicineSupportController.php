@@ -43,7 +43,7 @@ class MedicineSupportController extends Controller
         StoreMedicineSupportRequest $request,
         MedicineSupportService $medicineSupportService
     ): JsonResponse {
-        $model = $medicineSupportService->create($type, $request->validated());
+        $model = $medicineSupportService->create($type, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Master pendukung berhasil ditambahkan.',
@@ -66,7 +66,7 @@ class MedicineSupportController extends Controller
         UpdateMedicineSupportRequest $request,
         MedicineSupportService $medicineSupportService
     ): JsonResponse {
-        $model = $medicineSupportService->update($type, $id, $request->validated());
+        $model = $medicineSupportService->update($type, $id, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Master pendukung berhasil diperbarui.',
@@ -78,7 +78,7 @@ class MedicineSupportController extends Controller
     {
         Gate::authorize('permission', 'medicines.delete');
 
-        $medicineSupportService->delete($type, $id);
+        $medicineSupportService->delete($type, $id, request()->user());
 
         return response()->json([
             'message' => 'Master pendukung berhasil dihapus.',

@@ -18,6 +18,7 @@ class StoreStockOpnameRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
             'medicine_stock_id' => ['required', 'integer', Rule::exists('medicine_stocks', 'id')],
             'unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
             'opname_date' => ['required', 'date'],

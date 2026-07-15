@@ -8,7 +8,8 @@
         $user = auth()->user();
         $primaryBranch = $user?->branches()->wherePivot('is_primary', true)->first() ?? $user?->branches()->first();
         $routeExists = fn (string $route): bool => \Illuminate\Support\Facades\Route::has($route);
-        $canOpen = fn (string $permission): bool => $user?->can('permission', $permission);
+        $canOpen = fn (string $permission): bool => collect(explode('|', $permission))
+            ->contains(fn (string $item): bool => $user?->can('permission', $item) ?? false);
 
         $shortcuts = collect([
             ['label' => 'Penjualan', 'description' => 'Transaksi kasir dan riwayat sale.', 'route' => 'sales.index', 'permission' => 'sales.view', 'icon' => 'receipt'],
@@ -41,6 +42,16 @@
             ['label' => 'Produk Hampir Habis', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'package'],
             ['label' => 'Hutang Supplier', 'route' => 'supplier-debts.index', 'permission' => 'supplier-debts.view', 'icon' => 'receipt'],
             ['label' => 'Piutang Pasien', 'route' => 'patient-receivables.index', 'permission' => 'patient-receivables.view', 'icon' => 'receipt'],
+        ])->filter(fn (array $item): bool => $routeExists($item['route']) && $canOpen($item['permission']))->values();
+
+        $todayCards = collect([
+            ['label' => 'Purchase Hari Ini', 'value' => number($operationalSummary['purchases'] ?? 0).' dokumen', 'caption' => 'Purchase Order dibuat hari ini', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'shopping-cart', 'gradient' => 'ui-gradient-blue'],
+            ['label' => 'Receive Hari Ini', 'value' => number($operationalSummary['receipts'] ?? 0).' dokumen', 'caption' => 'Penerimaan barang hari ini', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'package', 'gradient' => 'ui-gradient-emerald'],
+            ['label' => 'Sales Hari Ini', 'value' => number($operationalSummary['sales'] ?? 0).' transaksi', 'caption' => 'Transaksi penjualan hari ini', 'route' => 'sales.index', 'permission' => 'sales.view', 'icon' => 'receipt', 'gradient' => 'ui-gradient-sky'],
+            ['label' => 'Supplier Return', 'value' => number($operationalSummary['supplier_returns'] ?? 0).' dokumen', 'caption' => 'Retur supplier dibuat hari ini', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'gradient' => 'ui-gradient-amber'],
+            ['label' => 'Customer Return', 'value' => number($operationalSummary['customer_returns'] ?? 0).' dokumen', 'caption' => 'Retur pelanggan dibuat hari ini', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'gradient' => 'ui-gradient-rose'],
+            ['label' => 'Approval Pending', 'value' => number($operationalSummary['pending_approvals'] ?? 0).' permintaan', 'caption' => 'Menunggu keputusan pengguna berwenang', 'route' => 'approvals.index', 'permission' => 'stocks.approve|sales.approve|returns.approve', 'icon' => 'shield', 'gradient' => 'ui-gradient-slate'],
+            ['label' => 'Outstanding Receive', 'value' => number($operationalSummary['outstanding_receive'] ?? 0, 2).' unit', 'caption' => 'Jumlah pesanan yang belum diterima', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'boxes', 'gradient' => 'ui-gradient-amber'],
         ])->filter(fn (array $item): bool => $routeExists($item['route']) && $canOpen($item['permission']))->values();
     @endphp
 
@@ -96,6 +107,30 @@
                 </div>
             </div>
         </section>
+
+        @if ($todayCards->isNotEmpty())
+            <section aria-labelledby="today-summary-title">
+                <div class="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <p class="text-xs font-extrabold uppercase text-emerald-700">Operasional</p>
+                        <h2 id="today-summary-title" class="mt-1 text-lg font-extrabold text-slate-950">Ringkasan Hari Ini</h2>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-500">Angka mengikuti cabang aktif dan data transaksi existing.</p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
+                    @foreach ($todayCards as $card)
+                        <x-ui.stat-card
+                            :label="$card['label']"
+                            :value="$card['value']"
+                            :caption="$card['caption']"
+                            :icon="$card['icon']"
+                            :gradient="$card['gradient']"
+                            :href="route($card['route'])"
+                        />
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             @foreach ($systemCards as $card)

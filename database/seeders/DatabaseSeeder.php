@@ -8,9 +8,19 @@ use App\Models\User;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
+    public static function bootstrapAdmin(): ?User
+    {
+        $email = strtolower(trim((string) config('production.bootstrap_admin.email')));
+
+        return $email === ''
+            ? null
+            : User::query()->where('email', $email)->first();
+    }
+
     /**
      * Seed the application's database.
      */
@@ -22,11 +32,20 @@ class DatabaseSeeder extends Seeder
             BusinessAdjustmentSeeder::class,
         ]);
 
-        $user = User::query()->updateOrCreate([
-            'email' => 'superadmin@apotek.test',
+        $name = trim((string) config('production.bootstrap_admin.name'));
+        $email = trim((string) config('production.bootstrap_admin.email'));
+        $password = (string) config('production.bootstrap_admin.password');
+        if ($name === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($password) < 12) {
+            throw new RuntimeException(
+                'INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, dan INITIAL_ADMIN_PASSWORD minimal 12 karakter wajib dikonfigurasi sebelum DatabaseSeeder dijalankan.'
+            );
+        }
+
+        $user = User::query()->firstOrCreate([
+            'email' => strtolower($email),
         ], [
-            'name' => 'Super Admin',
-            'password' => Hash::make('password'),
+            'name' => $name,
+            'password' => Hash::make($password),
             'status' => UserStatus::Active,
             'force_password_change' => true,
             'password_changed_at' => null,

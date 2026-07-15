@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AttendanceRequestStatus;
 use App\Enums\AttendanceRequestType;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\AttendanceRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class AttendanceRequest extends Model
 {
     /** @use HasFactory<AttendanceRequestFactory> */
-    use HasFactory, SoftDeletes;
+    use BelongsToAccessibleBranch, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',

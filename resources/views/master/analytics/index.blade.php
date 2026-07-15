@@ -18,7 +18,7 @@
 
     <section class="space-y-4">
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-            <div class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
+            <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_auto]">
                 <div>
                     <label for="analytics-branch-filter" class="mb-1 block text-sm font-medium text-gray-700">Cabang</label>
                     <select id="analytics-branch-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
@@ -45,6 +45,65 @@
                     </div>
                 @endcan
             </div>
+            <div class="mt-4 grid gap-3 md:grid-cols-3 xl:grid-cols-7">
+                <div>
+                    <label for="analytics-cashier-filter" class="mb-1 block text-sm font-medium text-gray-700">Kasir</label>
+                    <select id="analytics-cashier-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($cashiers as $cashier)
+                            <option value="{{ $cashier->id }}">{{ $cashier->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="analytics-pharmacist-filter" class="mb-1 block text-sm font-medium text-gray-700">Apoteker</label>
+                    <select id="analytics-pharmacist-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($pharmacists as $pharmacist)
+                            <option value="{{ $pharmacist->id }}">{{ $pharmacist->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="analytics-medicine-filter" class="mb-1 block text-sm font-medium text-gray-700">Produk</label>
+                    <select id="analytics-medicine-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($medicines as $medicine)
+                            <option value="{{ $medicine->id }}">{{ $medicine->code ?: ($medicine->barcode ?: '-') }} - {{ $medicine->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="analytics-reason-filter" class="mb-1 block text-sm font-medium text-gray-700">Reason</label>
+                    <select id="analytics-reason-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($returnReasons as $reason)
+                            <option value="{{ $reason->code }}">{{ $reason->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="analytics-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                    <select id="analytics-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="">Semua</option>
+                        @foreach ($returnStatuses as $status)
+                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="analytics-cr-trend-period" class="mb-1 block text-sm font-medium text-gray-700">Trend</label>
+                    <select id="analytics-cr-trend-period" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <option value="daily">Harian</option>
+                        <option value="weekly">Mingguan</option>
+                        <option value="monthly">Bulanan</option>
+                        <option value="yearly">Tahunan</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button type="button" data-analytics-refresh class="w-full rounded bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">Terapkan</button>
+                </div>
+            </div>
         </div>
 
         <div class="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
@@ -54,6 +113,12 @@
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Pasien Baru</p><p class="mt-2 text-2xl font-semibold" data-card-patients>0</p></section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Stok Menipis</p><p class="mt-2 text-2xl font-semibold" data-card-low-stock>0</p></section>
             <section class="rounded border border-gray-200 bg-white p-4 shadow-sm"><p class="text-sm text-gray-500">Expired</p><p class="mt-2 text-2xl font-semibold" data-card-expired>0</p></section>
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-3">
+            <section class="rounded border border-amber-200 bg-white p-4 shadow-sm"><p class="text-sm text-amber-700">Over Delivery</p><p class="mt-2 text-2xl font-semibold text-amber-950" data-card-over-delivery>0</p></section>
+            <section class="rounded border border-sky-200 bg-white p-4 shadow-sm"><p class="text-sm text-sky-700">Partial Receive</p><p class="mt-2 text-2xl font-semibold text-sky-950" data-card-partial-receive>0</p></section>
+            <section class="rounded border border-rose-200 bg-white p-4 shadow-sm"><p class="text-sm text-rose-700">Outstanding Receive</p><p class="mt-2 text-2xl font-semibold text-rose-950" data-card-outstanding-receive>0</p></section>
         </div>
 
         <div class="grid gap-4 xl:grid-cols-2">
@@ -69,6 +134,47 @@
                 <span class="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">Suggestion Only</span>
             </div>
             <div data-analytics-recommendations class="grid gap-3 md:grid-cols-2 xl:grid-cols-4"></div>
+        </section>
+
+        <section class="rounded border border-indigo-100 bg-white p-4 shadow-sm">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-indigo-950">Customer Return Executive Dashboard</h2>
+                    <p class="mt-1 text-sm text-indigo-700">Decision support read-only untuk Customer Return & Exchange.</p>
+                </div>
+                <span class="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700">Rule-Based</span>
+            </div>
+            <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-9">
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Total Customer Return</p><p class="mt-2 text-xl font-semibold" data-cr-bi-total>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Total Exchange</p><p class="mt-2 text-xl font-semibold" data-cr-bi-exchange>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Return Value</p><p class="mt-2 text-xl font-semibold" data-cr-bi-return-value>{{ currency(0) }}</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Exchange Value</p><p class="mt-2 text-xl font-semibold" data-cr-bi-exchange-value>{{ currency(0) }}</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Net Sales Impact</p><p class="mt-2 text-xl font-semibold" data-cr-bi-net-impact>{{ currency(0) }}</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Return Rate</p><p class="mt-2 text-xl font-semibold" data-cr-bi-return-rate>0%</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Completed</p><p class="mt-2 text-xl font-semibold" data-cr-bi-completed>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Pending</p><p class="mt-2 text-xl font-semibold" data-cr-bi-pending>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Rejected</p><p class="mt-2 text-xl font-semibold" data-cr-bi-rejected>0</p></section>
+            </div>
+            <div class="mt-4 grid gap-4 xl:grid-cols-3">
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Customer Return Trend</h3><canvas data-chart-cr-return height="130"></canvas></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Exchange Trend</h3><canvas data-chart-cr-exchange height="130"></canvas></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Return Value Trend</h3><canvas data-chart-cr-value height="130"></canvas></section>
+            </div>
+            <div class="mt-4 grid gap-4 xl:grid-cols-4">
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Top Product</h3><div data-cr-bi-top-products class="space-y-2 text-sm"></div></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Top Return Reason</h3><div data-cr-bi-top-reasons class="space-y-2 text-sm"></div></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Top Cashier</h3><div data-cr-bi-top-cashiers class="space-y-2 text-sm"></div></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Top Branch</h3><div data-cr-bi-top-branches class="space-y-2 text-sm"></div></section>
+            </div>
+            <div class="mt-4 grid gap-4 xl:grid-cols-3">
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Operational KPI</h3><div data-cr-bi-kpi class="space-y-2 text-sm"></div></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Heatmap</h3><div data-cr-bi-heatmap class="space-y-2 text-sm"></div></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Bulan Ini vs Bulan Lalu</h3><div data-cr-bi-comparison class="space-y-2 text-sm"></div></section>
+            </div>
+            <div class="mt-4 grid gap-4 xl:grid-cols-2">
+                <section class="rounded border border-emerald-100 bg-emerald-50 p-4"><h3 class="mb-3 text-sm font-semibold text-emerald-900">Executive Insight</h3><div data-cr-bi-insights class="space-y-3"></div></section>
+                <section class="rounded border border-sky-100 bg-sky-50 p-4"><h3 class="mb-3 text-sm font-semibold text-sky-900">Recommendation</h3><div data-cr-bi-recommendations class="space-y-3"></div></section>
+            </div>
         </section>
 
         <div class="grid gap-4 xl:grid-cols-2">

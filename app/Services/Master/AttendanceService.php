@@ -9,6 +9,7 @@ use App\Models\AttendanceRecord;
 use App\Models\AttendanceRequest;
 use App\Models\ShiftSession;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,8 @@ class AttendanceService
             $shiftSession = $this->shiftSession($data['shift_session_id'] ?? null);
             $attendanceDate = $data['attendance_date'];
             $userId = (int) ($data['user_id'] ?? $actor->id);
+            $actor->authorizeBranch($shiftSession?->branch_id ?? ($data['branch_id'] ?? null));
+            $this->authorizeTargetUser($actor, $userId);
 
             if (AttendanceRecord::query()->where('user_id', $userId)->whereDate('attendance_date', $attendanceDate)->exists()) {
                 throw ValidationException::withMessages([
@@ -76,8 +79,10 @@ class AttendanceService
         });
     }
 
-    public function startBreak(AttendanceRecord $record): AttendanceRecord
+    public function startBreak(AttendanceRecord $record, User $actor): AttendanceRecord
     {
+        $actor->authorizeBranch($record->branch_id);
+
         if (! $record->canStartBreak()) {
             throw ValidationException::withMessages([
                 'status' => 'Break hanya bisa dimulai setelah check in dan sebelum check out.',
@@ -92,8 +97,10 @@ class AttendanceService
         return $record->load(['user', 'branch', 'shift', 'shiftSession']);
     }
 
-    public function endBreak(AttendanceRecord $record): AttendanceRecord
+    public function endBreak(AttendanceRecord $record, User $actor): AttendanceRecord
     {
+        $actor->authorizeBranch($record->branch_id);
+
         if (! $record->canEndBreak()) {
             throw ValidationException::withMessages([
                 'status' => 'Tidak ada break aktif untuk diselesaikan.',
@@ -116,8 +123,10 @@ class AttendanceService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function checkOut(AttendanceRecord $record, array $data = []): AttendanceRecord
+    public function checkOut(AttendanceRecord $record, User $actor, array $data = []): AttendanceRecord
     {
+        $actor->authorizeBranch($record->branch_id);
+
         if (! $record->canCheckOut()) {
             throw ValidationException::withMessages([
                 'status' => 'Check out hanya bisa dilakukan dari status check in.',
@@ -139,6 +148,10 @@ class AttendanceService
      */
     public function createRequest(array $data, User $actor): AttendanceRequest
     {
+        $branchId = $data['branch_id'] ?? $this->shiftSession($data['shift_session_id'] ?? null)?->branch_id;
+        $actor->authorizeBranch($branchId);
+        $this->authorizeTargetUser($actor, (int) ($data['user_id'] ?? $actor->id));
+
         return AttendanceRequest::query()->create([
             'user_id' => $data['user_id'] ?? $actor->id,
             'branch_id' => $data['branch_id'] ?? null,
@@ -156,6 +169,8 @@ class AttendanceService
 
     public function approve(AttendanceRequest $attendanceRequest, User $actor, ?string $notes = null): AttendanceRequest
     {
+        $actor->authorizeBranch($attendanceRequest->branch_id);
+
         if (! $attendanceRequest->isPending()) {
             throw ValidationException::withMessages([
                 'status' => 'Pengajuan ini sudah diproses.',
@@ -183,6 +198,8 @@ class AttendanceService
 
     public function reject(AttendanceRequest $attendanceRequest, User $actor, ?string $notes = null): AttendanceRequest
     {
+        $actor->authorizeBranch($attendanceRequest->branch_id);
+
         if (! $attendanceRequest->isPending()) {
             throw ValidationException::withMessages([
                 'status' => 'Pengajuan ini sudah diproses.',
@@ -218,5 +235,14 @@ class AttendanceService
         $end = Carbon::parse($endTime);
 
         return max((int) $start->diffInMinutes($end), 0);
+    }
+
+    private function authorizeTargetUser(User $actor, int $userId): void
+    {
+        $target = User::query()->findOrFail($userId);
+
+        if (! $actor->canAccessUser($target)) {
+            throw new AuthorizationException('User absensi berada di luar cabang yang dapat diakses.');
+        }
     }
 }

@@ -63,6 +63,8 @@ class PatientQueueService
      */
     public function create(array $data, User $actor): PatientQueue
     {
+        $actor->authorizeBranch($data['branch_id'] ?? null);
+
         return DB::transaction(function () use ($data, $actor): PatientQueue {
             $branchId = (int) $data['branch_id'];
             $doctor = $this->doctor($data['doctor_id'] ?? null);
@@ -147,6 +149,8 @@ class PatientQueueService
 
     public function cancel(PatientQueue $queue, User $actor): void
     {
+        $actor->authorizeBranch($queue->branch_id);
+
         if (! $queue->canBeCancelled()) {
             throw $this->statusException('Antrian tidak bisa dibatalkan dari status saat ini.');
         }
@@ -215,6 +219,8 @@ class PatientQueueService
      */
     private function transition(PatientQueue $queue, PatientQueueStatus $status, User $actor, array $attributes): PatientQueue
     {
+        $actor->authorizeBranch($queue->branch_id);
+
         $queue->fill(array_merge([
             'status' => $status,
             'called_by' => $queue->called_by ?? $actor->id,

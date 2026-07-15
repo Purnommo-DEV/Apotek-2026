@@ -3,6 +3,8 @@
 namespace App\Services\Access;
 
 use App\Models\Permission;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +41,10 @@ class PermissionService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Permission
+    public function create(array $data, User $actor): Permission
     {
+        $this->authorizeMutation($actor, 'permissions.create');
+
         return Permission::query()->create([
             'module' => $data['module'],
             'action' => $data['action'],
@@ -54,8 +58,10 @@ class PermissionService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Permission $permission, array $data): Permission
+    public function update(Permission $permission, array $data, User $actor): Permission
     {
+        $this->authorizeMutation($actor, 'permissions.edit');
+
         $module = $permission->is_system ? $permission->module : $data['module'];
         $action = $permission->is_system ? $permission->action : $data['action'];
 
@@ -70,8 +76,10 @@ class PermissionService
         return $permission;
     }
 
-    public function delete(Permission $permission): void
+    public function delete(Permission $permission, User $actor): void
     {
+        $this->authorizeMutation($actor, 'permissions.delete');
+
         if ($permission->is_system) {
             throw ValidationException::withMessages([
                 'permission' => 'Permission sistem tidak dapat dihapus.',
@@ -93,5 +101,12 @@ class PermissionService
     private function buildName(string $module, string $action): string
     {
         return "{$module}.{$action}";
+    }
+
+    private function authorizeMutation(User $actor, string $permission): void
+    {
+        if (! $actor->canAccessAllBranches() || ! $actor->hasPermission($permission)) {
+            throw new AuthorizationException('Pengelolaan permission hanya diizinkan untuk pengelola pusat.');
+        }
     }
 }

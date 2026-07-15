@@ -25,7 +25,7 @@ class BranchController extends Controller
 
         return view('master.branches.index', [
             'statuses' => BranchStatus::cases(),
-            'users' => User::query()
+            'users' => User::query()->accessibleTo(request()->user())
                 ->where('status', UserStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'name', 'email']),
@@ -39,7 +39,8 @@ class BranchController extends Controller
 
         return DataTables::eloquent($branchService->query(
             $request->string('status')->toString(),
-            $request->string('city')->toString()
+            $request->string('city')->toString(),
+            $request->user()
         ))
             ->addColumn('status_label', fn (Branch $branch): string => $branch->status->label())
             ->addColumn('users_count', fn (Branch $branch): int => (int) $branch->users_count)
@@ -56,7 +57,7 @@ class BranchController extends Controller
 
     public function store(StoreBranchRequest $request, BranchService $branchService): JsonResponse
     {
-        $branch = $branchService->create($request->validated());
+        $branch = $branchService->create($request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Cabang berhasil ditambahkan.',
@@ -75,7 +76,7 @@ class BranchController extends Controller
 
     public function update(UpdateBranchRequest $request, Branch $branch, BranchService $branchService): JsonResponse
     {
-        $branch = $branchService->update($branch, $request->validated());
+        $branch = $branchService->update($branch, $request->validated(), $request->user());
 
         return response()->json([
             'message' => 'Cabang berhasil diperbarui.',
@@ -83,11 +84,11 @@ class BranchController extends Controller
         ]);
     }
 
-    public function destroy(Branch $branch, BranchService $branchService): JsonResponse
+    public function destroy(Request $request, Branch $branch, BranchService $branchService): JsonResponse
     {
         Gate::authorize('delete', $branch);
 
-        $branchService->delete($branch);
+        $branchService->delete($branch, $request->user());
 
         return response()->json([
             'message' => 'Cabang berhasil dihapus.',

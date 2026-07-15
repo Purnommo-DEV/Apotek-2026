@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BranchStatus;
 use Database\Factories\BranchFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -118,5 +119,17 @@ class Branch extends Model
     public function isActive(): bool
     {
         return $this->status === BranchStatus::Active;
+    }
+
+    public function scopeAccessibleTo(Builder $builder, User $user): Builder
+    {
+        return $user->canAccessAllBranches()
+            ? $builder
+            : $builder->whereIn($builder->getModel()->qualifyColumn('id'), $user->accessibleBranchIds());
+    }
+
+    public function isAccessibleTo(User $user): bool
+    {
+        return $user->canAccessBranch($this->getKey());
     }
 }

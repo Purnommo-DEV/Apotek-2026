@@ -3,17 +3,17 @@
 namespace App\Models;
 
 use App\Enums\MedicalRecordAttachmentCategory;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\MedicalRecordAttachmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Storage;
 
 class MedicalRecordAttachment extends Model
 {
     /** @use HasFactory<MedicalRecordAttachmentFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranch, HasFactory;
 
     protected $fillable = [
         'patient_id',
@@ -101,7 +101,7 @@ class MedicalRecordAttachment extends Model
 
     public function fileUrl(): string
     {
-        return Storage::disk('public')->url($this->file_path);
+        return route('medical-records.attachments.download', $this);
     }
 
     public function canBeEdited(): bool

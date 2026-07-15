@@ -4,8 +4,8 @@ namespace App\Services\Foundation;
 
 use App\Models\DocumentNumberSequence;
 use App\Models\DocumentNumberSetting;
+use App\Support\TransactionRetry;
 use Carbon\CarbonInterface;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentNumberService
 {
+    public function __construct(private readonly TransactionRetry $transactionRetry) {}
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -21,10 +23,13 @@ class DocumentNumberService
         return [
             'sale' => ['label' => 'Penjualan', 'prefix' => 'INV', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'purchase' => ['label' => 'Pembelian', 'prefix' => 'PO', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
+            'purchase-request' => ['label' => 'Permintaan Pembelian', 'prefix' => 'PR', 'include_date' => true, 'reset_period' => 'monthly', 'date_format' => 'Y/m', 'separator' => '/', 'number_length' => 6],
             'invoice' => ['label' => 'Invoice', 'prefix' => 'INV', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'purchase-receipt' => ['label' => 'Penerimaan Barang', 'prefix' => 'GRN', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'sale-return' => ['label' => 'Retur Penjualan', 'prefix' => 'RTS', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'purchase-return' => ['label' => 'Retur Pembelian', 'prefix' => 'RTP', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
+            'customer-return-note' => ['label' => 'Customer Return Note', 'prefix' => 'CRN', 'include_date' => true, 'reset_period' => 'monthly', 'date_format' => 'Y/m', 'separator' => '/', 'number_length' => 6],
+            'exchange-settlement-note' => ['label' => 'Exchange Settlement Note', 'prefix' => 'ESN', 'include_date' => true, 'reset_period' => 'monthly', 'date_format' => 'Y/m', 'separator' => '/', 'number_length' => 6],
             'warehouse-transfer' => ['label' => 'Mutasi Gudang', 'prefix' => 'TRF', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'stock-opname' => ['label' => 'Stock Opname', 'prefix' => 'OPN', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
             'opening-stock' => ['label' => 'Opening Stock', 'prefix' => 'OPS', 'include_date' => true, 'reset_period' => 'daily', 'number_length' => 6],
@@ -66,6 +71,19 @@ class DocumentNumberService
         $next = $this->nextSequence($setting, $periodKey);
 
         return $this->format($setting, $next, $date);
+    }
+
+    public function preview(string $type, ?CarbonInterface $date = null): string
+    {
+        $date ??= now();
+        $setting = $this->setting($type);
+        $periodKey = $this->periodKey($setting, $date);
+        $lastNumber = (int) (DocumentNumberSequence::query()
+            ->where('type', $setting->type)
+            ->where('period_key', $periodKey)
+            ->value('last_number') ?? max((int) $setting->start_number - 1, 0));
+
+        return $this->format($setting, max($lastNumber + 1, (int) $setting->start_number), $date);
     }
 
     public function resolve(
@@ -123,11 +141,16 @@ class DocumentNumberService
      */
     private function setting(string $type, ?array $override = null): DocumentNumberSetting
     {
-        $definition = $override ?? $this->defaults()[$type] ?? $this->fallbackDefinition($type);
+        $existing = DocumentNumberSetting::query()->where('type', $type)->first();
+        if ($existing instanceof DocumentNumberSetting) {
+            return $existing;
+        }
 
-        return DocumentNumberSetting::query()->firstOrCreate([
+        $definition = $override ?? $this->defaults()[$type] ?? $this->fallbackDefinition($type);
+        $now = now();
+
+        DB::table('document_number_settings')->upsert([[
             'type' => $type,
-        ], [
             'label' => $definition['label'] ?? Str::headline($type),
             'prefix' => $definition['prefix'] ?? Str::upper(Str::substr(Str::slug($type, ''), 0, 5)),
             'suffix' => $definition['suffix'] ?? null,
@@ -138,7 +161,14 @@ class DocumentNumberService
             'include_date' => $definition['include_date'] ?? true,
             'date_format' => $definition['date_format'] ?? 'Ymd',
             'auto_generate' => $definition['auto_generate'] ?? true,
-        ]);
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]], ['type'], ['type']);
+
+        return DocumentNumberSetting::query()
+            ->where('type', $type)
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     /**
@@ -154,38 +184,27 @@ class DocumentNumberService
 
     private function nextSequence(DocumentNumberSetting $setting, string $periodKey): int
     {
-        for ($attempt = 0; $attempt < 5; $attempt++) {
-            try {
-                return DB::transaction(function () use ($setting, $periodKey): int {
-                    $sequence = DocumentNumberSequence::query()
-                        ->where('type', $setting->type)
-                        ->where('period_key', $periodKey)
-                        ->lockForUpdate()
-                        ->first();
+        return $this->transactionRetry->run(function () use ($setting, $periodKey): int {
+            $now = now();
+            DB::table('document_number_sequences')->upsert([[
+                'type' => $setting->type,
+                'period_key' => $periodKey,
+                'last_number' => max($setting->start_number - 1, 0),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]], ['type', 'period_key'], ['type']);
 
-                    if ($sequence === null) {
-                        $sequence = DocumentNumberSequence::query()->create([
-                            'type' => $setting->type,
-                            'period_key' => $periodKey,
-                            'last_number' => max($setting->start_number - 1, 0),
-                        ]);
-                    }
+            $sequence = DocumentNumberSequence::query()
+                ->where('type', $setting->type)
+                ->where('period_key', $periodKey)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-                    $next = max((int) $sequence->last_number + 1, (int) $setting->start_number);
-                    $sequence->forceFill(['last_number' => $next])->save();
+            $next = max((int) $sequence->last_number + 1, (int) $setting->start_number);
+            $sequence->forceFill(['last_number' => $next])->save();
 
-                    return $next;
-                });
-            } catch (QueryException $exception) {
-                if ($attempt === 4) {
-                    throw $exception;
-                }
-            }
-        }
-
-        throw ValidationException::withMessages([
-            'number' => 'Gagal membuat nomor dokumen.',
-        ]);
+            return $next;
+        }, 'number');
     }
 
     private function periodKey(DocumentNumberSetting $setting, CarbonInterface $date): string

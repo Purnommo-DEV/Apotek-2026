@@ -14,7 +14,8 @@ class AttendanceRequestPolicy
 
     public function view(User $user, AttendanceRequest $attendanceRequest): bool
     {
-        return $user->hasPermission('attendance.view');
+        return $user->hasPermission('attendance.view')
+            && $user->canAccessBranch($attendanceRequest->branch_id);
     }
 
     public function create(User $user): bool
@@ -24,14 +25,17 @@ class AttendanceRequestPolicy
 
     public function update(User $user, AttendanceRequest $attendanceRequest): bool
     {
-        return $attendanceRequest->isPending() && (
-            $user->hasPermission('attendance.edit')
-            || ((int) $attendanceRequest->user_id === (int) $user->id && $user->hasPermission('attendance.create'))
-        );
+        return $attendanceRequest->isPending()
+            && $user->canAccessBranch($attendanceRequest->branch_id) && (
+                $user->hasPermission('attendance.edit')
+                || ((int) $attendanceRequest->user_id === (int) $user->id && $user->hasPermission('attendance.create'))
+            );
     }
 
     public function approve(User $user, AttendanceRequest $attendanceRequest): bool
     {
-        return $attendanceRequest->isPending() && $user->hasPermission('attendance.approve');
+        return $attendanceRequest->isPending()
+            && $user->hasPermission('attendance.approve')
+            && $user->canAccessBranch($attendanceRequest->branch_id);
     }
 }

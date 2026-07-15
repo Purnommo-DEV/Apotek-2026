@@ -7,7 +7,6 @@ use App\Models\Branch;
 use App\Models\MedicineStock;
 use App\Models\Patient;
 use App\Models\Sale;
-use App\Models\User;
 use App\Services\Master\SaleService;
 use Illuminate\Database\Seeder;
 
@@ -28,7 +27,7 @@ class SaleSeeder extends Seeder
             ->whereDate('expired_at', '>=', now()->toDateString())
             ->first();
         $patient = Patient::query()->first();
-        $user = User::query()->where('email', 'superadmin@apotek.test')->first();
+        $user = DatabaseSeeder::bootstrapAdmin();
 
         if ($branch === null || $stock === null || $user === null) {
             return;

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ShiftSessionStatus;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\ShiftSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class ShiftSession extends Model
 {
     /** @use HasFactory<ShiftSessionFactory> */
-    use HasFactory;
+    use BelongsToAccessibleBranch, HasFactory;
 
     protected $fillable = [
         'branch_id',

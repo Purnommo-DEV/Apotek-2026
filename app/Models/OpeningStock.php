@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use App\Enums\OpeningStockSource;
+use App\Models\Concerns\BelongsToAccessibleBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OpeningStock extends Model
 {
+    use BelongsToAccessibleBranch;
+
     protected $fillable = [
         'branch_id',
         'warehouse_id',

@@ -14,7 +14,7 @@ class PatientPolicy
 
     public function view(User $user, Patient $patient): bool
     {
-        return $user->hasPermission('patients.view');
+        return $user->hasPermission('patients.view') && $patient->isAccessibleTo($user);
     }
 
     public function create(User $user): bool
@@ -24,11 +24,11 @@ class PatientPolicy
 
     public function update(User $user, Patient $patient): bool
     {
-        return $user->hasPermission('patients.edit');
+        return $user->hasPermission('patients.edit') && $patient->isAccessibleTo($user);
     }
 
     public function delete(User $user, Patient $patient): bool
     {
-        return $user->hasPermission('patients.delete');
+        return $user->hasPermission('patients.delete') && $patient->isAccessibleTo($user);
     }
 }

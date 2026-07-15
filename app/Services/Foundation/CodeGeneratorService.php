@@ -6,9 +6,7 @@ use Carbon\CarbonInterface;
 
 class CodeGeneratorService
 {
-    public function __construct(private readonly DocumentNumberService $documentNumberService)
-    {
-    }
+    public function __construct(private readonly DocumentNumberService $documentNumberService) {}
 
     public function resolve(
         string $entity,
