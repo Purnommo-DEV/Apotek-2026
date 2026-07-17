@@ -6,6 +6,7 @@ use App\Enums\MedicineStatus;
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
+use App\Enums\SupplierInvoiceStatus;
 use App\Enums\SupplierStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchase\ReceivePurchaseRequest;
@@ -172,11 +173,23 @@ class PurchaseController extends Controller
         Gate::authorize('viewAny', PurchaseOrder::class);
         $reportService->markGenerated('procurement.operational', $request->user());
 
-        return DataTables::eloquent($purchaseService->query(
+        $query = $purchaseService->query(
             $request->string('status')->toString(),
             $request->string('branch_id')->toString(),
             $request->string('supplier_id')->toString()
-        ))
+        )->with(['supplierInvoices:id,purchase_order_id,status,payment_status,paid_amount,outstanding_amount,grand_total']);
+
+        if ($request->boolean('receiving_ready')) {
+            $query
+                ->whereIn('status', [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])
+                ->whereHas('items', fn ($items) => $items->whereColumn('received_quantity', '<', 'quantity'));
+        }
+
+        if ($request->integer('purchase_id') > 0) {
+            $query->whereKey($request->integer('purchase_id'));
+        }
+
+        return DataTables::eloquent($query)
             ->addColumn('purchase_date_label', fn (PurchaseOrder $purchase): string => date_id($purchase->purchase_date))
             ->addColumn('supplier_invoice_number_label', fn (PurchaseOrder $purchase): string => $purchase->supplier_invoice_number ?: '-')
             ->addColumn('invoice_date_label', fn (PurchaseOrder $purchase): string => date_id($purchase->invoice_date))
@@ -193,15 +206,18 @@ class PurchaseController extends Controller
             ->addColumn('bank_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->bank_amount))
             ->addColumn('credit_note_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->credit_note_amount))
             ->addColumn('payment_method_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentMethodLabel($purchase->payment_method))
-            ->addColumn('payment_status_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentStatusLabel($purchase->payment_status))
-            ->addColumn('paid_amount_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->paid_amount))
+            ->addColumn('payment_status_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentProjection($purchase)['status_label'])
+            ->addColumn('paid_amount_label', fn (PurchaseOrder $purchase): string => $this->purchasePaymentProjection($purchase)['paid_amount_label'])
+            ->addColumn('payment_source', fn (PurchaseOrder $purchase): string => $this->purchasePaymentProjection($purchase)['source'])
             ->addColumn('status_label', fn (PurchaseOrder $purchase): string => $purchase->status->label())
             ->addColumn('received_at_label', fn (PurchaseOrder $purchase): string => $this->dateTimeValue($purchase->received_at))
             ->addColumn('can_edit', fn (PurchaseOrder $purchase): bool => $purchase->isDraft() && $request->user()->can('update', $purchase))
             ->addColumn('can_submit', fn (PurchaseOrder $purchase): bool => $purchase->canBeSubmitted() && $request->user()->can('update', $purchase))
-            ->addColumn('can_approve', fn (PurchaseOrder $purchase): bool => $purchase->canBeApproved() && $request->user()->can('update', $purchase))
+            ->addColumn('can_approve', fn (PurchaseOrder $purchase): bool => $purchase->canBeApproved() && $request->user()->can('approve', $purchase))
             ->addColumn('can_order', fn (PurchaseOrder $purchase): bool => $purchase->canBeOrdered() && $request->user()->can('update', $purchase))
-            ->addColumn('can_receive', fn (PurchaseOrder $purchase): bool => $purchase->canBeReceived() && $request->user()->can('receive', $purchase))
+            ->addColumn('can_receive', fn (PurchaseOrder $purchase): bool => $purchase->canBeReceived()
+                && (bool) $purchase->getAttribute('has_outstanding_items')
+                && $request->user()->can('receive', $purchase))
             ->addColumn('can_close', fn (PurchaseOrder $purchase): bool => $purchase->canBeClosed() && $request->user()->can('update', $purchase))
             ->addColumn('can_delete', fn (PurchaseOrder $purchase): bool => $purchase->canBeCancelled() && $request->user()->can('delete', $purchase))
             ->toJson();
@@ -532,7 +548,7 @@ class PurchaseController extends Controller
 
     public function approve(Request $request, PurchaseOrder $purchase, PurchaseService $purchaseService): JsonResponse
     {
-        Gate::authorize('update', $purchase);
+        Gate::authorize('approve', $purchase);
 
         $purchase = $purchaseService->approve($purchase, $request->user(), $this->workflowNotes($request));
 
@@ -901,7 +917,7 @@ class PurchaseController extends Controller
             ],
             [
                 'key' => 'waiting_approval',
-                'label' => 'Menunggu Approval',
+                'label' => 'Menunggu Persetujuan',
                 'reached' => $submitted !== null,
                 'date' => $submitted?->changed_at ? datetime_id($submitted->changed_at) : null,
                 'user_name' => $submitted?->user?->name,
@@ -1166,10 +1182,10 @@ class PurchaseController extends Controller
     private function deliveryStatusLabel(string $status): string
     {
         return match ($status) {
-            'over_received' => 'Over Received',
-            'partial_receive' => 'Partial Receive',
-            'completed' => 'Completed',
-            default => 'Pending',
+            'over_received' => 'Diterima Lebih',
+            'partial_receive' => 'Diterima Sebagian',
+            'completed' => 'Diterima Penuh',
+            default => 'Menunggu Penerimaan',
         };
     }
 
@@ -1380,6 +1396,50 @@ class PurchaseController extends Controller
             'cancelled' => 'Dibatalkan',
             default => '-',
         };
+    }
+
+    /**
+     * @return array{status: string, status_label: string, paid_amount: float, paid_amount_label: string, outstanding_amount: float, source: string}
+     */
+    private function purchasePaymentProjection(PurchaseOrder $purchase): array
+    {
+        $purchase->loadMissing('supplierInvoices');
+        $officialInvoices = $purchase->supplierInvoices->filter(fn ($invoice): bool => in_array($invoice->status, [
+            SupplierInvoiceStatus::Registered,
+            SupplierInvoiceStatus::Verified,
+            SupplierInvoiceStatus::AwaitingPayment,
+            SupplierInvoiceStatus::PartiallyPaid,
+            SupplierInvoiceStatus::Paid,
+        ], true));
+
+        if ($officialInvoices->isEmpty()) {
+            $status = (string) ($purchase->payment_status ?: 'unpaid');
+            $paidAmount = round((float) $purchase->paid_amount, 2);
+
+            return [
+                'status' => $status,
+                'status_label' => $this->purchasePaymentStatusLabel($status),
+                'paid_amount' => $paidAmount,
+                'paid_amount_label' => $this->money($paidAmount),
+                'outstanding_amount' => max(round((float) $purchase->grand_total - $paidAmount, 2), 0),
+                'source' => 'purchase_order',
+            ];
+        }
+
+        $paidAmount = round((float) $officialInvoices->sum('paid_amount'), 2);
+        $outstandingAmount = round((float) $officialInvoices->sum('outstanding_amount'), 2);
+        $status = $officialInvoices->every(fn ($invoice): bool => $invoice->payment_status === 'paid')
+            ? 'paid'
+            : ($officialInvoices->contains(fn ($invoice): bool => in_array($invoice->payment_status, ['partial', 'paid'], true)) ? 'partial' : 'unpaid');
+
+        return [
+            'status' => $status,
+            'status_label' => $this->purchasePaymentStatusLabel($status),
+            'paid_amount' => $paidAmount,
+            'paid_amount_label' => $this->money($paidAmount),
+            'outstanding_amount' => $outstandingAmount,
+            'source' => 'supplier_invoice',
+        ];
     }
 
     private function itemConditionLabel(?string $condition): string

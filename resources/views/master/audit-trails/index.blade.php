@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Sistem / Audit Trail')
-@section('page-title', 'Audit Trail')
+@section('breadcrumb', 'Sistem / Jejak Audit')
+@section('page-title', 'Jejak Audit')
 
 @section('content')
     <script>

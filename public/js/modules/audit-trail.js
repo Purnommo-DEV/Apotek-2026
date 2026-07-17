@@ -55,7 +55,7 @@
                 { data: 'event', name: 'event' },
                 { data: 'action', name: 'action' },
                 { data: 'module', name: 'module', defaultContent: '-' },
-                { data: 'auditable_label', name: 'auditable_type', orderable: false },
+                { data: 'auditable_label', name: 'auditable_label', orderable: false },
                 { data: 'changes_count', name: 'changes_count', orderable: false, searchable: false },
                 { data: 'ip_address', name: 'ip_address', defaultContent: '-' },
                 { data: 'description', name: 'description', defaultContent: '-' },

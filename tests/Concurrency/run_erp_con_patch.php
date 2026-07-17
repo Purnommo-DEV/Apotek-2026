@@ -11,7 +11,9 @@ use App\Enums\StockMovementType;
 use App\Enums\TaxClass;
 use App\Models\ApprovalRequest;
 use App\Models\Branch;
+use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
+use App\Models\DatabaseBackup;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\MedicineUnit;
@@ -27,12 +29,14 @@ use App\Models\Warehouse;
 use App\Services\Master\CreditNoteService;
 use App\Services\Master\PurchaseRequestService;
 use App\Services\Master\PurchaseService;
+use App\Services\System\DatabaseBackupService;
 use Database\Seeders\BusinessAdjustmentSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -55,6 +59,7 @@ $report = [
     'integrity' => [],
     'failures' => [],
 ];
+$generatedBackupArtifacts = [];
 
 /** @return array<string, string> */
 function workerEnvironment(string $databaseName): array
@@ -239,6 +244,7 @@ try {
 
     $branch = Branch::factory()->create();
     $warehouse = Warehouse::factory()->create(['branch_id' => $branch->id]);
+    $destinationWarehouse = Warehouse::factory()->create(['branch_id' => $branch->id]);
     $unit = MedicineUnit::factory()->create();
     $medicine = Medicine::factory()->create([
         'medicine_unit_id' => $unit->id,
@@ -316,6 +322,40 @@ try {
     requirePhase($report, $phase, 1000, 1000);
     if ($phase['unique_numbers'] !== 1000) {
         $report['failures'][] = 'Document sequence 1000 contains duplicate numbers.';
+    }
+
+    $phase = executePhase('Document sequence burst 20', $workerPath, $databaseName, $actor, 'sequence', 20, 1, [
+        'type' => 'stress-sequence-burst-20',
+        'date' => now()->toDateString(),
+    ]);
+    requirePhase($report, $phase, 20, 20);
+    if ($phase['unique_numbers'] !== 20) {
+        $report['failures'][] = 'Document sequence burst 20 contains duplicate numbers.';
+    }
+
+    $phase = executePhase('Expense idempotency burst 50', $workerPath, $databaseName, $actor, 'operational_expense_replay', 50, 1, [
+        'idempotency_key' => 'stress-expense-burst-50-single-command',
+        'branch_id' => $branch->id,
+        'transaction_date' => now()->toDateString(),
+        'expense_category' => 'internet',
+        'payment_method' => 'transfer',
+        'amount' => 50000,
+        'reference_number' => 'EXP-STRESS-BURST-050',
+        'notes' => 'Single expense submitted by 50 simultaneous workers.',
+    ]);
+    requirePhase($report, $phase, 50, 50);
+    $expenseBurstCount = DB::table('financial_records')->where('reference_number', 'EXP-STRESS-BURST-050')->count();
+    if ($expenseBurstCount !== 1 || $phase['unique_result_ids'] !== 1) {
+        $report['failures'][] = 'Expense idempotency burst 50 created duplicate financial records.';
+    }
+
+    $phase = executePhase('Document sequence burst 100', $workerPath, $databaseName, $actor, 'sequence', 100, 1, [
+        'type' => 'stress-sequence-burst-100',
+        'date' => now()->toDateString(),
+    ]);
+    requirePhase($report, $phase, 100, 100);
+    if ($phase['unique_numbers'] !== 100) {
+        $report['failures'][] = 'Document sequence burst 100 contains duplicate numbers.';
     }
 
     $saleMedicine = Medicine::factory()->create([
@@ -407,6 +447,7 @@ try {
             'quantity' => 1,
             'unit_id' => $unit->id,
             'reference_number' => 'APPROVAL-ATOMIC',
+            'notes' => 'Uji approval penyesuaian stok secara atomik.',
         ],
     ]);
     $phase = executePhase('Stock approval exact once', $workerPath, $databaseName, $actor, 'stock_approval', 4, 1, [
@@ -637,10 +678,337 @@ try {
     ]);
     requirePhase($report, $phase, 2, 1, 1);
 
+    $invoiceSourcePurchase = $newPurchase('paired-invoice-source', 'PAIRED-INVOICE-SOURCE');
+    $invoiceSourcePurchase = $purchaseService->receive($invoiceSourcePurchase, array_merge(
+        $receiveData($invoiceSourcePurchase),
+        ['idempotency_key' => 'paired-invoice-source-receive']
+    ), $actor);
+    $invoiceSourceReceipt = $invoiceSourcePurchase->goodsReceipts()->latest('id')->firstOrFail();
+    $invoiceSourceItem = $invoiceSourceReceipt->items()->firstOrFail();
+    $pairedReceivePurchase = $newPurchase('paired-receive-invoice', 'PAIRED-RECEIVE-INVOICE');
+    $phase = executePhase('Paired receiving and supplier invoice', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'purchase_receive',
+                'payload' => [
+                    'purchase_order_id' => $pairedReceivePurchase->id,
+                    'key_prefix' => 'paired-receive-invoice-command',
+                    'data' => $receiveData($pairedReceivePurchase),
+                ],
+            ],
+            [
+                'scenario' => 'supplier_invoice_create',
+                'payload' => [
+                    'data' => [
+                        'invoice_number' => 'PAIR-INV-001',
+                        'goods_receipt_id' => $invoiceSourceReceipt->id,
+                        'invoice_date' => now()->toDateString(),
+                        'due_date' => now()->addDays(30)->toDateString(),
+                        'other_cost' => 0,
+                        'notes' => 'Invoice dibuat bersama proses receiving lain.',
+                        'items' => [[
+                            'goods_receipt_item_id' => $invoiceSourceItem->id,
+                            'invoice_quantity' => (float) $invoiceSourceItem->received_quantity,
+                        ]],
+                    ],
+                ],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    if ($pairedReceivePurchase->goodsReceipts()->count() !== 1
+        || DB::table('supplier_invoices')->where('invoice_number', 'PAIR-INV-001')->count() !== 1) {
+        $report['failures'][] = 'Paired receiving and supplier invoice left incomplete documents.';
+    }
+
+    $opnameMedicine = Medicine::factory()->create([
+        'medicine_unit_id' => $unit->id,
+        'base_unit_id' => $unit->id,
+        'purchase_unit_id' => $unit->id,
+        'selling_price' => 10000,
+        'tax_class' => TaxClass::NonTaxable->value,
+        'tax_percent' => 0,
+    ]);
+    $opnameStock = MedicineStock::factory()->create([
+        'branch_id' => $branch->id,
+        'warehouse_id' => $warehouse->id,
+        'medicine_id' => $opnameMedicine->id,
+        'batch_number' => 'PAIRED-SALE-OPNAME',
+        'expired_at' => now()->addYear()->toDateString(),
+        'quantity' => 10,
+    ]);
+    $phase = executePhase('Paired sales and stock opname', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'sale_create',
+                'payload' => [
+                    'key_mode' => 'same',
+                    'idempotency_key' => 'paired-sale-opname-command',
+                    'branch_id' => $branch->id,
+                    'sale_number' => 'PAIR-SALE-OPNAME-001',
+                    'sale_date' => now()->toDateTimeString(),
+                    'transaction_type' => 'non_prescription',
+                    'payment_method' => SalePaymentMethod::Cash->value,
+                    'paid_amount' => 10000,
+                    'notes' => 'Sale bersamaan dengan stock opname batch yang sama.',
+                    'items' => [[
+                        'medicine_id' => $opnameMedicine->id,
+                        'unit_id' => $unit->id,
+                        'quantity' => 1,
+                        'unit_price' => 10000,
+                        'discount_percent' => 0,
+                    ]],
+                ],
+            ],
+            [
+                'scenario' => 'stock_opname',
+                'payload' => [
+                    'data' => [
+                        'idempotency_key' => 'paired-stock-opname-command',
+                        'medicine_stock_id' => $opnameStock->id,
+                        'counted_quantity' => 9,
+                        'unit_id' => $unit->id,
+                        'opname_date' => now()->toDateString(),
+                        'notes' => 'Hitung fisik bersamaan dengan transaksi kasir.',
+                    ],
+                ],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    $pairedOpname = \App\Models\StockOpname::query()->where('notes', 'Hitung fisik bersamaan dengan transaksi kasir.')->firstOrFail();
+    if ((float) $opnameStock->refresh()->quantity !== 9.0
+        || Sale::query()->where('sale_number', 'PAIR-SALE-OPNAME-001')->count() !== 1) {
+        $report['failures'][] = 'Paired sales and stock opname produced a stock mismatch.';
+    }
+    $pendingOpnameApproval = ApprovalRequest::query()
+        ->where('approvable_type', \App\Models\StockOpname::class)
+        ->where('approvable_id', $pairedOpname->id)
+        ->where('status', 'pending')
+        ->first();
+    if ($pendingOpnameApproval instanceof ApprovalRequest) {
+        DB::transaction(function () use ($pendingOpnameApproval, $pairedOpname, $actor): void {
+            $pendingOpnameApproval->forceFill([
+                'status' => 'rejected',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'approval_notes' => 'Snapshot berubah karena sale bersamaan; lakukan recount.',
+            ])->save();
+            $pairedOpname->forceFill([
+                'status' => 'cancelled',
+                'completed_at' => now(),
+            ])->save();
+        });
+        $report['paired_opname_resolution'] = 'stale snapshot rejected and closed for recount';
+    } else {
+        $report['paired_opname_resolution'] = 'sale committed before snapshot; opname completed against quantity 9';
+    }
+
+    $transferMedicine = Medicine::factory()->create([
+        'medicine_unit_id' => $unit->id,
+        'base_unit_id' => $unit->id,
+        'purchase_unit_id' => $unit->id,
+        'selling_price' => 10000,
+        'tax_class' => TaxClass::NonTaxable->value,
+        'tax_percent' => 0,
+    ]);
+    $transferStock = MedicineStock::factory()->create([
+        'branch_id' => $branch->id,
+        'warehouse_id' => $warehouse->id,
+        'medicine_id' => $transferMedicine->id,
+        'batch_number' => 'PAIRED-TRANSFER-SALE',
+        'expired_at' => now()->addYear()->toDateString(),
+        'quantity' => 10,
+    ]);
+    $phase = executePhase('Paired warehouse transfer and sales', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'warehouse_transfer_lifecycle',
+                'payload' => [
+                    'data' => [
+                        'transfer_number' => 'PAIR-TRF-001',
+                        'source_warehouse_id' => $warehouse->id,
+                        'destination_warehouse_id' => $destinationWarehouse->id,
+                        'requested_at' => now()->toDateTimeString(),
+                        'notes' => 'Transfer bersamaan dengan sales.',
+                        'items' => [[
+                            'source_stock_id' => $transferStock->id,
+                            'unit_id' => $unit->id,
+                            'requested_quantity' => 5,
+                            'notes' => 'Lima unit ditransfer.',
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'scenario' => 'sale_create',
+                'payload' => [
+                    'key_mode' => 'same',
+                    'idempotency_key' => 'paired-transfer-sale-command',
+                    'branch_id' => $branch->id,
+                    'sale_number' => 'PAIR-SALE-TRF-001',
+                    'sale_date' => now()->toDateTimeString(),
+                    'transaction_type' => 'non_prescription',
+                    'payment_method' => SalePaymentMethod::Cash->value,
+                    'paid_amount' => 50000,
+                    'notes' => 'Sales bersamaan dengan transfer gudang.',
+                    'items' => [[
+                        'medicine_id' => $transferMedicine->id,
+                        'unit_id' => $unit->id,
+                        'quantity' => 5,
+                        'unit_price' => 10000,
+                        'discount_percent' => 0,
+                    ]],
+                ],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    $destinationQuantity = (float) MedicineStock::query()
+        ->where('warehouse_id', $destinationWarehouse->id)
+        ->where('medicine_id', $transferMedicine->id)
+        ->where('batch_number', 'PAIRED-TRANSFER-SALE')
+        ->sum('quantity');
+    if ((float) $transferStock->refresh()->quantity !== 0.0 || $destinationQuantity !== 5.0) {
+        $report['failures'][] = 'Paired warehouse transfer and sales produced a stock mismatch.';
+    }
+
+    $creditSourcePurchase = $newPurchase('paired-credit-source', 'PAIRED-CREDIT-SOURCE');
+    $creditSourcePurchase = $purchaseService->receive($creditSourcePurchase, array_merge(
+        $receiveData($creditSourcePurchase),
+        ['idempotency_key' => 'paired-credit-source-receive']
+    ), $actor);
+    $creditSourceReceipt = $creditSourcePurchase->goodsReceipts()->latest('id')->firstOrFail();
+    $creditSourceReceiptItem = $creditSourceReceipt->items()->firstOrFail();
+    $creditSourceReturn = app(\App\Services\Master\ReturnOrderService::class)->create([
+        'idempotency_key' => 'paired-credit-source-return',
+        'return_number' => null,
+        'type' => ReturnOrderType::Purchase->value,
+        'purchase_order_id' => $creditSourcePurchase->id,
+        'goods_receipt_id' => $creditSourceReceipt->id,
+        'return_date' => now()->toDateString(),
+        'notes' => 'Credit note source for paired workflow.',
+        'items' => [[
+            'purchase_order_item_id' => $creditSourceReceiptItem->purchase_order_item_id,
+            'goods_receipt_item_id' => $creditSourceReceiptItem->id,
+            'quantity' => 5,
+            'reason_code' => 'wrong_quantity',
+        ]],
+    ], $actor);
+    $creditSourceReturn->forceFill([
+        'status' => ReturnOrderStatus::WaitingCreditNote,
+        'credit_note_amount' => $creditSourceReturn->subtotal,
+        'credit_note_date' => now()->toDateString(),
+    ])->save();
+    $pairedReturnPurchase = $newPurchase('paired-return-create', 'PAIRED-RETURN-CREATE');
+    $pairedReturnPurchase = $purchaseService->receive($pairedReturnPurchase, array_merge(
+        $receiveData($pairedReturnPurchase),
+        ['idempotency_key' => 'paired-return-create-receive']
+    ), $actor);
+    $pairedReturnReceipt = $pairedReturnPurchase->goodsReceipts()->latest('id')->firstOrFail();
+    $pairedReturnItem = $pairedReturnReceipt->items()->firstOrFail();
+    $phase = executePhase('Paired supplier return and credit note', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'supplier_return',
+                'payload' => [
+                    'key_prefix' => 'paired-supplier-return-command',
+                    'data' => [
+                        'return_number' => null,
+                        'type' => ReturnOrderType::Purchase->value,
+                        'purchase_order_id' => $pairedReturnPurchase->id,
+                        'goods_receipt_id' => $pairedReturnReceipt->id,
+                        'return_date' => now()->toDateString(),
+                        'notes' => 'Supplier return dibuat bersama credit note lain.',
+                        'items' => [[
+                            'purchase_order_item_id' => $pairedReturnItem->purchase_order_item_id,
+                            'goods_receipt_item_id' => $pairedReturnItem->id,
+                            'quantity' => 5,
+                            'reason_code' => 'wrong_quantity',
+                        ]],
+                    ],
+                ],
+            ],
+            [
+                'scenario' => 'credit_note_register',
+                'payload' => [
+                    'return_order_id' => $creditSourceReturn->id,
+                    'data' => [
+                        'credit_note_number' => null,
+                        'credit_note_amount' => (float) $creditSourceReturn->subtotal,
+                    ],
+                ],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    if (ReturnOrder::query()->where('goods_receipt_id', $pairedReturnReceipt->id)->count() !== 1
+        || CreditNote::query()->where('return_order_id', $creditSourceReturn->id)->count() !== 1) {
+        $report['failures'][] = 'Paired supplier return and credit note left incomplete documents.';
+    }
+
+    $backupReceivePurchase = $newPurchase('paired-receive-backup', 'PAIRED-RECEIVE-BACKUP');
+    $backupNotes = 'Paired receiving and backup consistency snapshot.';
+    $phase = executePhase('Paired receiving and backup', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'purchase_receive',
+                'payload' => [
+                    'purchase_order_id' => $backupReceivePurchase->id,
+                    'key_prefix' => 'paired-receive-backup-command',
+                    'data' => $receiveData($backupReceivePurchase),
+                ],
+            ],
+            [
+                'scenario' => 'database_backup',
+                'payload' => ['notes' => $backupNotes],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    $pairedBackup = DatabaseBackup::query()->where('notes', 'like', $backupNotes.'%')->latest('id')->firstOrFail();
+    if (! app(DatabaseBackupService::class)->verify($pairedBackup)
+        || $backupReceivePurchase->goodsReceipts()->count() !== 1) {
+        $report['failures'][] = 'Paired receiving and backup did not produce a verified recovery point.';
+    }
+    $generatedBackupArtifacts[] = ['disk' => $pairedBackup->disk, 'path' => $pairedBackup->path];
+    $pairedBackupPath = Storage::disk($pairedBackup->disk)->path($pairedBackup->path);
+
+    $phase = executePhase('Paired restore and active transaction', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'held_read_transaction',
+                'payload' => [
+                    'branch_id' => $branch->id,
+                    'hold_milliseconds' => 2000,
+                ],
+            ],
+            [
+                'scenario' => 'database_restore',
+                'payload' => [
+                    'path' => $pairedBackupPath,
+                    'original_name' => $pairedBackup->file_name,
+                ],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 2);
+    $report['paired_recovery'] = [
+        'backup_verified' => app(DatabaseBackupService::class)->verify($pairedBackup->refresh()),
+        'unfinished_operations' => DB::table('database_recovery_operations')
+            ->whereNotIn('status', ['completed', 'rolled_back'])
+            ->count(),
+    ];
+    if ($report['paired_recovery']['backup_verified'] !== true
+        || $report['paired_recovery']['unfinished_operations'] !== 0) {
+        $report['failures'][] = 'Paired restore and active transaction did not close recovery cleanly.';
+    }
+
     $report['integrity'] = [
         'negative_stock' => DB::table('medicine_stocks')->where('quantity', '<', 0)->count(),
         'movement_arithmetic_mismatch' => DB::table('stock_movements')->whereRaw('ABS((quantity_before + quantity_change) - quantity_after) > 0.0001')->count(),
         'unfinished_idempotency' => DB::table('transaction_idempotencies')->where('status', '!=', 'completed')->count(),
+        'pending_approvals' => DB::table('approval_requests')->where('status', 'pending')->count(),
         'duplicate_purchase_request_number' => DB::query()->fromSub(
             DB::table('purchase_requests')->select('request_number')->groupBy('request_number')->havingRaw('COUNT(*) > 1'),
             'duplicates'
@@ -683,6 +1051,9 @@ try {
     $report['trace'] = $exception->getTraceAsString();
 } finally {
     try {
+        foreach ($generatedBackupArtifacts as $artifact) {
+            Storage::disk($artifact['disk'])->delete($artifact['path']);
+        }
         DB::disconnect('mysql');
         $adminPdo->exec('DROP DATABASE IF EXISTS `'.$databaseName.'`');
         $report['database_dropped'] = true;

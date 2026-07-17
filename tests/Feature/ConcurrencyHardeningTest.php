@@ -166,6 +166,7 @@ class ConcurrencyHardeningTest extends TestCase
             'quantity' => 2,
             'unit_id' => $references['unit']->id,
             'reference_number' => 'ADJ-ATOMIC',
+            'notes' => 'Uji konsistensi identitas stok.',
         ];
         $service = app(StockService::class);
 

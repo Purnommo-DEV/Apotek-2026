@@ -6,28 +6,147 @@
 | --- | --- |
 | Project Name | Enterprise Pharmacy Management System |
 | Project Version | v2.0.0 Production Baseline |
-| Current Phase | ERP-CON-001 CONCURRENCY CERTIFICATION FAIL |
-| Architecture Status | STABLE FOUNDATION / CONCURRENCY CONTROLS REQUIRE REMEDIATION |
+| Current Phase | ERP-OPS-001 OPERATIONAL REMEDIATION FRAMEWORK PASS / EXECUTION PENDING |
+| Architecture Status | STABLE / GOVERNED ACTIVE DATA REMEDIATION REQUIRED |
 | Business Rule Status | PASS / CERTIFIED / UNCHANGED |
-| Regression Status | SERIAL PASS: ERP-CON-001 focused 106/1050; baseline 408/3116 |
-| Documentation Status | ERP-CON-001 COMPLETE / SYNCHRONIZED |
-| UAT Status | ERP-BS-001 V1.1 PASS; ERP-CERT-001 V2 PASS; ERP-OPS-TEST-001 PASS; ERP-CON-001 FAIL |
-| Production Status | **GO-LIVE HOLD / CONCURRENCY REMEDIATION REQUIRED** |
+| Regression Status | FULL PASS: 466 tests / 3799 assertions; ACTIVE DATA CERTIFICATION FAIL |
+| Documentation Status | ERP-OPS-001 COMPLETE / SYNCHRONIZED |
+| UAT Status | ERP-BS-001 V1.1 PASS; ERP-CERT-001 V2 PASS; ERP-OPS-TEST-001 PASS; concurrency remediation PASS |
+| Production Status | **GO-LIVE HOLD / ACTIVE DATA REMEDIATION AND RECERTIFICATION REQUIRED** |
 | Latest EDD | EDD-001 - Master Produk & Pricing Engine |
 | Latest BA | BA-PROC-001 - Enterprise Procurement Command Center |
-| Latest Regression | ERP-CON-001 focused serial: 106 tests, 1050 assertions; full baseline 408/3116 |
-| Latest UAT | ERP-CON-001 - Concurrency, Race Condition, and Transaction Consistency Certification |
-| Latest Documentation Sync | ERP-CON-001 FAIL / GO-LIVE HOLD |
+| Latest Regression | ERP-DATA-001 full regression: 466 tests, 3799 assertions, 0 failure |
+| Latest UAT | ERP-CERT-001 Final Executive Recertification V2 |
+| Latest Documentation Sync | ERP-OPS-001 PASS / ACTIVE DATA REMEDIATION RUNBOOK |
 | Latest Baseline Update | v2.0.0 Production Baseline Approved |
 | 001A Closure Status | CLOSED |
 | 001B Closure Status | CLOSED |
 | 001C Closure Status | CLOSED |
 | 001D Closure Status | CLOSED |
 | 001E Closure Status | CLOSED |
-| Latest Patch | ERP-SEC-001 - Enterprise ERP Security Hardening |
-| Latest Certification | ERP-CON-001 - FAIL / 11 High / 1 Medium / GO-LIVE HOLD |
+| Latest Patch | ERP-BIZ-002 - Enterprise Procurement Financial Consistency Review |
+| Latest Audit | ERP-OPS-001 - Enterprise Operational Remediation and Historical Data Governance |
+| Latest Certification | ERP-DATA-001 - FAIL / NOT CERTIFIED / GO-LIVE HOLD |
 | Latest Value-Added Enhancement | BA-PROC-001 Enterprise Procurement Command Center |
-| Latest Update | 2026-07-14 |
+| Latest Update | 2026-07-16 |
+
+## ERP-OPS-001 Operational Remediation Framework Snapshot
+
+    Framework decision: PASS
+    Active Data Certification: FAIL / NOT CERTIFIED
+    Production decision: GO-LIVE HOLD
+    ERP-DATA open findings covered by runbook: 9 / 9
+    Required operational playbooks documented: 13 / 13
+    Evidence matrix: COMPLETE
+    Decision matrix: COMPLETE
+    RACI matrix: COMPLETE
+    Historical Data Policy: DEFINED / MANAGEMENT ADOPTION REQUIRED
+    Existing capability boundary: DOCUMENTED
+    Settled payment reversal: BLOCKED-CAPABILITY
+    Operational Expense correction: BLOCKED-CAPABILITY
+    Historical remediation audit event: BLOCKED-CAPABILITY
+    Orphan document adoption: BLOCKED-CAPABILITY
+    Historical data mutation: none
+    Source, migration, schema, route, API, workflow, business rule: unchanged
+
+## ERP-DATA-001 Enterprise Active Data Certification Snapshot
+
+    Decision: FAIL / NOT CERTIFIED / GO-LIVE HOLD
+    Active database: apotek_2026_db / MySQL 8.4.9 / REPEATABLE-READ
+    Active population audited: 1369 domain rows
+    Foreign key constraints checked: 298; physical orphan: 0
+    Open Critical / High / Medium finding: 1 / 4 / 4
+    Economic over-settlement: PO-20260715-000002 / Rp222.000
+    Untraceable paid allocation: PO-20260715-000003 / Rp333.000
+    Return/Credit Note historical mismatch: 1 / Rp111.000
+    Active rows missing row-level audit: 6
+    Missing historical audit targets: 18
+    Unregistered storage PDFs: 4
+    Focused regression: 20 passed, 389 assertions, 0 failure
+    Full regression: 466 passed, 3799 assertions, 0 failure
+    Active AuditLog before/after: 1222 / 1222
+    Active database mutation: none
+    Migration, schema, route, controller, API, engine, workflow, business rule: unchanged
+
+## ERP-FIN-001 Enterprise Financial Integrity Review Snapshot
+
+    Decision: FAIL / GO-LIVE HOLD
+    Implementation regression: PASS
+    Production Ready: NO
+    Enterprise Financial Ready: NO
+    Architecture stable: YES
+    Open Critical / High / Medium finding: 1 / 1 / 1
+    Closed implementation finding: 11
+    Accepted Existing Design: 3
+    Focused financial regression: 146 passed, 1616 assertions, 0 failure
+    Full regression: 466 passed, 3795 assertions, 0 failure
+    Duplicate same-source Financial Record: 0
+    Orphan Financial Record: 0
+    Formula mismatch invoice/debt/receivable/CN ledger: 0
+    Untraceable historical Purchase paid allocation: 2
+    Economic Purchase over-settlement: 1 / Rp222.000
+    Financial Record missing AuditLog event: 1
+    Expense correction workflow: OPEN / NOT CERTIFIED
+    Browser desktop/mobile and console: PASS / 0 issue
+    New migration, engine, route, API, controller, database, recognition rule: none
+    Active database mutation during review: none
+
+## ERP-INV-001 Enterprise Inventory Integrity Review Snapshot
+
+    Decision: PASS
+    Enterprise Inventory Ready: YES
+    Architecture stable: YES
+    Open Critical / High / Medium finding: 0 / 0 / 0
+    Closed finding: 6
+    Full regression: 455 passed, 3633 assertions, 0 failure
+    Inventory lifecycle: Goods Receiving through Dashboard PASS
+    Active stock reconciliation: 5 stock rows, 7 movements, 0 mismatch
+    Negative / duplicate identity / orphan movement: 0 / 0 / 0
+    Browser desktop/mobile: Stock and Warehouse Transfer PASS
+    Browser console error: 0
+    Application routes: 442; route file change: none
+    Active database: 69 migrations Ran, 0 pending
+    New migration, engine, API, database, workflow, business rule: none
+    Residual risks: Low, non-blocking
+
+## ERP-PROC-001 Enterprise Procurement Review Snapshot
+
+    Decision: PASS
+    Procurement enterprise ready: YES
+    Architecture stable: YES
+    Open Critical / High / Medium finding: 0 / 0 / 0
+    Closed finding: 4
+    Full regression: 450 passed, 3564 assertions, 0 failure
+    Procurement lifecycle: Supplier through Dashboard PASS
+    Browser desktop/mobile: Goods Receiving and Credit Note PASS
+    Browser console issue: 0
+    Application routes: 442; route file change: none
+    Active database: 69 migrations Ran, 0 pending
+    New migration, engine, API, database, workflow, business rule: none
+    Residual recommendation: Vite bundle-size advisory, Low
+
+## ERP-VAL-001 Master Enterprise Validation Snapshot
+
+    Decision: PASS
+    Production Ready - source baseline: YES
+    Enterprise Ready: YES
+    Architecture Stable: YES
+    Business rule and workflow change: none
+    Full regression: 448 passed, 3513 assertions, 0 failure
+    MySQL concurrency: 12 phases, 1994 attempts, 0 unhandled exception
+    Active database: 109 tables, 69 migrations Ran, 0 pending
+    Referential integrity: 298 FK columns, 0 orphan
+    Core financial/inventory/ledger anomaly: 0
+    Application routes: 439
+    Unexpected public mutation route: 0
+    Protected API missing guard: 0
+    Browser runtime: 9 operational pages nonblank, 0 overflow/error
+    PHP lint: 749 files, 0 failure
+    JavaScript parse: 52 files, 0 failure
+    Vite build: 88 modules PASS
+    Composer advisory / npm vulnerability: 0 / 0
+    New migration, engine, route, API, database, business rule: none
+    Target deployment: mandatory environment and recovery gate
 
 ## ERP-CON-001 Concurrency Certification Snapshot
 
@@ -548,6 +667,10 @@ Feature regression: PASS for Credit Note supplier table search/order/summary, Do
 
 ## Baseline Interpretation
 
+Snapshot setelah bagian ini merupakan histori closure per fase dan tidak
+menggantikan `Current Official Status` atau snapshot ERP-INV-001, ERP-PROC-001,
+dan ERP-VAL-001 di bagian atas.
+
 ## UX-PATCH-001 Closure Snapshot
 
 UX-PATCH-001 is implemented as a presentation-only patch for enterprise user experience, modern UI, usability, and guided interface behavior.
@@ -627,7 +750,13 @@ Post Baseline Enhancement Phase 1 has been implemented as an additive operationa
 
 ## Freeze Statement
 
-Version `v1.3.14` is the official baseline after UX-PATCH-001 Enterprise User Experience, Modern UI, Usability & Guided Interface. New development must not modify this baseline directly without a new approved document:
+Version `v2.0.0` tetap menjadi source baseline setelah
+ERP-VAL-001 Master Enterprise Validation Part 1, ERP-PROC-001 Enterprise
+Procurement Review, dan ERP-INV-001 Enterprise Inventory Integrity Review.
+Production traffic berstatus GO-LIVE HOLD berdasarkan ERP-DATA-001 sampai active
+data remediation dan re-certification lulus. Deployment berikutnya juga tetap
+wajib melewati target-environment gate. Pengembangan berikutnya
+tidak boleh mengubah baseline ini tanpa dokumen yang disetujui:
 
 - EDD for major design or architecture change.
 - BA for business rule or workflow change.

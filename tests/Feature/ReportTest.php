@@ -62,6 +62,8 @@ class ReportTest extends TestCase
 
     public function test_report_summary_returns_operational_totals(): void
     {
+        $this->travelTo('2026-07-01 12:00:00');
+
         $actor = $this->superAdmin();
         $branch = Branch::factory()->create();
         $medicine = Medicine::factory()->create([
@@ -279,6 +281,13 @@ class ReportTest extends TestCase
             'grand_total' => 100000,
             'paid_amount' => 100000,
         ]);
+        SaleItem::factory()->create([
+            'sale_id' => $sale->id,
+            'medicine_id' => $medicine->id,
+            'quantity' => 4,
+            'unit_price' => 25000,
+            'line_total' => 100000,
+        ]);
         $exchangeSale = Sale::factory()->create([
             'branch_id' => $branch->id,
             'patient_id' => $patient->id,
@@ -348,7 +357,9 @@ class ReportTest extends TestCase
             ->assertJsonPath('data.products.0.product_name', 'Produk Lama Report')
             ->assertJsonPath('data.reasons.0.reason', 'Kemasan rusak')
             ->assertJsonPath('data.statuses.4.code', 'completed')
-            ->assertJsonPath('data.exchange.0.return_number', 'RT-CRR-001');
+            ->assertJsonPath('data.statuses.4.label', 'Selesai')
+            ->assertJsonPath('data.exchange.0.return_number', 'RT-CRR-001')
+            ->assertJsonPath('data.exchange.0.settlement_status', 'Selesai');
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -362,7 +373,8 @@ class ReportTest extends TestCase
             ]))
             ->assertOk()
             ->assertJsonPath('data.0.pharmacist_name', 'Apt Report')
-            ->assertJsonPath('data.0.document_status_label', 'Final Documents Ready');
+            ->assertJsonPath('data.0.inspection_status_label', 'Pemeriksaan Selesai')
+            ->assertJsonPath('data.0.document_status_label', 'Dokumen Final Tersedia');
 
         $excelResponse = $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -627,6 +639,198 @@ class ReportTest extends TestCase
             ->assertJsonPath('recordsFiltered', 1)
             ->assertJsonPath('data.0.sale_number', 'SL-MEMBER-001')
             ->assertJsonPath('data.0.customer_type_name', 'Member');
+    }
+
+    public function test_financial_net_sales_respects_customer_type_source_documents(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $member = CustomerType::query()->create([
+            'code' => 'MEMBER-FIN',
+            'name' => 'Member Financial',
+            'default_discount_percent' => 0,
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+        $reseller = CustomerType::query()->create([
+            'code' => 'RESELLER-FIN',
+            'name' => 'Reseller Financial',
+            'default_discount_percent' => 0,
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+        $memberSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'customer_type_id' => $member->id,
+            'sale_number' => 'SL-MEMBER-FIN-001',
+            'sale_date' => '2026-06-29 09:00:00',
+            'grand_total' => 100000,
+            'paid_amount' => 100000,
+            'status' => SaleStatus::Paid,
+        ]);
+        $resellerSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'customer_type_id' => $reseller->id,
+            'sale_number' => 'SL-RESELLER-FIN-001',
+            'sale_date' => '2026-06-29 10:00:00',
+            'grand_total' => 200000,
+            'paid_amount' => 200000,
+            'status' => SaleStatus::Paid,
+        ]);
+        $memberReturn = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_id' => $memberSale->id,
+            'return_number' => 'RT-MEMBER-FIN-001',
+            'type' => ReturnOrderType::Sale,
+            'return_date' => '2026-06-29',
+            'status' => ReturnOrderStatus::Completed,
+            'return_amount' => 20000,
+        ]);
+        $resellerReturn = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_id' => $resellerSale->id,
+            'return_number' => 'RT-RESELLER-FIN-001',
+            'type' => ReturnOrderType::Sale,
+            'return_date' => '2026-06-29',
+            'status' => ReturnOrderStatus::Completed,
+            'return_amount' => 50000,
+        ]);
+
+        $this->financialRecord('FR-MEMBER-SALE', Sale::class, $memberSale->id, $memberSale->sale_number, FinancialRecordType::SalePaid, FinancialRecordDirection::Income, 100000, $branch->id, $actor->id);
+        $this->financialRecord('FR-RESELLER-SALE', Sale::class, $resellerSale->id, $resellerSale->sale_number, FinancialRecordType::SalePaid, FinancialRecordDirection::Income, 200000, $branch->id, $actor->id);
+        $this->financialRecord('FR-MEMBER-RETURN', ReturnOrder::class, $memberReturn->id, $memberReturn->return_number, FinancialRecordType::SaleReturn, FinancialRecordDirection::Reversal, 20000, $branch->id, $actor->id);
+        $this->financialRecord('FR-RESELLER-RETURN', ReturnOrder::class, $resellerReturn->id, $resellerReturn->return_number, FinancialRecordType::SaleReturn, FinancialRecordDirection::Reversal, 50000, $branch->id, $actor->id);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.customer-returns.summary', [
+                'date_from' => '2026-06-01',
+                'date_to' => '2026-06-30',
+                'branch_id' => $branch->id,
+                'customer_type_id' => $member->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('data.net_sales.sales_total', 100000)
+            ->assertJsonPath('data.net_sales.return_total', 20000)
+            ->assertJsonPath('data.net_sales.net_sales_total', 80000)
+            ->assertJsonPath('data.net_sales.source', 'financial_records');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.customer-returns.summary', [
+                'date_from' => '2026-06-01',
+                'date_to' => '2026-06-30',
+                'branch_id' => $branch->id,
+                'customer_type_id' => $reseller->id,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('data.net_sales.sales_total', 200000)
+            ->assertJsonPath('data.net_sales.return_total', 50000)
+            ->assertJsonPath('data.net_sales.net_sales_total', 150000);
+    }
+
+    public function test_product_filter_scopes_sales_returns_and_financial_net_sales(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $selectedMedicine = Medicine::factory()->create(['name' => 'Produk Terpilih']);
+        $otherMedicine = Medicine::factory()->create(['name' => 'Produk Lain']);
+        $selectedSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_number' => 'SL-PRODUCT-FILTER-001',
+            'sale_date' => '2026-06-29 09:00:00',
+            'grand_total' => 100000,
+            'paid_amount' => 100000,
+            'status' => SaleStatus::Paid,
+        ]);
+        $otherSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_number' => 'SL-PRODUCT-FILTER-002',
+            'sale_date' => '2026-06-29 10:00:00',
+            'grand_total' => 200000,
+            'paid_amount' => 200000,
+            'status' => SaleStatus::Paid,
+        ]);
+        SaleItem::factory()->create([
+            'sale_id' => $selectedSale->id,
+            'medicine_id' => $selectedMedicine->id,
+            'line_total' => 100000,
+        ]);
+        SaleItem::factory()->create([
+            'sale_id' => $otherSale->id,
+            'medicine_id' => $otherMedicine->id,
+            'line_total' => 200000,
+        ]);
+        $selectedReturn = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_id' => $selectedSale->id,
+            'return_number' => 'RT-PRODUCT-FILTER-001',
+            'type' => ReturnOrderType::Sale,
+            'return_date' => '2026-06-29',
+            'status' => ReturnOrderStatus::Completed,
+            'return_amount' => 20000,
+        ]);
+        $otherReturn = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_id' => $otherSale->id,
+            'return_number' => 'RT-PRODUCT-FILTER-002',
+            'type' => ReturnOrderType::Sale,
+            'return_date' => '2026-06-29',
+            'status' => ReturnOrderStatus::Completed,
+            'return_amount' => 50000,
+        ]);
+        ReturnOrderItem::factory()->create([
+            'return_order_id' => $selectedReturn->id,
+            'medicine_id' => $selectedMedicine->id,
+            'line_total' => 20000,
+        ]);
+        ReturnOrderItem::factory()->create([
+            'return_order_id' => $otherReturn->id,
+            'medicine_id' => $otherMedicine->id,
+            'line_total' => 50000,
+        ]);
+        $this->financialRecord('FR-PRODUCT-SALE-001', Sale::class, $selectedSale->id, $selectedSale->sale_number, FinancialRecordType::SalePaid, FinancialRecordDirection::Income, 100000, $branch->id, $actor->id);
+        $this->financialRecord('FR-PRODUCT-SALE-002', Sale::class, $otherSale->id, $otherSale->sale_number, FinancialRecordType::SalePaid, FinancialRecordDirection::Income, 200000, $branch->id, $actor->id);
+        $this->financialRecord('FR-PRODUCT-RETURN-001', ReturnOrder::class, $selectedReturn->id, $selectedReturn->return_number, FinancialRecordType::SaleReturn, FinancialRecordDirection::Reversal, 20000, $branch->id, $actor->id);
+        $this->financialRecord('FR-PRODUCT-RETURN-002', ReturnOrder::class, $otherReturn->id, $otherReturn->return_number, FinancialRecordType::SaleReturn, FinancialRecordDirection::Reversal, 50000, $branch->id, $actor->id);
+
+        $filters = [
+            'date_from' => '2026-06-01',
+            'date_to' => '2026-06-30',
+            'branch_id' => $branch->id,
+            'medicine_id' => $selectedMedicine->id,
+        ];
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.summary', $filters))
+            ->assertOk()
+            ->assertJsonPath('data.sales_count', 1)
+            ->assertJsonPath('data.sales_total', 100000)
+            ->assertJsonPath('data.customer_return_count', 1)
+            ->assertJsonPath('data.customer_return_total', 20000)
+            ->assertJsonPath('data.net_sales_total', 80000);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.customer-returns.summary', $filters))
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_customer_return', 1)
+            ->assertJsonPath('data.net_sales.sales_total', 100000)
+            ->assertJsonPath('data.net_sales.return_total', 20000)
+            ->assertJsonPath('data.net_sales.net_sales_total', 80000);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('reports.sales.datatable', [
+                ...$filters,
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.sale_number', 'SL-PRODUCT-FILTER-001');
     }
 
     private function superAdmin(): User

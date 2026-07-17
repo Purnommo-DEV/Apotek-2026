@@ -86,6 +86,7 @@ Swal.fire = function (...args) {
         options.confirmButtonText = options.confirmButtonText || (destructive ? 'Ya, lanjutkan' : 'Konfirmasi');
         options.focusCancel = options.focusCancel ?? destructive;
         options.reverseButtons = options.reverseButtons ?? true;
+        options.footer = options.footer || '<span class="text-xs text-slate-500">Pilih Batal untuk menutup konfirmasi tanpa mengubah data atau status proses.</span>';
         args[0] = options;
     }
 
@@ -233,6 +234,7 @@ function numericOptions(input) {
         allowDecimalPadding: false,
         currencySymbol: '',
         emptyInputBehavior: 'null',
+        overrideMinMaxLimits: 'invalid',
         formatOnPageLoad: true,
         modifyValueOnWheel: false,
         selectOnFocus: false,

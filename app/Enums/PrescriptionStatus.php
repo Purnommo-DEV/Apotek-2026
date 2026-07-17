@@ -12,7 +12,7 @@ enum PrescriptionStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Draft => 'Draft',
+            self::Draft => 'Draf',
             self::PendingVerification => 'Menunggu Verifikasi',
             self::Verified => 'Terverifikasi',
             self::Cancelled => 'Dibatalkan',

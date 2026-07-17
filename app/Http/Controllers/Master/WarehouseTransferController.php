@@ -141,6 +141,10 @@ class WarehouseTransferController extends Controller
      */
     private function payload(WarehouseTransfer $transfer): array
     {
+        $requestedQuantity = round((float) $transfer->items->sum('requested_quantity'), 2);
+        $shippedQuantity = round((float) $transfer->items->sum('shipped_quantity'), 2);
+        $receivedQuantity = round((float) $transfer->items->sum('received_quantity'), 2);
+
         return [
             'id' => $transfer->id,
             'transfer_number' => $transfer->transfer_number,
@@ -158,6 +162,11 @@ class WarehouseTransferController extends Controller
             'received_by_name' => $transfer->receiver?->name,
             'notes' => $transfer->notes,
             'rejection_notes' => $transfer->rejection_notes,
+            'requested_quantity' => $requestedQuantity,
+            'shipped_quantity' => $shippedQuantity,
+            'received_quantity' => $receivedQuantity,
+            'outstanding_to_ship' => max(round($requestedQuantity - $shippedQuantity, 2), 0),
+            'in_transit_quantity' => max(round($shippedQuantity - $receivedQuantity, 2), 0),
             'items' => $transfer->items->map(fn (WarehouseTransferItem $item): array => [
                 'id' => $item->id,
                 'medicine_name' => $item->medicine?->name,
@@ -168,6 +177,8 @@ class WarehouseTransferController extends Controller
                 'requested_quantity' => $item->requested_quantity,
                 'shipped_quantity' => $item->shipped_quantity,
                 'received_quantity' => $item->received_quantity,
+                'outstanding_to_ship' => max(round((float) $item->requested_quantity - (float) $item->shipped_quantity, 2), 0),
+                'in_transit_quantity' => max(round((float) $item->shipped_quantity - (float) $item->received_quantity, 2), 0),
                 'notes' => $item->notes,
             ])->values(),
         ];

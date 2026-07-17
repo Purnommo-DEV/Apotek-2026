@@ -25,8 +25,8 @@ class StoreOperationalExpenseRequest extends FormRequest
             'expense_category' => ['required', Rule::in(array_column(OperationalExpenseCategory::cases(), 'value'))],
             'payment_method' => ['required', Rule::in(['cash', 'transfer', 'qris', 'debit_card', 'credit_card', 'e_wallet'])],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99'],
-            'reference_number' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'reference_number' => ['required', 'string', 'max:100'],
+            'notes' => ['required', 'string', 'max:1000'],
         ];
     }
 

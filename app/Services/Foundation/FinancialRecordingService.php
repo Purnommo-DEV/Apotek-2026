@@ -26,6 +26,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class FinancialRecordingService
 {
@@ -73,7 +74,11 @@ class FinancialRecordingService
             $allocatedAmount = round($cashAmount + $bankAmount, 2);
         }
 
-        $paidAmount = min($allocatedAmount > 0 ? $allocatedAmount : $this->money($purchase->paid_amount), $grandTotal);
+        $creditNoteAmount = min(
+            $this->money($purchase->credit_note_amount ?? 0),
+            max(round($grandTotal - $allocatedAmount, 2), 0)
+        );
+        $paidAmount = min(round($allocatedAmount + $creditNoteAmount, 2), $grandTotal);
         $outstanding = max(round($grandTotal - $paidAmount, 2), 0);
         $paymentStatus = $this->paymentStatus($paidAmount, $grandTotal);
         $accountType = $this->accountTypeForPurchase(
@@ -81,7 +86,8 @@ class FinancialRecordingService
             $paidAmount,
             $outstanding,
             $cashAmount,
-            $bankAmount
+            $bankAmount,
+            $creditNoteAmount
         );
 
         return $this->recordForReference($purchase, FinancialRecordType::PurchaseReceived, [
@@ -113,6 +119,7 @@ class FinancialRecordingService
                 'supplier_invoice_number' => $purchase->supplier_invoice_number,
                 'delivery_note_number' => $purchase->delivery_note_number,
                 'payment_reference_number' => $purchase->payment_reference_number,
+                'credit_note_amount' => $creditNoteAmount,
                 'due_date' => $purchase->due_date?->toDateString(),
                 'admin_fee' => $this->money($purchase->admin_fee ?? 0),
                 'shipping_cost' => $this->money($purchase->shipping_cost ?? 0),
@@ -504,6 +511,23 @@ class FinancialRecordingService
     public function recordOperationalExpense(array $data, User $actor): FinancialRecord
     {
         $actor->authorizeBranch($data['branch_id'] ?? null);
+        $referenceNumber = strtoupper(str_replace(' ', '-', trim((string) ($data['reference_number'] ?? ''))));
+        $notes = trim((string) ($data['notes'] ?? ''));
+
+        if ($referenceNumber === '') {
+            throw ValidationException::withMessages([
+                'reference_number' => 'Nomor dokumen sumber wajib diisi.',
+            ]);
+        }
+
+        if ($notes === '') {
+            throw ValidationException::withMessages([
+                'notes' => 'Catatan atau justifikasi pengeluaran wajib diisi.',
+            ]);
+        }
+
+        $data['reference_number'] = $referenceNumber;
+        $data['notes'] = $notes;
 
         /** @var FinancialRecord $record */
         $record = $this->idempotencyService->execute(
@@ -514,12 +538,28 @@ class FinancialRecordingService
             function () use ($data, $actor): FinancialRecord {
                 $amount = $this->money($data['amount']);
                 $date = Carbon::parse($data['transaction_date'] ?? now());
+                $duplicate = FinancialRecord::query()
+                    ->where('transaction_type', FinancialRecordType::OperationalExpense->value)
+                    ->where('reference_number', $data['reference_number'])
+                    ->when(
+                        ($data['branch_id'] ?? null) === null,
+                        fn (Builder $query): Builder => $query->whereNull('branch_id'),
+                        fn (Builder $query): Builder => $query->where('branch_id', $data['branch_id'])
+                    )
+                    ->lockForUpdate()
+                    ->first(['id']);
+
+                if ($duplicate instanceof FinancialRecord) {
+                    throw ValidationException::withMessages([
+                        'reference_number' => 'Nomor dokumen sumber sudah pernah dicatat sebagai pengeluaran operasional pada cabang ini.',
+                    ]);
+                }
 
                 return FinancialRecord::query()->create([
                     'branch_id' => $data['branch_id'] ?? null,
                     'created_by' => $actor->id,
                     'record_number' => $this->nextRecordNumber($date),
-                    'reference_number' => $data['reference_number'] ?? null,
+                    'reference_number' => $data['reference_number'],
                     'transaction_type' => FinancialRecordType::OperationalExpense,
                     'direction' => FinancialRecordDirection::Expense,
                     'account_type' => $this->accountTypeForMethod($data['payment_method']),
@@ -533,7 +573,7 @@ class FinancialRecordingService
                     'cash_amount' => $this->isCashMethod($data['payment_method']) ? $amount : 0,
                     'bank_amount' => $this->isBankMethod($data['payment_method']) ? $amount : 0,
                     'audit_note' => 'Pengeluaran operasional dicatat manual oleh user.',
-                    'notes' => $data['notes'] ?? null,
+                    'notes' => $data['notes'],
                 ]);
             },
             'reference_number'
@@ -642,6 +682,15 @@ class FinancialRecordingService
             $bankAmount = min($bankAmount, max(round($grandTotal - $cashAmount, 2), 0));
         } elseif ($sale->payment_method === SalePaymentMethod::Cash) {
             $cashAmount = $grandTotal;
+        } elseif ($sale->payment_method === SalePaymentMethod::Credit) {
+            $cashAmount = min($this->money($sale->paid_amount), $grandTotal);
+            if ($cashAmount > 0) {
+                $payments[] = [
+                    'method' => 'credit_down_payment',
+                    'amount' => $cashAmount,
+                    'reference_number' => null,
+                ];
+            }
         } elseif ($sale->payment_method !== SalePaymentMethod::Credit) {
             $bankAmount = $grandTotal;
         }
@@ -649,6 +698,7 @@ class FinancialRecordingService
         $paidAmount = min(round($cashAmount + $bankAmount, 2), $grandTotal);
         $receivableAmount = max(round($grandTotal - $paidAmount, 2), 0);
         $accountType = match (true) {
+            ($cashAmount > 0 || $bankAmount > 0) && $receivableAmount > 0 => FinancialAccountType::Mixed,
             $cashAmount > 0 && $bankAmount > 0 => FinancialAccountType::Mixed,
             $cashAmount > 0 => FinancialAccountType::Cash,
             $bankAmount > 0 => FinancialAccountType::Bank,
@@ -679,8 +729,22 @@ class FinancialRecordingService
         return FinancialPaymentStatus::Partial;
     }
 
-    private function accountTypeForPurchase(string $method, float $paidAmount, float $outstanding, float $cashAmount = 0, float $bankAmount = 0): FinancialAccountType
-    {
+    private function accountTypeForPurchase(
+        string $method,
+        float $paidAmount,
+        float $outstanding,
+        float $cashAmount = 0,
+        float $bankAmount = 0,
+        float $creditNoteAmount = 0
+    ): FinancialAccountType {
+        if ($creditNoteAmount > 0 && ($cashAmount > 0 || $bankAmount > 0)) {
+            return FinancialAccountType::Mixed;
+        }
+
+        if ($creditNoteAmount > 0) {
+            return $outstanding > 0 ? FinancialAccountType::Mixed : FinancialAccountType::None;
+        }
+
         if ($cashAmount > 0 && $bankAmount > 0) {
             return FinancialAccountType::Mixed;
         }

@@ -19,6 +19,7 @@
     const config = window.AnalyticsModule || {};
     const charts = {};
     let filterTimer = null;
+    let summaryRequestSequence = 0;
 
     function money(value) {
         return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
@@ -224,6 +225,8 @@
     }
 
     function loadSummary() {
+        const requestSequence = ++summaryRequestSequence;
+
         $.ajax({
             url: config.summaryUrl,
             method: 'GET',
@@ -239,6 +242,10 @@
             },
             headers: { Accept: 'application/json' },
             success: function (response) {
+                if (requestSequence !== summaryRequestSequence) {
+                    return;
+                }
+
                 const data = response.data;
                 $('[data-card-sales]').text(data.cards.sales_count);
                 $('[data-card-revenue]').text(money(data.cards.revenue_total));

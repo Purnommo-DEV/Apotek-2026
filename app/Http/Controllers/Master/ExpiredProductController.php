@@ -196,7 +196,7 @@ class ExpiredProductController extends Controller
     private function statusLabel(string $status): string
     {
         return match ($status) {
-            'near_expired' => 'Near Expired',
+            'near_expired' => 'Mendekati Kedaluwarsa',
             'expired' => 'Expired',
             default => 'Normal',
         };

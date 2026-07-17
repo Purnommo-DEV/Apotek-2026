@@ -13,6 +13,7 @@ use App\Models\ReturnOrder;
 use App\Models\ReturnOrderItem;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Services\Foundation\InventoryEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -20,7 +21,8 @@ use Illuminate\Support\Collection;
 class AnalyticsService
 {
     public function __construct(
-        private readonly ReportService $reportService
+        private readonly ReportService $reportService,
+        private readonly InventoryEngine $inventoryEngine
     ) {}
 
     /**
@@ -31,15 +33,15 @@ class AnalyticsService
         $fromDate = $from ?: now()->subDays(6)->toDateString();
         $toDate = $to ?: now()->toDateString();
 
-        $salesByDate = $this->salesByDate($fromDate, $toDate, $branchId);
+        $salesByDate = $this->salesByDate($fromDate, $toDate, $branchId, $filters);
         $examinationsByDate = $this->examinationsByDate($fromDate, $toDate, $branchId);
         $patientsByDate = $this->patientsByDate($fromDate, $toDate);
-        $topMedicines = $this->topMedicines($fromDate, $toDate, $branchId);
+        $topMedicines = $this->topMedicines($fromDate, $toDate, $branchId, $filters);
         $topDoctors = $this->topDoctors($fromDate, $toDate, $branchId);
-        $lowStocks = $this->lowStocks($branchId);
-        $expiredStocks = $this->expiredStocks($branchId);
+        $lowStocks = $this->lowStocks($branchId, $filters['medicine_id'] ?? null);
+        $expiredStocks = $this->expiredStocks($branchId, $filters['medicine_id'] ?? null);
         $customerReturns = $this->customerReturnDashboard($fromDate, $toDate, $branchId, $filters);
-        $deliveryException = $this->reportService->deliveryExceptionSummary($fromDate, $toDate, $branchId);
+        $deliveryException = $this->reportService->deliveryExceptionSummary($fromDate, $toDate, $branchId, $filters['medicine_id'] ?? null);
         $cards = [
             'sales_count' => (int) $salesByDate->sum('count'),
             'revenue_total' => round((float) $salesByDate->sum('revenue'), 2),
@@ -130,14 +132,19 @@ class AnalyticsService
         ];
     }
 
-    private function salesByDate(string $from, string $to, ?string $branchId): Collection
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function salesByDate(string $from, string $to, ?string $branchId, array $filters = []): Collection
     {
         return Sale::query()
             ->selectRaw('DATE(sale_date) as label, COUNT(*) as count, COALESCE(SUM(grand_total), 0) as revenue')
             ->where('status', SaleStatus::Paid)
             ->whereDate('sale_date', '>=', $from)
             ->whereDate('sale_date', '<=', $to)
-            ->when($branchId !== null && $branchId !== '', fn ($query) => $query->where('branch_id', $branchId))
+            ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
+            ->when($filters['cashier_id'] ?? null, fn (Builder $query, string $value) => $query->where('cashier_id', $value))
+            ->when($filters['medicine_id'] ?? null, fn (Builder $query, string $value) => $query->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $value)))
             ->groupByRaw('DATE(sale_date)')
             ->orderBy('label')
             ->get();
@@ -674,7 +681,10 @@ class AnalyticsService
         ];
     }
 
-    private function topMedicines(string $from, string $to, ?string $branchId): Collection
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function topMedicines(string $from, string $to, ?string $branchId, array $filters = []): Collection
     {
         return SaleItem::query()
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
@@ -683,7 +693,9 @@ class AnalyticsService
             ->where('sales.status', SaleStatus::Paid)
             ->whereDate('sales.sale_date', '>=', $from)
             ->whereDate('sales.sale_date', '<=', $to)
-            ->when($branchId !== null && $branchId !== '', fn ($query) => $query->where('sales.branch_id', $branchId))
+            ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('sales.branch_id', $branchId))
+            ->when($filters['cashier_id'] ?? null, fn (Builder $query, string $value) => $query->where('sales.cashier_id', $value))
+            ->when($filters['medicine_id'] ?? null, fn (Builder $query, string $value) => $query->where('sale_items.medicine_id', $value))
             ->groupBy('medicines.id', 'medicines.name')
             ->orderByDesc('quantity')
             ->limit(10)
@@ -704,9 +716,9 @@ class AnalyticsService
             ->get();
     }
 
-    private function lowStocks(?string $branchId): Collection
+    private function lowStocks(?string $branchId, mixed $medicineId = null): Collection
     {
-        return MedicineStock::query()
+        $query = MedicineStock::query()
             ->join('medicines', 'medicines.id', '=', 'medicine_stocks.medicine_id')
             ->join('branches', 'branches.id', '=', 'medicine_stocks.branch_id')
             ->selectRaw('medicine_stocks.id, medicines.name as medicine_name, branches.name as branch_name, medicine_stocks.quantity, medicines.minimum_stock, medicine_stocks.expired_at')
@@ -716,13 +728,24 @@ class AnalyticsService
                     ->orWhereDate('medicine_stocks.expired_at', '>=', now()->toDateString());
             })
             ->whereColumn('medicine_stocks.quantity', '<=', 'medicines.minimum_stock')
-            ->when($branchId !== null && $branchId !== '', fn ($query) => $query->where('medicine_stocks.branch_id', $branchId))
+            ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('medicine_stocks.branch_id', $branchId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('medicine_stocks.medicine_id', $medicineId));
+
+        $quarantineWarehouseIds = $this->inventoryEngine->quarantineWarehouseIds();
+        if ($quarantineWarehouseIds !== []) {
+            $query->where(function (Builder $query) use ($quarantineWarehouseIds): void {
+                $query->whereNull('medicine_stocks.warehouse_id')
+                    ->orWhereNotIn('medicine_stocks.warehouse_id', $quarantineWarehouseIds);
+            });
+        }
+
+        return $query
             ->orderBy('medicine_stocks.quantity')
             ->limit(20)
             ->get();
     }
 
-    private function expiredStocks(?string $branchId): Collection
+    private function expiredStocks(?string $branchId, mixed $medicineId = null): Collection
     {
         return MedicineStock::query()
             ->join('medicines', 'medicines.id', '=', 'medicine_stocks.medicine_id')
@@ -730,7 +753,8 @@ class AnalyticsService
             ->selectRaw('medicine_stocks.id, medicines.name as medicine_name, branches.name as branch_name, medicine_stocks.quantity, medicine_stocks.expired_at')
             ->where('medicine_stocks.quantity', '>', 0)
             ->whereDate('medicine_stocks.expired_at', '<', now()->toDateString())
-            ->when($branchId !== null && $branchId !== '', fn ($query) => $query->where('medicine_stocks.branch_id', $branchId))
+            ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('medicine_stocks.branch_id', $branchId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('medicine_stocks.medicine_id', $medicineId))
             ->orderBy('medicine_stocks.expired_at')
             ->limit(20)
             ->get();

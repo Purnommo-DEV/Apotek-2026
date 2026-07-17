@@ -11,9 +11,9 @@ enum AttendanceRecordStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::CheckedIn => 'Check In',
-            self::OnBreak => 'Break',
-            self::CheckedOut => 'Check Out',
+            self::CheckedIn => 'Absen Masuk',
+            self::OnBreak => 'Istirahat',
+            self::CheckedOut => 'Absen Pulang',
         };
     }
 }

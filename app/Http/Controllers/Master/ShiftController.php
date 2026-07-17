@@ -246,7 +246,7 @@ class ShiftController extends Controller
     private function dateTimeValue(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format('d/m/Y H:i');
+            return datetime_id($value);
         }
 
         return '-';

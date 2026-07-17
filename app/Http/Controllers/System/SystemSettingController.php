@@ -88,7 +88,7 @@ class SystemSettingController extends Controller
             'size' => $backup->size,
             'status' => $backup->status,
             'creator' => $backup->creator?->name,
-            'completed_at' => $backup->completed_at?->format('d/m/Y H:i'),
+            'completed_at' => $backup->completed_at ? datetime_id($backup->completed_at) : null,
             'download_url' => route('settings.backups.download', $backup),
         ];
     }

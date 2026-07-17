@@ -66,6 +66,8 @@ class SupplierInvoiceTest extends TestCase
         $this->assertStringContainsString('Qty Invoice berbeda dengan Qty Goods Receiving', $script);
         $this->assertStringContainsString('renderProcurementProgress', $script);
         $this->assertStringContainsString('renderRelatedDocuments', $script);
+        $this->assertStringContainsString('window.App.numeric.number($input)', $script);
+        $this->assertStringContainsString("numericValue($('#si-other-cost'))", $script);
     }
 
     public function test_draft_creation_is_additive_and_does_not_touch_financial_payment_or_stock(): void
@@ -218,6 +220,68 @@ class SupplierInvoiceTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'supplier_invoice.awaiting_payment', 'auditable_id' => $invoice->id]);
     }
 
+    public function test_purchase_settlement_is_allocated_to_invoice_without_duplicate_payment(): void
+    {
+        $actor = $this->superAdmin();
+        $partialReferences = $this->procurement(receivedQuantity: 100);
+        $partialReferences['purchase']->forceFill([
+            'payment_method' => 'transfer',
+            'payment_status' => 'partial',
+            'paid_amount' => 40000,
+            'cash_amount' => 0,
+            'bank_amount' => 40000,
+            'credit_note_amount' => 0,
+        ])->save();
+
+        $partialInvoice = $this->createInvoice($actor, $partialReferences, [
+            'invoice_number' => 'INV-PI-PREPAID-PARTIAL',
+        ]);
+        $this->assertSame('partial', $partialInvoice->payment_status);
+        $this->assertSame('40000.00', $partialInvoice->paid_amount);
+        $this->assertSame('0.00', $partialInvoice->credit_note_amount);
+        $this->assertSame('59900.00', $partialInvoice->outstanding_amount);
+
+        $fullReferences = $this->procurement(receivedQuantity: 100);
+        $fullReferences['purchase']->forceFill([
+            'payment_method' => 'transfer',
+            'payment_status' => 'paid',
+            'paid_amount' => 99900,
+            'cash_amount' => 0,
+            'bank_amount' => 99900,
+            'credit_note_amount' => 0,
+        ])->save();
+        $fullInvoice = $this->createInvoice($actor, $fullReferences, [
+            'invoice_number' => 'INV-PI-PREPAID-FULL',
+        ]);
+
+        $this->assertSame('paid', $fullInvoice->payment_status);
+        $this->assertSame('99900.00', $fullInvoice->paid_amount);
+        $this->assertSame('0.00', $fullInvoice->outstanding_amount);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-invoices.register', $fullInvoice))
+            ->assertOk();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-invoices.verify', $fullInvoice->refresh()))
+            ->assertOk();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-invoices.awaiting-payment', $fullInvoice->refresh()))
+            ->assertOk()
+            ->assertJsonPath('data.status', SupplierInvoiceStatus::Paid->value)
+            ->assertJsonPath('data.payment_status', 'paid')
+            ->assertJsonPath('data.outstanding_amount', 0);
+
+        $this->assertDatabaseCount('supplier_payments', 0);
+        $this->assertDatabaseCount('supplier_debts', 0);
+        $this->assertDatabaseHas('audit_logs', [
+            'event' => 'supplier_invoice.prepaid',
+            'auditable_id' => $fullInvoice->id,
+        ]);
+    }
+
     public function test_draft_can_be_updated_and_active_invoice_can_be_cancelled_with_audit(): void
     {
         $actor = $this->superAdmin();
@@ -246,6 +310,76 @@ class SupplierInvoiceTest extends TestCase
 
         $this->assertDatabaseHas('audit_logs', ['event' => 'supplier_invoice.updated', 'auditable_id' => $invoice->id]);
         $this->assertDatabaseHas('audit_logs', ['event' => 'supplier_invoice.cancelled', 'auditable_id' => $invoice->id]);
+    }
+
+    public function test_older_draft_cannot_redistribute_purchase_settlement_after_later_invoice_exists(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->procurement(receivedQuantity: 50);
+        $references['purchase']->forceFill([
+            'payment_method' => 'transfer',
+            'payment_status' => 'paid',
+            'paid_amount' => 99900,
+            'cash_amount' => 0,
+            'bank_amount' => 99900,
+            'credit_note_amount' => 0,
+        ])->save();
+
+        $firstInvoice = $this->createInvoice($actor, $references, [
+            'invoice_number' => 'INV-PI-ORDER-001',
+        ]);
+        $secondReceipt = GoodsReceipt::query()->create([
+            'purchase_order_id' => $references['purchase']->id,
+            'branch_id' => $references['branch']->id,
+            'supplier_id' => $references['supplier']->id,
+            'receipt_number' => 'GR-PI-ORDER-002',
+            'receipt_date' => now()->toDateString(),
+            'total_ordered_qty' => 100,
+            'total_previous_received_qty' => 50,
+            'total_received_qty' => 50,
+            'total_remaining_qty' => 0,
+            'verification_checklist' => [],
+            'attachments' => [],
+        ]);
+        $secondReceiptItem = GoodsReceiptItem::query()->create([
+            'goods_receipt_id' => $secondReceipt->id,
+            'purchase_order_id' => $references['purchase']->id,
+            'purchase_order_item_id' => $references['purchaseItem']->id,
+            'medicine_id' => $references['medicine']->id,
+            'unit_id' => $references['medicine']->medicine_unit_id,
+            'ordered_quantity' => 100,
+            'previous_received_quantity' => 50,
+            'received_quantity' => 50,
+            'remaining_quantity' => 0,
+            'base_received_quantity' => 50,
+            'conversion_factor' => 1,
+            'batch_number' => 'BATCH-PI-ORDER-002',
+            'expired_at' => now()->addYear()->toDateString(),
+            'item_condition' => 'good',
+        ]);
+        $secondReferences = array_replace($references, [
+            'receipt' => $secondReceipt,
+            'receiptItem' => $secondReceiptItem,
+        ]);
+        $secondInvoice = $this->createInvoice($actor, $secondReferences, [
+            'invoice_number' => 'INV-PI-ORDER-002',
+        ]);
+
+        $this->assertSame('49950.00', $firstInvoice->paid_amount);
+        $this->assertSame('49950.00', $secondInvoice->paid_amount);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->putJson(route('supplier-invoices.update', $firstInvoice), $this->payload($references, [
+                'invoice_number' => 'INV-PI-ORDER-001',
+                'invoice_quantity' => 60,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->assertSame(99900.0, round((float) SupplierInvoice::query()
+            ->where('purchase_order_id', $references['purchase']->id)
+            ->sum('paid_amount'), 2));
     }
 
     public function test_lookup_and_procurement_reconciliation_use_official_invoice_quantity_and_outstanding(): void

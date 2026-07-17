@@ -24,7 +24,7 @@ class StoreWarehouseTransferRequest extends FormRequest
             'requested_at' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.source_stock_id' => ['required', 'integer', Rule::exists('medicine_stocks', 'id')],
+            'items.*.source_stock_id' => ['required', 'integer', 'distinct', Rule::exists('medicine_stocks', 'id')],
             'items.*.unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
             'items.*.requested_quantity' => ['required', 'numeric', 'min:0.01', 'max:999999999999.99'],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],

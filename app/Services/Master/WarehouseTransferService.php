@@ -85,12 +85,22 @@ class WarehouseTransferService
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            $sourceStockIds = [];
+
             foreach ($data['items'] as $index => $item) {
+                $sourceStockId = (int) $item['source_stock_id'];
+                if (isset($sourceStockIds[$sourceStockId])) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.source_stock_id" => 'Batch stok sumber tidak boleh diduplikasi dalam satu transfer.',
+                    ]);
+                }
+                $sourceStockIds[$sourceStockId] = true;
+
                 $stock = MedicineStock::query()
                     ->with('medicine')
                     ->where('warehouse_id', $source->id)
                     ->lockForUpdate()
-                    ->findOrFail($item['source_stock_id']);
+                    ->findOrFail($sourceStockId);
 
                 $unit = $this->unitConversionService->toBase($stock->medicine, $item['requested_quantity'], $item['unit_id'] ?? null, 'stock');
                 $quantity = round((float) $item['requested_quantity'], 2);

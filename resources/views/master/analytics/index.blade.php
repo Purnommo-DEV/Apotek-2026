@@ -139,7 +139,7 @@
         <section class="rounded border border-indigo-100 bg-white p-4 shadow-sm">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-base font-semibold text-indigo-950">Customer Return Executive Dashboard</h2>
+                    <h2 class="text-base font-semibold text-indigo-950">Dashboard Eksekutif Retur Pelanggan</h2>
                     <p class="mt-1 text-sm text-indigo-700">Decision support read-only untuk Customer Return & Exchange.</p>
                 </div>
                 <span class="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700">Rule-Based</span>
@@ -151,12 +151,12 @@
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Exchange Value</p><p class="mt-2 text-xl font-semibold" data-cr-bi-exchange-value>{{ currency(0) }}</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Net Sales Impact</p><p class="mt-2 text-xl font-semibold" data-cr-bi-net-impact>{{ currency(0) }}</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Return Rate</p><p class="mt-2 text-xl font-semibold" data-cr-bi-return-rate>0%</p></section>
-                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Completed</p><p class="mt-2 text-xl font-semibold" data-cr-bi-completed>0</p></section>
-                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Pending</p><p class="mt-2 text-xl font-semibold" data-cr-bi-pending>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Selesai</p><p class="mt-2 text-xl font-semibold" data-cr-bi-completed>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Menunggu</p><p class="mt-2 text-xl font-semibold" data-cr-bi-pending>0</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Rejected</p><p class="mt-2 text-xl font-semibold" data-cr-bi-rejected>0</p></section>
             </div>
             <div class="mt-4 grid gap-4 xl:grid-cols-3">
-                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Customer Return Trend</h3><canvas data-chart-cr-return height="130"></canvas></section>
+                <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Tren Retur Pelanggan</h3><canvas data-chart-cr-return height="130"></canvas></section>
                 <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Exchange Trend</h3><canvas data-chart-cr-exchange height="130"></canvas></section>
                 <section class="rounded border border-gray-200 p-4"><h3 class="mb-3 text-sm font-semibold text-gray-900">Return Value Trend</h3><canvas data-chart-cr-value height="130"></canvas></section>
             </div>

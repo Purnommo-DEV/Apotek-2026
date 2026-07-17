@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Pembelian / Dashboard Procurement')
-@section('page-title', 'Dashboard Procurement')
+@section('breadcrumb', 'Pembelian / Dashboard Pengadaan')
+@section('page-title', 'Dashboard Pengadaan')
 
 @section('content')
     <script>
@@ -151,7 +151,7 @@
             <div class="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.65fr)]">
                 <section class="min-w-0 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="mb-4"><p class="text-xs font-bold uppercase text-indigo-700">Supplier Performance</p><h2 class="mt-1 text-base font-bold text-slate-950">Top Supplier</h2></div>
-                    <div class="overflow-x-auto"><table class="min-w-[760px] w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-3 py-3">Supplier</th><th class="px-3 py-3 text-right">Pembelian</th><th class="px-3 py-3 text-right">Lead Time</th><th class="px-3 py-3 text-right">On Time</th><th class="px-3 py-3 text-right">Return</th><th class="px-3 py-3 text-right">Rating</th></tr></thead><tbody data-proc-suppliers class="divide-y divide-slate-100"></tbody></table></div>
+                    <div class="overflow-x-auto"><table class="min-w-[760px] w-full text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-3 py-3">Supplier</th><th class="px-3 py-3 text-right">Pembelian</th><th class="px-3 py-3 text-right">Waktu Tunggu</th><th class="px-3 py-3 text-right">Tepat Waktu</th><th class="px-3 py-3 text-right">Retur</th><th class="px-3 py-3 text-right">Penilaian</th></tr></thead><tbody data-proc-suppliers class="divide-y divide-slate-100"></tbody></table></div>
                 </section>
                 <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase text-amber-700">Invoice Aging</p><h2 class="mt-1 text-base font-bold text-slate-950">Umur Outstanding</h2><div data-proc-aging class="mt-4 space-y-4"></div></section>
             </div>

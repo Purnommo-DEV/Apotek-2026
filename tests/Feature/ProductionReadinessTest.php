@@ -2,9 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AttendanceRecordStatus;
+use App\Enums\CashSessionStatus;
+use App\Enums\CostReferenceSource;
 use App\Enums\CreditNoteStatus;
+use App\Enums\DocumentRegistryStatus;
+use App\Enums\MedicalExaminationStatus;
+use App\Enums\PrescriptionStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
+use App\Enums\StockMovementType;
+use App\Enums\SupplierReturnReason;
+use App\Enums\TaxClass;
 use App\Models\DatabaseBackup;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
@@ -44,6 +53,20 @@ class ProductionReadinessTest extends TestCase
             ->assertJsonPath('checks.database.status', 'ok')
             ->assertJsonPath('checks.cache.status', 'ok')
             ->assertJsonPath('checks.storage.status', 'ok');
+    }
+
+    public function test_production_environment_template_exposes_business_timezone_and_recovery_tuning(): void
+    {
+        $appConfig = file_get_contents(config_path('app.php'));
+        $environmentTemplate = file_get_contents(base_path('.env.example'));
+
+        $this->assertIsString($appConfig);
+        $this->assertIsString($environmentTemplate);
+        $this->assertStringContainsString("'timezone' => env('APP_TIMEZONE', 'UTC')", $appConfig);
+        $this->assertStringContainsString('APP_TIMEZONE=Asia/Jakarta', $environmentTemplate);
+        $this->assertStringContainsString('RECOVERY_ACTIVE_TRANSACTION_WAIT_SECONDS=30', $environmentTemplate);
+        $this->assertStringContainsString('RECOVERY_ACTIVE_TRANSACTION_POLL_MILLISECONDS=100', $environmentTemplate);
+        $this->assertStringContainsString('RECOVERY_ACTIVE_TRANSACTION_QUIET_MILLISECONDS=500', $environmentTemplate);
     }
 
     public function test_login_endpoint_is_rate_limited(): void
@@ -189,9 +212,82 @@ class ProductionReadinessTest extends TestCase
         $this->assertSame('ordered', PurchaseStatus::Ordered->value);
         $this->assertSame('Dipesan', PurchaseStatus::Ordered->label());
         $this->assertSame('waiting_credit_note', ReturnOrderStatus::WaitingCreditNote->value);
-        $this->assertSame('Menunggu Credit Note', ReturnOrderStatus::WaitingCreditNote->label());
+        $this->assertSame('Menunggu Nota Kredit', ReturnOrderStatus::WaitingCreditNote->label());
         $this->assertSame('expired', CreditNoteStatus::Expired->value);
         $this->assertSame('Kedaluwarsa', CreditNoteStatus::Expired->label());
+    }
+
+    public function test_operational_language_is_consistently_localized_without_changing_internal_values(): void
+    {
+        $expectations = [
+            [AttendanceRecordStatus::CheckedIn, 'checked_in', 'Absen Masuk'],
+            [CashSessionStatus::PendingApproval, 'pending_approval', 'Menunggu Persetujuan'],
+            [CostReferenceSource::PurchaseHistory, 'purchase_history', 'Riwayat Pembelian'],
+            [DocumentRegistryStatus::Published, 'published', 'Diterbitkan'],
+            [MedicalExaminationStatus::Draft, 'draft', 'Draf'],
+            [PrescriptionStatus::Draft, 'draft', 'Draf'],
+            [StockMovementType::SaleVoid, 'sale_void', 'Pembatalan Penjualan'],
+            [SupplierReturnReason::NearExpired, 'near_expired', 'Mendekati Kedaluwarsa'],
+            [TaxClass::Taxable, 'taxable', 'Kena Pajak'],
+        ];
+
+        foreach ($expectations as [$status, $value, $label]) {
+            $this->assertSame($value, $status->value);
+            $this->assertSame($label, $status->label());
+        }
+    }
+
+    public function test_authenticated_navigation_uses_clear_indonesian_business_labels(): void
+    {
+        $user = $this->superAdmin();
+
+        $response = $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('dashboard'))
+            ->assertOk();
+
+        foreach ([
+            'Pengguna',
+            'Surat Pengadaan',
+            'Dashboard Pengadaan',
+            'Pesanan Pembelian (PO)',
+            'Penerimaan Barang',
+            'Faktur Supplier',
+            'Retur Supplier',
+            'Nota Kredit Supplier',
+            'Registri Dokumen',
+            'Hak Akses',
+            'Pengaturan Sistem',
+            'Jejak Audit',
+        ] as $label) {
+            $response->assertSee($label);
+        }
+    }
+
+    public function test_import_workspace_has_accessible_labels_and_operational_guidance(): void
+    {
+        $user = $this->superAdmin();
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('import-export.index'))
+            ->assertOk()
+            ->assertSee('for="import-target"', false)
+            ->assertSee('for="import-file"', false)
+            ->assertSee('aria-describedby="import-file-help"', false)
+            ->assertSee('Data yang tidak valid akan dilaporkan tanpa disembunyikan.');
+    }
+
+    public function test_frontend_safeguards_cover_cancel_consequence_numeric_entry_and_mobile_pos(): void
+    {
+        $script = file_get_contents(resource_path('js/app.js'));
+        $style = file_get_contents(resource_path('css/app.css'));
+
+        $this->assertIsString($script);
+        $this->assertIsString($style);
+        $this->assertStringContainsString("overrideMinMaxLimits: 'invalid'", $script);
+        $this->assertStringContainsString('tanpa mengubah data atau status proses', $script);
+        $this->assertStringContainsString('padding-bottom: calc(13rem + env(safe-area-inset-bottom))', $style);
     }
 
     private function superAdmin(): User

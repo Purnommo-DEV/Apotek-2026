@@ -162,9 +162,10 @@
         addItem();
     }
 
-    function action(id, endpoint, confirmTitle, data) {
+    function action(id, endpoint, confirmTitle, confirmText, data) {
         window.Swal.fire({
             title: confirmTitle,
+            text: confirmText,
             icon: 'warning',
             input: endpoint === 'reject' ? 'textarea' : undefined,
             inputPlaceholder: 'Alasan penolakan',
@@ -249,19 +250,39 @@
                 success: function (response) {
                     const transfer = response.data || {};
                     const items = (transfer.items || []).map(function (item) {
-                        return (item.medicine_name || '-') + ' / ' + (item.batch_number || '-') + ' / request ' + (item.requested_quantity || 0);
+                        return (item.medicine_name || '-') + ' / batch ' + (item.batch_number || '-') +
+                            ' / diminta ' + (item.requested_quantity || 0) +
+                            ' / dikirim ' + (item.shipped_quantity || 0) +
+                            ' / diterima ' + (item.received_quantity || 0) +
+                            ' / in-transit ' + (item.in_transit_quantity || 0);
                     }).join('\n');
                     window.Swal.fire({
                         title: transfer.transfer_number || 'Detail Transfer',
-                        text: items || 'Tidak ada item.',
+                        text: [
+                            (transfer.source_warehouse_name || '-') + ' -> ' + (transfer.destination_warehouse_name || '-'),
+                            'Status: ' + (transfer.status_label || '-'),
+                            'Diminta: ' + (transfer.requested_quantity || 0) +
+                                ' | Dikirim: ' + (transfer.shipped_quantity || 0) +
+                                ' | Diterima: ' + (transfer.received_quantity || 0) +
+                                ' | In-transit: ' + (transfer.in_transit_quantity || 0),
+                            items || 'Tidak ada item.',
+                        ].join('\n'),
                     });
                 },
                 error: function (xhr) { notifyError((xhr.responseJSON || {}).message); },
             });
         });
-        $('#warehouse-transfers-table').on('click', '[data-transfer-approve]', function () { action($(this).data('transfer-approve'), 'approve', 'Approve transfer?'); });
-        $('#warehouse-transfers-table').on('click', '[data-transfer-reject]', function () { action($(this).data('transfer-reject'), 'reject', 'Reject transfer?'); });
-        $('#warehouse-transfers-table').on('click', '[data-transfer-ship]', function () { action($(this).data('transfer-ship'), 'ship', 'Kirim transfer?'); });
-        $('#warehouse-transfers-table').on('click', '[data-transfer-receive]', function () { action($(this).data('transfer-receive'), 'receive', 'Terima transfer?'); });
+        $('#warehouse-transfers-table').on('click', '[data-transfer-approve]', function () {
+            action($(this).data('transfer-approve'), 'approve', 'Setujui transfer gudang?', 'Dokumen akan siap dikirim. Saldo stok belum berubah pada tahap ini.');
+        });
+        $('#warehouse-transfers-table').on('click', '[data-transfer-reject]', function () {
+            action($(this).data('transfer-reject'), 'reject', 'Tolak transfer gudang?', 'Transfer ditutup tanpa mengubah stok. Alasan penolakan wajib dicatat.');
+        });
+        $('#warehouse-transfers-table').on('click', '[data-transfer-ship]', function () {
+            action($(this).data('transfer-ship'), 'ship', 'Kirim stok dari gudang asal?', 'Saldo gudang asal akan berkurang dan kuantitas dicatat sebagai stok in-transit.');
+        });
+        $('#warehouse-transfers-table').on('click', '[data-transfer-receive]', function () {
+            action($(this).data('transfer-receive'), 'receive', 'Terima stok di gudang tujuan?', 'Stok in-transit akan masuk ke gudang tujuan dengan batch dan expired yang sama.');
+        });
     });
 });

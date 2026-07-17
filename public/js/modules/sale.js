@@ -1142,7 +1142,7 @@
         if (window.Swal) {
             window.Swal.fire({
                 icon: 'info',
-                title: 'Transaksi Menunggu Approval',
+                title: 'Transaksi Menunggu Persetujuan',
                 html: '<div class="text-left text-sm">' +
                     '<p><strong>ID Approval:</strong> #' + (approval.id || '-') + '</p>' +
                     '<p><strong>Module:</strong> ' + (approval.module || '-') + '</p>' +
@@ -1301,7 +1301,7 @@
     function confirmVoid(id) {
         window.Swal.fire({
             title: 'Void penjualan?',
-            text: 'Stok dari transaksi ini akan dikembalikan.',
+            html: '<div class="space-y-2 text-left text-sm"><p>Penjualan lunas akan dibatalkan melalui proses void.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Stok dikembalikan ke batch asal setiap item.</li><li>Financial Recording membuat pembalik sesuai mekanisme existing.</li><li>Loyalty point terkait dibalik.</li><li>Audit Trail mencatat alasan void.</li></ul><p>Void tidak menghapus histori transaksi.</p></div>',
             input: 'textarea',
             inputPlaceholder: 'Catatan void',
             icon: 'warning',

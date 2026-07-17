@@ -11,9 +11,9 @@ enum TaxClass: string
     public function label(): string
     {
         return match ($this) {
-            self::Taxable => 'Taxable',
-            self::NonTaxable => 'Non Taxable',
-            self::TaxExempt => 'Tax Exempt',
+            self::Taxable => 'Kena Pajak',
+            self::NonTaxable => 'Tidak Kena Pajak',
+            self::TaxExempt => 'Bebas Pajak',
         };
     }
 

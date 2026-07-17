@@ -9,6 +9,7 @@ use App\Enums\SupplierDebtStatus;
 use App\Models\Branch;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
+use App\Models\PurchaseOrder;
 use App\Models\ReturnOrder;
 use App\Models\Role;
 use App\Models\Supplier;
@@ -45,7 +46,7 @@ class SupplierDebtTest extends TestCase
             ->assertOk();
     }
 
-    public function test_supplier_debt_can_be_created_updated_paid_and_deleted(): void
+    public function test_supplier_debt_can_be_created_updated_paid_and_preserves_settlement_history(): void
     {
         $actor = $this->superAdmin();
         $branch = Branch::factory()->create();
@@ -94,6 +95,17 @@ class SupplierDebtTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->postJson(route('supplier-debts.payments.store', $debt), [
                 'payment_date' => '2026-07-02',
+                'amount' => 100000,
+                'payment_method' => 'transfer',
+                'reference_number' => 'PAY-SUP-001',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reference_number');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-debts.payments.store', $debt), [
+                'payment_date' => '2026-07-02',
                 'amount' => 700000,
                 'payment_method' => 'transfer',
                 'reference_number' => 'PAY-SUP-002',
@@ -107,9 +119,27 @@ class SupplierDebtTest extends TestCase
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->deleteJson(route('supplier-debts.destroy', $debt))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('invoice_number');
+
+        $this->assertDatabaseHas('supplier_debts', ['id' => $debt->id, 'deleted_at' => null]);
+        $this->assertSame(2, $debt->payments()->count());
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-debts.store'), $this->debtPayload($branch, $supplier, [
+                'invoice_number' => 'INV-SUP-UNPAID',
+                'amount' => 100000,
+            ]))
+            ->assertCreated();
+
+        $unpaidDebt = SupplierDebt::query()->where('invoice_number', 'INV-SUP-UNPAID')->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('supplier-debts.destroy', $unpaidDebt))
             ->assertOk();
 
-        $this->assertSoftDeleted('supplier_debts', ['id' => $debt->id]);
+        $this->assertSoftDeleted('supplier_debts', ['id' => $unpaidDebt->id]);
     }
 
     public function test_supplier_debt_rejects_payment_above_remaining_amount(): void
@@ -129,6 +159,47 @@ class SupplierDebtTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('amount');
+    }
+
+    public function test_purchase_linked_supplier_debt_preserves_source_ownership(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $supplier = Supplier::factory()->create();
+        $purchase = PurchaseOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'supplier_id' => $supplier->id,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-debts.store'), $this->debtPayload($branch, $supplier, [
+                'purchase_order_id' => $purchase->id,
+                'invoice_number' => 'INV-SUP-SOURCE',
+            ]))
+            ->assertCreated();
+
+        $debt = SupplierDebt::query()->where('invoice_number', 'INV-SUP-SOURCE')->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->putJson(route('supplier-debts.update', $debt), $this->debtPayload($branch, $supplier, [
+                'purchase_order_id' => null,
+                'invoice_number' => 'INV-SUP-SOURCE',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('purchase_order_id');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('supplier-debts.destroy', $debt))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('invoice_number');
+
+        $this->assertDatabaseHas('supplier_debts', [
+            'id' => $debt->id,
+            'purchase_order_id' => $purchase->id,
+            'deleted_at' => null,
+        ]);
     }
 
     public function test_supplier_debt_can_be_paid_with_supplier_credit_note(): void

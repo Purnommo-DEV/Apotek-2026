@@ -22,6 +22,7 @@ use App\Models\PatientVisit;
 use App\Models\Pharmacist;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\PolicyEngine;
 use App\Services\Master\PrescriptionService;
 use DateTimeInterface;
@@ -33,7 +34,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PrescriptionController extends Controller
 {
-    public function index(PolicyEngine $policyEngine): View
+    public function index(PolicyEngine $policyEngine, InventoryEngine $inventoryEngine): View
     {
         Gate::authorize('viewAny', Prescription::class);
 
@@ -65,7 +66,7 @@ class PrescriptionController extends Controller
                 ->where('status', PharmacistStatus::Active)
                 ->orderBy('name')
                 ->get(['id', 'code', 'name']),
-            'medicines' => $this->prescriptionMedicineOptions(),
+            'medicines' => $this->prescriptionMedicineOptions($inventoryEngine->quarantineWarehouseIds()),
             'stockMinusPolicy' => $policyEngine->stockMinusPolicy(),
         ]);
     }
@@ -222,13 +223,19 @@ class PrescriptionController extends Controller
         return '-';
     }
 
-    private function prescriptionMedicineOptions()
+    /** @param array<int, int> $quarantineWarehouseIds */
+    private function prescriptionMedicineOptions(array $quarantineWarehouseIds)
     {
         return Medicine::query()
             ->with([
                 'unit:id,name,symbol',
                 'stocks' => fn ($query) => $query
                     ->where('quantity', '>', 0)
+                    ->when($quarantineWarehouseIds !== [], function ($query) use ($quarantineWarehouseIds): void {
+                        $query->where(function ($scope) use ($quarantineWarehouseIds): void {
+                            $scope->whereNull('warehouse_id')->orWhereNotIn('warehouse_id', $quarantineWarehouseIds);
+                        });
+                    })
                     ->orderByRaw('expired_at is null')
                     ->orderBy('expired_at')
                     ->orderBy('id'),

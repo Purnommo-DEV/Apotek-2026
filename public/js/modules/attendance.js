@@ -66,9 +66,9 @@
 
     function badge(value) {
         const classes = {
-            'Check In': 'bg-blue-50 text-blue-700 border-blue-200',
-            Break: 'bg-yellow-50 text-yellow-700 border-yellow-200',
-            'Check Out': 'bg-green-50 text-green-700 border-green-200',
+            'Absen Masuk': 'bg-blue-50 text-blue-700 border-blue-200',
+            Istirahat: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+            'Absen Pulang': 'bg-green-50 text-green-700 border-green-200',
             Menunggu: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Disetujui: 'bg-green-50 text-green-700 border-green-200',
             Ditolak: 'bg-red-50 text-red-700 border-red-200',
@@ -94,13 +94,13 @@
     function recordActions(row) {
         const buttons = [];
         if (row.can_start_break) {
-            buttons.push('<button type="button" data-record-break-start="' + row.id + '" class="rounded border border-yellow-200 px-2 py-1 text-xs font-medium text-yellow-700 hover:bg-yellow-50">Break</button>');
+            buttons.push('<button type="button" data-record-break-start="' + row.id + '" class="rounded border border-yellow-200 px-2 py-1 text-xs font-medium text-yellow-700 hover:bg-yellow-50">Mulai Istirahat</button>');
         }
         if (row.can_end_break) {
-            buttons.push('<button type="button" data-record-break-end="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Selesai Break</button>');
+            buttons.push('<button type="button" data-record-break-end="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Selesai Istirahat</button>');
         }
         if (row.can_check_out) {
-            buttons.push('<button type="button" data-record-check-out="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Check Out</button>');
+            buttons.push('<button type="button" data-record-check-out="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Absen Pulang</button>');
         }
         return '<div class="flex flex-wrap gap-2">' + (buttons.join('') || '-') + '</div>';
     }

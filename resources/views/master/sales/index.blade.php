@@ -616,11 +616,11 @@
                     <div class="pos-action-bar-inner">
                         <button type="button" data-sale-hold class="pos-action-button pos-action-button-hold" title="Menahan transaksi secara lokal untuk dilanjutkan kembali">
                             <x-ui.icon name="history" class="size-4" />
-                            <span><strong>Hold</strong><small>Simpan Draft</small></span>
+                            <span><strong>Tahan</strong><small>Simpan Draf</small></span>
                         </button>
                         <button type="button" data-sale-load-hold class="pos-action-button pos-action-button-secondary">
                             <x-ui.icon name="repeat" class="size-4" />
-                            <span>Ambil Hold</span>
+                            <span>Lanjutkan Tertahan</span>
                         </button>
                         <button type="button" data-sale-cancel class="pos-action-button pos-action-button-cancel">
                             <x-ui.icon name="plus" class="size-4 rotate-45" />

@@ -231,6 +231,30 @@ class SupplierPaymentTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'supplier_payment.cancelled', 'auditable_id' => $payment->id]);
     }
 
+    public function test_invoice_cannot_be_cancelled_while_payment_is_active(): void
+    {
+        $actor = $this->superAdmin();
+        $invoice = $this->invoice();
+        $payment = $this->createPayment($actor, $invoice, ['amount' => 30000]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-invoices.cancel', $invoice), ['reason' => 'Tidak boleh melewati pembayaran aktif.'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->assertSame(SupplierInvoiceStatus::AwaitingPayment, $invoice->refresh()->status);
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-payments.cancel', $payment), ['reason' => 'Pembayaran dibatalkan lebih dahulu.'])
+            ->assertOk();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('supplier-invoices.cancel', $invoice->refresh()), ['reason' => 'Dokumen invoice tidak berlaku.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', SupplierInvoiceStatus::Cancelled->value);
+    }
+
     public function test_invoice_supplier_and_purchase_summary_endpoints_are_consistent(): void
     {
         $actor = $this->superAdmin();

@@ -12,9 +12,9 @@ enum CostReferenceSource: string
     public function label(): string
     {
         return match ($this) {
-            self::PurchaseHistory => 'Purchase History',
-            self::OpeningStock => 'Opening Stock',
-            self::Manual => 'Manual',
+            self::PurchaseHistory => 'Riwayat Pembelian',
+            self::OpeningStock => 'Saldo Awal Stok',
+            self::Manual => 'Input Manual',
             self::None => 'Belum Ada',
         };
     }

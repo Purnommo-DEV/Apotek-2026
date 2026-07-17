@@ -201,7 +201,6 @@ class PurchaseOrder extends Model
     public function canBeReceived(): bool
     {
         return in_array($this->status, [
-            PurchaseStatus::Approved,
             PurchaseStatus::Ordered,
             PurchaseStatus::PartiallyReceived,
         ], true);

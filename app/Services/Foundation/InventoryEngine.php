@@ -5,10 +5,12 @@ namespace App\Services\Foundation;
 use App\Enums\StockMovementType;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\ReturnOrderItem;
 use App\Models\StockMovement;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Support\ProductGenericSupport;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,22 +21,25 @@ class InventoryEngine
 
     public function availableForSale(int $branchId, Medicine $medicine): float
     {
-        $stockQuery = MedicineStock::query()
-            ->where('branch_id', $branchId)
-            ->where('medicine_id', $medicine->id)
-            ->where('quantity', '>', 0);
+        return $this->availability($branchId, $medicine)['available'];
+    }
 
-        if ($this->usesExpiry($medicine)) {
-            $stockQuery->whereDate('expired_at', '>=', now()->toDateString());
-        }
-
-        $available = (float) $stockQuery->sum('quantity');
+    /**
+     * @return array{on_hand: float, reserved: float, available: float}
+     */
+    public function availability(int $branchId, Medicine $medicine, ?int $warehouseId = null): array
+    {
+        $onHand = round((float) $this->sellableStockQuery($branchId, $medicine, $warehouseId)->sum('quantity'), 2);
 
         if (! $this->policyEngine->bool('enable_reserved_stock', true)) {
-            return round($available, 2);
+            return [
+                'on_hand' => $onHand,
+                'reserved' => 0.0,
+                'available' => $onHand,
+            ];
         }
 
-        $reserved = (float) StockReservation::query()
+        $reserved = round((float) StockReservation::query()
             ->where('branch_id', $branchId)
             ->where('medicine_id', $medicine->id)
             ->where('status', 'reserved')
@@ -42,9 +47,50 @@ class InventoryEngine
                 $query->whereNull('expires_at')
                     ->orWhere('expires_at', '>', now());
             })
-            ->sum('reserved_quantity');
+            ->sum('reserved_quantity'), 2);
 
-        return max(round($available - $reserved, 2), 0);
+        return [
+            'on_hand' => $onHand,
+            'reserved' => $reserved,
+            'available' => max(round($onHand - $reserved, 2), 0),
+        ];
+    }
+
+    /**
+     * @return Builder<MedicineStock>
+     */
+    public function sellableStockQuery(int $branchId, Medicine $medicine, ?int $warehouseId = null): Builder
+    {
+        $query = MedicineStock::query()
+            ->where('branch_id', $branchId)
+            ->where('medicine_id', $medicine->id)
+            ->where('quantity', '>', 0)
+            ->when($warehouseId !== null, fn (Builder $query): Builder => $query->where('warehouse_id', $warehouseId))
+            ->where(function (Builder $query): void {
+                $query->whereNull('warehouse_id')
+                    ->orWhereNotIn('warehouse_id', ReturnOrderItem::query()
+                        ->select('disposition_warehouse_id')
+                        ->where('disposition', 'quarantined')
+                        ->whereNotNull('disposition_warehouse_id'));
+            });
+
+        if ($this->usesExpiry($medicine)) {
+            $query->whereDate('expired_at', '>=', now()->toDateString());
+        }
+
+        return $query;
+    }
+
+    /** @return array<int, int> */
+    public function quarantineWarehouseIds(): array
+    {
+        return ReturnOrderItem::query()
+            ->where('disposition', 'quarantined')
+            ->whereNotNull('disposition_warehouse_id')
+            ->distinct()
+            ->pluck('disposition_warehouse_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
     }
 
     /**

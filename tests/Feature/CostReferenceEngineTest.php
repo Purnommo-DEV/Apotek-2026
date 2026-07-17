@@ -93,7 +93,7 @@ class CostReferenceEngineTest extends TestCase
 
         $this->assertSame('opening_stock', $openingResponse->json('data.cost_reference.source'));
         $this->assertEquals(18000, $openingResponse->json('data.cost_reference.value'));
-        $this->assertSame('Buka Opening Stock', $openingResponse->json('data.cost_reference.action_label'));
+        $this->assertSame('Buka Saldo Awal Stok', $openingResponse->json('data.cost_reference.action_label'));
 
         $purchase = PurchaseOrder::factory()->create([
             'branch_id' => $branch->id,

@@ -22,6 +22,8 @@
     let lowStocksTable = null;
     let nearExpiryTable = null;
     let registryTable = null;
+    let summaryRequestSequence = 0;
+    let customerReturnSummaryRequestSequence = 0;
 
     function money(value) {
         return window.App?.formatCurrency ? window.App.formatCurrency(value) : String(value || 0);
@@ -94,12 +96,18 @@
     }
 
     function loadSummary() {
+        const requestSequence = ++summaryRequestSequence;
+
         $.ajax({
             url: config.summaryUrl,
             method: 'GET',
             data: filters(),
             headers: { Accept: 'application/json' },
             success: function (response) {
+                if (requestSequence !== summaryRequestSequence) {
+                    return;
+                }
+
                 const data = response.data || {};
                 $('[data-summary-sales-total]').text(money(data.sales_total));
                 $('[data-summary-sales-count]').text((data.sales_count || 0) + ' transaksi');
@@ -131,12 +139,18 @@
             return;
         }
 
+        const requestSequence = ++customerReturnSummaryRequestSequence;
+
         $.ajax({
             url: config.customerReturnSummaryUrl,
             method: 'GET',
             data: filters(),
             headers: { Accept: 'application/json' },
             success: function (response) {
+                if (requestSequence !== customerReturnSummaryRequestSequence) {
+                    return;
+                }
+
                 const data = response.data || {};
                 const summary = data.summary || {};
                 const netSales = data.net_sales || {};
@@ -163,8 +177,8 @@
                     ['Total Exchange', money(summary.total_exchange || 0)],
                     ['Net Sales Impact', money(summary.net_sales_impact || 0)],
                     ['Return Percentage', percent(summary.return_percentage || 0)],
-                    ['Completed Return', summary.completed_return || 0],
-                    ['Pending Return', summary.pending_return || 0],
+                    ['Retur Selesai', summary.completed_return || 0],
+                    ['Retur Menunggu', summary.pending_return || 0],
                 ], function (row) {
                     return cells(row);
                 }, 'Belum ada summary');

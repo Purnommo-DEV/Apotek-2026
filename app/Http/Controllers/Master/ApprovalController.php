@@ -31,9 +31,9 @@ class ApprovalController extends Controller
 
         return view('master.approvals.index', [
             'statuses' => [
-                'pending' => 'Menunggu Approval',
-                'approved' => 'Approved',
-                'rejected' => 'Rejected',
+                'pending' => 'Menunggu Persetujuan',
+                'approved' => 'Disetujui',
+                'rejected' => 'Ditolak',
             ],
             'modules' => [
                 'inventory' => 'Persediaan',
@@ -473,9 +473,9 @@ class ApprovalController extends Controller
     private function statusLabel(string $status): string
     {
         return [
-            'pending' => 'Menunggu Approval',
-            'approved' => 'Approved',
-            'rejected' => 'Rejected',
+            'pending' => 'Menunggu Persetujuan',
+            'approved' => 'Disetujui',
+            'rejected' => 'Ditolak',
         ][$status] ?? str($status)->headline()->toString();
     }
 

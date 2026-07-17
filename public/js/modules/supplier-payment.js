@@ -351,13 +351,13 @@
 
     function runAction(action, id) {
         const copy = {
-            verify: { title: 'Verifikasi pembayaran?', text: 'Data akan dikunci untuk persiapan settlement.', confirm: 'Verifikasi' },
-            settle: { title: 'Catat settlement?', text: 'Pembayaran akan diteruskan ke Supplier Debt dan Financial Recording existing.', confirm: 'Catat Settlement' },
-            cancel: { title: 'Batalkan pembayaran?', text: 'Pembatalan hanya berlaku sebelum settlement.', confirm: 'Batalkan' },
+            verify: { title: 'Verifikasi Pembayaran Supplier?', text: 'Data dikunci untuk persiapan settlement.', html: '<div class="space-y-2 text-left text-sm"><p>Nominal, metode, referensi, dan bukti pembayaran akan dikunci untuk persiapan settlement.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Diverifikasi.</li><li>Invoice, hutang, kas, dan bank belum berubah.</li><li>Audit Trail mencatat verifikasi.</li></ul></div>', confirm: 'Verifikasi' },
+            settle: { title: 'Catat Settlement Pembayaran?', text: 'Pembayaran diterapkan ke invoice dan hutang supplier.', html: '<div class="space-y-2 text-left text-sm"><p>Pembayaran terverifikasi akan diterapkan ke Invoice Supplier melalui Supplier Debt existing.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Outstanding Invoice Supplier dan Hutang Supplier berkurang.</li><li>Financial Recording existing mencatat pembayaran.</li><li>Status menjadi Sebagian Dibayar atau Lunas.</li><li>Settlement tidak dapat dibatalkan dari modul operasional ini.</li></ul><p>Pastikan bukti dan nominal pembayaran sudah benar.</p></div>', confirm: 'Catat Settlement' },
+            cancel: { title: 'Batalkan Pembayaran Supplier?', text: 'Pembatalan hanya berlaku sebelum settlement.', html: '<div class="space-y-2 text-left text-sm"><p>Draf atau pembayaran terverifikasi akan dibatalkan sebelum settlement.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Invoice dan Hutang Supplier tidak berubah.</li><li>Kas, bank, dan Financial Recording tidak berubah.</li><li>Alasan pembatalan disimpan pada Audit Trail.</li></ul></div>', confirm: 'Batalkan' },
         }[action];
         if (!copy) return;
         const request = window.Swal ? window.Swal.fire({
-            icon: action === 'cancel' ? 'warning' : 'question', title: copy.title, text: copy.text,
+            icon: action === 'cancel' ? 'warning' : 'question', title: copy.title, html: copy.html,
             input: action === 'cancel' ? 'textarea' : undefined, inputLabel: action === 'cancel' ? 'Alasan pembatalan' : 'Catatan (opsional)',
             showCancelButton: true, confirmButtonText: copy.confirm, cancelButtonText: 'Kembali',
             inputValidator: action === 'cancel' ? function (value) { return value ? undefined : 'Alasan pembatalan wajib diisi.'; } : undefined,

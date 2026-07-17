@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Laporan / Master Signature')
-@section('page-title', 'Master Signature')
+@section('breadcrumb', 'Laporan / Master Tanda Tangan')
+@section('page-title', 'Master Tanda Tangan')
 
 @section('content')
     <script>

@@ -4195,7 +4195,7 @@ body:has(.pos-mode-workspace) #app-content {
     }
 
     .pos-final-workspace {
-        padding: 0.6rem 0.5rem 10.5rem;
+        padding: 0.6rem 0.5rem calc(13rem + env(safe-area-inset-bottom));
     }
 
     .pos-final-workspace .pos-operation-bar {
@@ -4282,6 +4282,10 @@ body:has(.pos-mode-workspace) #app-content {
 }
 
 @media (max-width: 480px) {
+    .pos-final-workspace {
+        padding-bottom: calc(13rem + env(safe-area-inset-bottom));
+    }
+
     .pos-final-workspace .pos-operation-facts,
     .pos-summary-metrics {
         grid-template-columns: minmax(0, 1fr);

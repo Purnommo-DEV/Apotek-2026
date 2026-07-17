@@ -17,7 +17,7 @@
             <tr>
                 <th>Nomor</th>
                 <th>Supplier</th>
-                <th>Return</th>
+                <th>Retur</th>
                 <th>Invoice</th>
                 <th>Tanggal</th>
                 <th>Expired</th>

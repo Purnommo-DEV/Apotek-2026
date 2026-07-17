@@ -130,7 +130,8 @@ class ReportController extends Controller
             $request->string('date_from')->toString(),
             $request->string('date_to')->toString(),
             $request->string('branch_id')->toString(),
-            $request->string('customer_type_id')->toString()
+            $request->string('customer_type_id')->toString(),
+            $request->string('medicine_id')->toString()
         ))
             ->addColumn('sale_date_label', fn (Sale $sale): string => $this->dateTimeValue($sale->sale_date))
             ->addColumn('branch_name', fn (Sale $sale): string => $sale->branch?->name ?? '-')
@@ -213,13 +214,14 @@ class ReportController extends Controller
     public function exportSales(Request $request, ReportService $reportService): StreamedResponse
     {
         Gate::authorize('permission', 'reports.export');
-        $reportService->recordExport('reports.sales', 'csv', $request->user(), $request->only(['date_from', 'date_to', 'branch_id', 'customer_type_id']));
+        $reportService->recordExport('reports.sales', 'csv', $request->user(), $request->only(['date_from', 'date_to', 'branch_id', 'customer_type_id', 'medicine_id']));
 
         $query = $reportService->salesQuery(
             $request->string('date_from')->toString(),
             $request->string('date_to')->toString(),
             $request->string('branch_id')->toString(),
-            $request->string('customer_type_id')->toString()
+            $request->string('customer_type_id')->toString(),
+            $request->string('medicine_id')->toString()
         );
 
         return response()->streamDownload(function () use ($query): void {
@@ -405,12 +407,12 @@ class ReportController extends Controller
     private function settlementStatusLabel(?string $status): string
     {
         return match ($status) {
-            'pending' => 'Pending',
-            'balanced' => 'Balanced',
-            'additional_payment_required' => 'Additional Payment Required',
-            'refund_difference' => 'Refund Difference',
-            'completed' => 'Completed',
-            'cancelled' => 'Cancelled',
+            'pending' => 'Menunggu Perhitungan',
+            'balanced' => 'Seimbang',
+            'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
+            'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
             default => '-',
         };
     }
@@ -418,9 +420,9 @@ class ReportController extends Controller
     private function inspectionStatusLabel(?string $status): string
     {
         return match ($status) {
-            'waiting_inspection' => 'Waiting Inspection',
-            'inspection_in_progress' => 'Inspection In Progress',
-            'inspection_completed' => 'Inspection Completed',
+            'waiting_inspection' => 'Menunggu Pemeriksaan',
+            'inspection_in_progress' => 'Pemeriksaan Berlangsung',
+            'inspection_completed' => 'Pemeriksaan Selesai',
             default => '-',
         };
     }
@@ -435,10 +437,10 @@ class ReportController extends Controller
         $settlementNote = filled($returnOrder->exchange_settlement_note_number ?? null);
 
         return match (true) {
-            $customerNote && $settlementNote => 'Final Documents Ready',
-            $customerNote => 'Customer Return Note Ready',
-            $settlementNote => 'Exchange Settlement Note Ready',
-            default => 'Pending Document',
+            $customerNote && $settlementNote => 'Dokumen Final Tersedia',
+            $customerNote => 'Nota Customer Return Tersedia',
+            $settlementNote => 'Nota Settlement Exchange Tersedia',
+            default => 'Dokumen Belum Tersedia',
         };
     }
 }

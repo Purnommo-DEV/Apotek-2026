@@ -14,12 +14,12 @@ enum CreditNoteLedgerType: string
     public function label(): string
     {
         return match ($this) {
-            self::Registration => 'Registration',
-            self::Usage => 'Usage',
-            self::Adjustment => 'Adjustment',
-            self::Expired => 'Expired',
-            self::Cancelled => 'Cancelled',
-            self::OpeningBalance => 'Opening Balance',
+            self::Registration => 'Registrasi',
+            self::Usage => 'Pemakaian',
+            self::Adjustment => 'Penyesuaian',
+            self::Expired => 'Kedaluwarsa',
+            self::Cancelled => 'Dibatalkan',
+            self::OpeningBalance => 'Saldo Awal',
         };
     }
 }

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Master\AuditTrailService;
 use App\Services\Master\ReportService;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -44,6 +45,27 @@ class AuditTrailController extends Controller
             ->addColumn('user_name', fn (AuditLog $auditLog): string => $auditLog->user?->name ?? 'System')
             ->addColumn('auditable_label', fn (AuditLog $auditLog): string => $auditLog->auditable_type ? class_basename($auditLog->auditable_type).' #'.$auditLog->auditable_id : '-')
             ->addColumn('changes_count', fn (AuditLog $auditLog): int => count($auditLog->after ?? []))
+            ->filterColumn('auditable_label', function (Builder $query, string $keyword): void {
+                $keyword = trim($keyword);
+
+                if (preg_match('/^(.*?)\s*#\s*(\d+)$/', $keyword, $matches) === 1) {
+                    $model = trim($matches[1]);
+
+                    $query
+                        ->where('auditable_id', (int) $matches[2])
+                        ->when($model !== '', fn (Builder $target) => $target->where('auditable_type', 'like', "%{$model}%"));
+
+                    return;
+                }
+
+                if (ctype_digit($keyword)) {
+                    $query->where('auditable_id', (int) $keyword);
+
+                    return;
+                }
+
+                $query->where('auditable_type', 'like', "%{$keyword}%");
+            })
             ->toJson();
     }
 

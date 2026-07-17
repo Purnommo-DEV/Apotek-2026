@@ -144,7 +144,7 @@
     <main class="statement">
         @empty($pdfMode)
             <div class="no-print" style="margin-bottom: 10px; text-align: right;">
-                <button type="button" onclick="window.print()" style="border: 1px solid #0f766e; background: #0f766e; color: #fff; padding: 7px 12px; border-radius: 4px; font-weight: 700;">Print</button>
+                <button type="button" onclick="window.print()" style="border: 1px solid #0f766e; background: #0f766e; color: #fff; padding: 7px 12px; border-radius: 4px; font-weight: 700;">Cetak</button>
             </div>
         @endempty
 
@@ -158,7 +158,7 @@
                     </td>
                     <td style="width: 38%; border: 0; padding: 0; text-align: right;">
                         <p style="margin: 0;"><strong>Periode:</strong> {{ $statement['period']['label'] }}</p>
-                        <p style="margin: 4px 0 0;"><strong>Generated:</strong> {{ $statement['generated_at'] }}</p>
+                        <p style="margin: 4px 0 0;"><strong>Dibuat:</strong> {{ $statement['generated_at'] }}</p>
                         <p style="margin: 4px 0 0;"><strong>By:</strong> {{ $statement['generated_by'] }}</p>
                     </td>
                 </tr>

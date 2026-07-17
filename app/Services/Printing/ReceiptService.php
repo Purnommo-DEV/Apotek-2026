@@ -1705,12 +1705,12 @@ class ReceiptService
     private function exchangeSettlementStatusLabel(?string $status): string
     {
         return match ($status) {
-            'pending' => 'Pending',
-            'balanced' => 'Balanced',
-            'additional_payment_required' => 'Additional Payment Required',
-            'refund_difference' => 'Refund Difference',
-            'completed' => 'Completed',
-            'cancelled' => 'Cancelled',
+            'pending' => 'Menunggu Perhitungan',
+            'balanced' => 'Seimbang',
+            'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
+            'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
             default => '-',
         };
     }

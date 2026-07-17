@@ -74,6 +74,7 @@
 
     function badge(value) {
         const classes = {
+            Draf: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Draft: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Selesai: 'bg-green-50 text-green-700 border-green-200',
             Dibatalkan: 'bg-gray-50 text-gray-700 border-gray-200',
@@ -222,7 +223,7 @@
     function confirmDelete(id) {
         window.Swal.fire({
             title: 'Batalkan pemeriksaan?',
-            text: 'Draft pemeriksaan akan dibatalkan dan dipindahkan ke arsip.',
+            text: 'Draf pemeriksaan akan dibatalkan dan dipindahkan ke arsip.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Batalkan',

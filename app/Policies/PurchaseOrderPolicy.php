@@ -35,6 +35,12 @@ class PurchaseOrderPolicy
             && $user->canAccessBranch($purchaseOrder->branch_id);
     }
 
+    public function approve(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $user->hasPermission('purchases.approve')
+            && $user->canAccessBranch($purchaseOrder->branch_id);
+    }
+
     public function delete(User $user, PurchaseOrder $purchaseOrder): bool
     {
         return $user->hasPermission('purchases.delete')

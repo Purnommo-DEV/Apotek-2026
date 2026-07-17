@@ -116,7 +116,7 @@ class ExpiredProductMonitoringTest extends TestCase
             ->assertJsonPath('recordsFiltered', 1)
             ->assertJsonPath('data.0.medicine_name', 'Produk Near ED')
             ->assertJsonPath('data.0.status_ed', 'near_expired')
-            ->assertJsonPath('data.0.status_label', 'Near Expired')
+            ->assertJsonPath('data.0.status_label', 'Mendekati Kedaluwarsa')
             ->assertJsonPath('data.0.supplier_name', 'PT Supplier Near ED')
             ->assertJsonPath('data.0.return_status', 'Retur Tidak Tersedia');
 

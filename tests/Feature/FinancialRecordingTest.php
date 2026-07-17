@@ -12,6 +12,7 @@ use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
 use App\Enums\SalePaymentMethod;
+use App\Enums\SaleStatus;
 use App\Enums\SupplierDebtStatus;
 use App\Enums\TaxClass;
 use App\Models\Branch;
@@ -82,6 +83,77 @@ class FinancialRecordingTest extends TestCase
             ->getJson(route('financial-records.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
             ->assertOk()
             ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+    }
+
+    public function test_operational_expense_requires_source_and_prevents_duplicate_posting(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $payload = [
+            'idempotency_key' => 'EXPENSE-FIN-001',
+            'branch_id' => $branch->id,
+            'transaction_date' => '2026-07-03',
+            'expense_category' => 'electricity',
+            'payment_method' => 'transfer',
+            'amount' => 175000,
+            'reference_number' => 'PLN-SOURCE-001',
+            'notes' => 'Tagihan listrik berdasarkan invoice PLN.',
+        ];
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('financial-records.operational-expenses.store'), collect($payload)->except(['reference_number', 'notes'])->all())
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reference_number', 'notes']);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('financial-records.operational-expenses.store'), $payload)
+            ->assertCreated();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('financial-records.operational-expenses.store'), $payload)
+            ->assertCreated();
+
+        $this->assertSame(1, FinancialRecord::query()
+            ->where('transaction_type', FinancialRecordType::OperationalExpense->value)
+            ->where('branch_id', $branch->id)
+            ->where('reference_number', 'PLN-SOURCE-001')
+            ->count());
+        $this->assertDatabaseHas('financial_records', [
+            'created_by' => $actor->id,
+            'reference_number' => 'PLN-SOURCE-001',
+            'notes' => 'Tagihan listrik berdasarkan invoice PLN.',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('financial-records.operational-expenses.store'), array_replace($payload, [
+                'idempotency_key' => 'EXPENSE-FIN-002',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reference_number');
+    }
+
+    public function test_credit_purchase_rejects_untraceable_paid_amount(): void
+    {
+        $actor = $this->superAdmin();
+        $refs = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($refs, [
+                'purchase_number' => 'PO-FIN-UNTRACEABLE',
+                'payment_method' => 'credit',
+                'paid_amount' => 5000,
+                'cash_amount' => 0,
+                'bank_amount' => 0,
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('paid_amount');
+
+        $this->assertDatabaseMissing('purchase_orders', ['purchase_number' => 'PO-FIN-UNTRACEABLE']);
     }
 
     public function test_purchase_financial_record_is_created_only_after_receive(): void
@@ -276,8 +348,91 @@ class FinancialRecordingTest extends TestCase
         ]);
     }
 
+    public function test_credit_sale_down_payment_reconciles_receivable_and_void_lifecycle(): void
+    {
+        $actor = $this->superAdmin();
+        $refs = $this->references();
+        MedicineStock::factory()->create([
+            'branch_id' => $refs['branch']->id,
+            'medicine_id' => $refs['medicine']->id,
+            'quantity' => 10,
+            'expired_at' => now()->addYear()->toDateString(),
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($refs, [
+                'sale_number' => 'SL-CREDIT-DP-001',
+                'payment_method' => SalePaymentMethod::Credit->value,
+                'paid_amount' => 5000,
+            ]))
+            ->assertCreated();
+
+        $sale = Sale::query()->where('sale_number', 'SL-CREDIT-DP-001')->firstOrFail();
+        $receivable = PatientReceivable::query()->where('sale_id', $sale->id)->firstOrFail();
+        $this->assertSame('15000.00', $receivable->amount);
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => Sale::class,
+            'reference_id' => $sale->id,
+            'transaction_type' => FinancialRecordType::SalePaid->value,
+            'direction' => FinancialRecordDirection::Receivable->value,
+            'account_type' => FinancialAccountType::Mixed->value,
+            'payment_status' => FinancialPaymentStatus::Partial->value,
+            'grand_total' => 20000,
+            'paid_amount' => 5000,
+            'cash_amount' => 5000,
+            'receivable_amount' => 15000,
+            'outstanding_amount' => 15000,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('sales.destroy', $sale), ['void_notes' => 'Batal sebelum piutang menerima pembayaran.'])
+            ->assertOk();
+
+        $this->assertSoftDeleted('patient_receivables', ['id' => $receivable->id]);
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => Sale::class,
+            'reference_id' => $sale->id,
+            'transaction_type' => FinancialRecordType::SalePaid->value,
+            'status' => FinancialRecordStatus::Voided->value,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('sales.store'), $this->salePayload($refs, [
+                'sale_number' => 'SL-CREDIT-DP-002',
+                'payment_method' => SalePaymentMethod::Credit->value,
+                'paid_amount' => 5000,
+            ]))
+            ->assertCreated();
+
+        $paidSale = Sale::query()->where('sale_number', 'SL-CREDIT-DP-002')->firstOrFail();
+        $paidReceivable = PatientReceivable::query()->where('sale_id', $paidSale->id)->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('patient-receivables.payments.store', $paidReceivable), [
+                'payment_date' => '2026-07-03',
+                'amount' => 1000,
+                'payment_method' => 'cash',
+                'reference_number' => 'AR-DP-PAY-001',
+            ])
+            ->assertCreated();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('sales.destroy', $paidSale), ['void_notes' => 'Tidak boleh tanpa refund.'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('void_notes');
+
+        $this->assertSame(SaleStatus::Paid, $paidSale->refresh()->status);
+        $this->assertDatabaseHas('patient_receivables', ['id' => $paidReceivable->id, 'deleted_at' => null]);
+    }
+
     public function test_manual_supplier_debt_and_patient_receivable_records_are_updated_not_duplicated(): void
     {
+        $this->travelTo('2026-07-01 12:00:00');
+
         $actor = $this->superAdmin();
         $branch = Branch::factory()->create();
         $supplier = Supplier::factory()->create();

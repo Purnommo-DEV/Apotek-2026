@@ -32,7 +32,7 @@ class CustomerTypeTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('customer-types.index'))
             ->assertOk()
-            ->assertSee('Customer Type');
+            ->assertSee('Jenis Pelanggan');
     }
 
     public function test_customer_type_can_be_created_and_listed(): void

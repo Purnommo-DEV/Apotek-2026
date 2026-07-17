@@ -48,9 +48,9 @@
 
     function badge(value) {
         const classes = {
-            'Menunggu Approval': 'bg-amber-50 text-amber-700 border-amber-200',
-            Approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
+            'Menunggu Persetujuan': 'bg-amber-50 text-amber-700 border-amber-200',
+            Disetujui: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            Ditolak: 'bg-rose-50 text-rose-700 border-rose-200',
         }[value] || 'bg-slate-50 text-slate-700 border-slate-200';
 
         return '<span class="inline-flex rounded border px-2 py-1 text-xs font-semibold ' + classes + '">' + escape(value || '-') + '</span>';
@@ -160,12 +160,13 @@
         const isApprove = action === 'approve';
 
         window.Swal.fire({
-            title: isApprove ? 'Approve request?' : 'Reject request?',
+            title: isApprove ? 'Setujui Permintaan?' : 'Tolak Permintaan?',
+            html: '<div class="space-y-2 text-left text-sm"><p>' + (isApprove ? 'Permintaan akan dilanjutkan ke aksi business yang menunggu persetujuan.' : 'Permintaan akan dihentikan dan aksi business tidak dijalankan.') + '</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status approval diperbarui.</li><li>Service pemilik modul tetap memvalidasi aturan sebelum eksekusi.</li><li>Keputusan dan catatan disimpan pada Audit Trail.</li></ul></div>',
             input: 'textarea',
             inputLabel: 'Catatan Approval',
             inputPlaceholder: 'Tulis catatan singkat...',
             showCancelButton: true,
-            confirmButtonText: isApprove ? 'Approve' : 'Reject',
+            confirmButtonText: isApprove ? 'Setujui' : 'Tolak',
             cancelButtonText: 'Batal',
             confirmButtonColor: isApprove ? '#059669' : '#e11d48',
             showLoaderOnConfirm: true,

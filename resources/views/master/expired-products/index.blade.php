@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Farmasi / Monitoring ED')
-@section('page-title', 'Monitoring Expired Date')
+@section('breadcrumb', 'Farmasi / Monitoring Kedaluwarsa')
+@section('page-title', 'Monitoring Kedaluwarsa')
 
 @section('content')
     <script>
@@ -16,7 +16,7 @@
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-base font-semibold text-gray-900">Monitoring Expired Date</h2>
-                <p class="mt-1 text-sm text-gray-500">Ambang Near Expired saat ini: <span class="font-semibold text-amber-700" data-ed-threshold>{{ $nearExpiredDays }}</span> hari.</p>
+                <p class="mt-1 text-sm text-gray-500">Ambang mendekati kedaluwarsa saat ini: <span class="font-semibold text-amber-700" data-ed-threshold>{{ $nearExpiredDays }}</span> hari.</p>
             </div>
 
             @can('permission', 'settings.view')
@@ -34,7 +34,7 @@
             </div>
 
             <div class="rounded border border-amber-100 bg-gradient-to-br from-amber-400 to-amber-600 p-4 text-white shadow-sm">
-                <p class="text-xs font-bold uppercase tracking-wide text-amber-50">Near Expired</p>
+                <p class="text-xs font-bold uppercase tracking-wide text-amber-50">Mendekati Kedaluwarsa</p>
                 <p class="mt-3 text-3xl font-extrabold" data-ed-summary-near>0</p>
                 <p class="mt-1 text-sm font-medium text-amber-50">Perlu prioritas</p>
             </div>
@@ -95,7 +95,7 @@
                     <select id="ed-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
                         <option value="">Semua</option>
                         <option value="normal">Normal</option>
-                        <option value="near_expired">Near Expired</option>
+                        <option value="near_expired">Mendekati Kedaluwarsa</option>
                         <option value="expired">Expired</option>
                     </select>
                 </div>

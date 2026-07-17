@@ -6,6 +6,7 @@ use App\Enums\CashSessionStatus;
 use App\Enums\MedicineStatus;
 use App\Enums\PrescriptionStatus;
 use App\Enums\ProductType;
+use App\Enums\ReturnOrderStatus;
 use App\Enums\SalePaymentMethod;
 use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
@@ -13,6 +14,7 @@ use App\Models\ApprovalRequest;
 use App\Models\CashSession;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
+use App\Models\PatientReceivable;
 use App\Models\Prescription;
 use App\Models\Sale;
 use App\Models\SalePayment;
@@ -180,6 +182,12 @@ class SaleService
                     ]);
                 }
 
+                if ($paymentMethod === SalePaymentMethod::Credit && $paidAmount > $totals['grand_total']) {
+                    throw ValidationException::withMessages([
+                        'paid_amount' => 'Uang muka penjualan kredit tidak boleh lebih besar dari total penjualan.',
+                    ]);
+                }
+
                 $sale->fill([
                     'promotion_id' => $promotionResult['promotion']?->id,
                     'subtotal' => $totals['subtotal'],
@@ -340,6 +348,8 @@ class SaleService
             ]);
         }
 
+        $this->ensureSaleHasNoActiveReturn($sale);
+
         return DB::transaction(function () use ($sale, $data, $actor): Sale {
             $sale = Sale::query()
                 ->with(['items'])
@@ -351,6 +361,9 @@ class SaleService
                     'void_notes' => 'Hanya penjualan lunas yang bisa dibatalkan.',
                 ]);
             }
+
+            $this->ensureSaleHasNoActiveReturn($sale);
+            $this->removeUnpaidSaleReceivablesForVoid($sale);
 
             foreach ($sale->items as $item) {
                 if ($item->medicine_stock_id === null) {
@@ -388,6 +401,40 @@ class SaleService
 
             return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
         });
+    }
+
+    private function ensureSaleHasNoActiveReturn(Sale $sale): void
+    {
+        $hasActiveReturn = $sale->returnOrders()
+            ->whereNotIn('status', [
+                ReturnOrderStatus::Rejected->value,
+                ReturnOrderStatus::Cancelled->value,
+            ])
+            ->exists();
+
+        if ($hasActiveReturn) {
+            throw ValidationException::withMessages([
+                'void_notes' => 'Penjualan yang sudah memiliki Customer Return aktif atau selesai tidak dapat dibatalkan karena stok retur telah diproses terpisah.',
+            ]);
+        }
+    }
+
+    private function removeUnpaidSaleReceivablesForVoid(Sale $sale): void
+    {
+        $receivables = PatientReceivable::query()
+            ->where('sale_id', $sale->id)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($receivables as $receivable) {
+            if ($receivable->payments()->exists()) {
+                throw ValidationException::withMessages([
+                    'void_notes' => 'Penjualan kredit yang piutangnya sudah menerima pembayaran tidak dapat dibatalkan tanpa proses refund atau reversal pembayaran.',
+                ]);
+            }
+
+            $receivable->delete();
+        }
     }
 
     private function cashSession(mixed $cashSessionId, int $branchId): ?CashSession
@@ -486,16 +533,8 @@ class SaleService
             $this->validatePrescriptionPolicy($medicine, $sale, $actor, $approvalContext, $index);
             $this->validateStockPolicy($branchId, $medicine, (float) $unit['base_quantity'], (float) $unit['conversion_factor'], $actor, $approvalContext, $index);
 
-            $stockQuery = MedicineStock::query()
-                ->where('branch_id', $branchId)
-                ->where('medicine_id', $medicine->id)
-                ->where('quantity', '>', 0);
-
-            if ($this->inventoryEngine->usesExpiry($medicine)) {
-                $stockQuery->whereDate('expired_at', '>=', now()->toDateString());
-            }
-
-            $stocks = $stockQuery
+            $stocks = $this->inventoryEngine
+                ->sellableStockQuery($branchId, $medicine)
                 ->orderBy('expired_at')
                 ->orderByRaw('received_at is null')
                 ->orderBy('received_at')
@@ -918,6 +957,10 @@ class SaleService
             return $grandTotal;
         }
 
+        if ($paymentMethod === SalePaymentMethod::Credit) {
+            return min($paidAmount, $grandTotal);
+        }
+
         if ($paymentMethod !== SalePaymentMethod::Mixed) {
             return 0;
         }
@@ -932,12 +975,16 @@ class SaleService
 
     private function cashExpectedAmountForSale(Sale $sale): float
     {
-        if (! in_array($sale->payment_method, [SalePaymentMethod::Cash, SalePaymentMethod::Mixed], true)) {
+        if (! in_array($sale->payment_method, [SalePaymentMethod::Cash, SalePaymentMethod::Mixed, SalePaymentMethod::Credit], true)) {
             return 0;
         }
 
         if ($sale->payment_method === SalePaymentMethod::Cash) {
             return (float) $sale->grand_total;
+        }
+
+        if ($sale->payment_method === SalePaymentMethod::Credit) {
+            return min((float) $sale->paid_amount, (float) $sale->grand_total);
         }
 
         /** @var Collection<int, SalePayment> $payments */

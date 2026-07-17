@@ -13,11 +13,11 @@ enum DocumentRegistryStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Generated => 'Generated',
-            self::Published => 'Published',
-            self::Archived => 'Archived',
-            self::Superseded => 'Superseded',
-            self::Voided => 'Voided',
+            self::Generated => 'Dibuat',
+            self::Published => 'Diterbitkan',
+            self::Archived => 'Diarsipkan',
+            self::Superseded => 'Digantikan',
+            self::Voided => 'Dibatalkan',
         };
     }
 }

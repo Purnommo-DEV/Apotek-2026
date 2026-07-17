@@ -140,11 +140,22 @@
     function renderMovementType(value) {
         const palette = value === 'Penyesuaian Keluar' || value === 'Penjualan' || value === 'Transfer Keluar'
             ? 'red'
-            : value === 'Stock Opname'
+            : value === 'Stok Opname'
                 ? 'blue'
                 : 'green';
 
         return badge(value, palette);
+    }
+
+    function renderAvailability(_data, _type, row) {
+        const palette = {
+            sellable: 'green',
+            quarantine: 'yellow',
+            expired: 'red',
+            empty: 'gray',
+        }[row.availability_status] || 'gray';
+
+        return badge(row.availability_status_label || '-', palette);
     }
 
     function renderChange(_data, _type, row) {
@@ -205,6 +216,7 @@
             order: [],
             columns: [
                 { data: 'branch_name', name: 'branch.name', orderable: false },
+                { data: 'warehouse_name', name: 'warehouse.name', orderable: false },
                 { data: 'medicine_barcode', name: 'medicine.barcode', orderable: false },
                 { data: 'medicine_name', name: 'medicine.name', orderable: false },
                 { data: 'batch_number', name: 'batch_number' },
@@ -215,6 +227,7 @@
                 { data: 'unit_symbol', name: 'medicine.unit.symbol', orderable: false, searchable: false },
                 { data: 'stock_status_label', name: 'quantity', orderable: false, searchable: false, render: renderStockStatus },
                 { data: 'expiry_status_label', name: 'expired_at', orderable: false, searchable: false, render: renderExpiryStatus },
+                { data: 'availability_status_label', orderable: false, searchable: false, render: renderAvailability },
                 { data: null, orderable: false, searchable: false, render: function (_data, _type, row) { return renderActions(row); } },
             ],
             language: dataTableLanguage('Belum ada saldo stok.'),
@@ -237,6 +250,7 @@
             columns: [
                 { data: 'movement_at_label', name: 'movement_at' },
                 { data: 'branch_name', name: 'branch.name', orderable: false },
+                { data: 'warehouse_name', name: 'warehouse.name', orderable: false },
                 { data: 'medicine_barcode', name: 'medicine.barcode', orderable: false },
                 { data: 'medicine_name', name: 'medicine.name', orderable: false },
                 { data: 'batch_number', name: 'batch_number' },
@@ -293,6 +307,26 @@
     function submitAdjustmentForm(event) {
         event.preventDefault();
         clearErrors($adjustmentForm);
+
+        const movementType = $adjustmentForm.find('[name="movement_type"] option:selected').text().trim();
+        const reference = String($adjustmentForm.find('[name="reference_number"]').val() || '-');
+        const quantity = formatNumberValue(numericValue($adjustmentForm.find('[name="quantity"]')));
+
+        window.Swal.fire({
+            title: 'Konfirmasi penyesuaian stok?',
+            text: movementType + ' sebesar ' + quantity + ' akan dicatat dengan referensi ' + reference + '. Mutasi tidak dapat dihapus dari riwayat ledger.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, proses',
+            cancelButtonText: 'Periksa kembali',
+        }).then(function (result) {
+            if (result.isConfirmed) {
+                performAdjustmentSubmit();
+            }
+        });
+    }
+
+    function performAdjustmentSubmit() {
         setLoading($adjustmentForm, true);
 
         $.ajax({
@@ -338,7 +372,7 @@
             $opnameForm.find('[name="counted_quantity"]').val(row.quantity || 0);
         }
         $opnameForm.data('system-quantity', Number(row.quantity || 0));
-        $('[data-stock-opname-summary]').text(row.branch_name + ' | ' + row.medicine_name + ' | Batch ' + row.batch_number + ' | Exp ' + row.expired_at_label);
+        $('[data-stock-opname-summary]').text(row.branch_name + ' | ' + row.warehouse_name + ' | ' + row.medicine_name + ' | Batch ' + row.batch_number + ' | Exp ' + row.expired_at_label);
         $('[data-stock-opname-system]').text(row.quantity_label + ' ' + (row.unit_symbol || ''));
         updateOpnamePreview();
         $opnameModal.removeClass('hidden').addClass('flex');
@@ -363,6 +397,26 @@
     function submitOpnameForm(event) {
         event.preventDefault();
         clearErrors($opnameForm);
+
+        const systemQuantity = Number($opnameForm.data('system-quantity') || 0);
+        const countedQuantity = numericValue($opnameForm.find('[name="counted_quantity"]'));
+        const difference = Number((countedQuantity - systemQuantity).toFixed(2));
+
+        window.Swal.fire({
+            title: 'Simpan hasil stok opname?',
+            text: 'Selisih ' + formatNumberValue(difference) + ' akan dicatat. Jika ada selisih, perubahan saldo menunggu persetujuan dan snapshot lama ditolak bila ledger sudah berubah.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, simpan hasil',
+            cancelButtonText: 'Periksa kembali',
+        }).then(function (result) {
+            if (result.isConfirmed) {
+                performOpnameSubmit();
+            }
+        });
+    }
+
+    function performOpnameSubmit() {
         setLoading($opnameForm, true);
 
         $.ajax({
@@ -412,6 +466,7 @@
 
     function showDetail(stock) {
         $('[data-stock-detail-branch]').text([stock.branch_code, stock.branch_name].filter(Boolean).join(' - ') || '-');
+        $('[data-stock-detail-warehouse]').text([stock.warehouse_code, stock.warehouse_name].filter(Boolean).join(' - ') || '-');
         $('[data-stock-detail-medicine]').text(stock.medicine_name || '-');
         $('[data-stock-detail-barcode]').text(stock.medicine_barcode || '-');
         $('[data-stock-detail-batch]').text(stock.batch_number || '-');
@@ -421,6 +476,7 @@
         $('[data-stock-detail-minimum]').text((stock.minimum_stock_label || '-') + ' ' + (stock.unit_symbol || ''));
         $('[data-stock-detail-stock-status]').text(stock.stock_status_label || '-');
         $('[data-stock-detail-expiry-status]').text(stock.expiry_status_label || '-');
+        $('[data-stock-detail-availability]').text(stock.availability_status_label || '-');
         $detailModal.removeClass('hidden').addClass('flex');
     }
 

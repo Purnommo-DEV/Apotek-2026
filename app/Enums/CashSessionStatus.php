@@ -13,7 +13,7 @@ enum CashSessionStatus: string
     {
         return match ($this) {
             self::Open => 'Aktif',
-            self::PendingApproval => 'Menunggu Approval',
+            self::PendingApproval => 'Menunggu Persetujuan',
             self::Approved => 'Disetujui',
             self::Rejected => 'Ditolak',
         };

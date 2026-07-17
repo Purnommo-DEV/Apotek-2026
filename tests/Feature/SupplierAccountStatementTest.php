@@ -46,7 +46,7 @@ class SupplierAccountStatementTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('supplier-account-statements.index'))
             ->assertOk()
-            ->assertSee('Supplier Account Statement')
+            ->assertSee('Rekening Koran Supplier')
             ->assertSee('SUP-STAT');
     }
 

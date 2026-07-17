@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Laporan / Supplier Account Statement')
-@section('page-title', 'Supplier Account Statement')
+@section('breadcrumb', 'Laporan / Rekening Koran Supplier')
+@section('page-title', 'Rekening Koran Supplier')
 
 @section('content')
     <script>
@@ -83,7 +83,7 @@
                 <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-slate-300">
                     <span>Periode: <span data-statement-period>-</span></span>
                     <span class="text-slate-500">|</span>
-                    <span>Generated: <span data-statement-generated-at>-</span></span>
+                    <span>Dibuat: <span data-statement-generated-at>-</span></span>
                     <span class="text-slate-500">|</span>
                     <span>By: <span data-statement-generated-by>-</span></span>
                 </div>
@@ -120,8 +120,8 @@
             </div>
         </div>
 
-        <div class="grid gap-4 xl:grid-cols-[1fr_320px]">
-            <div class="rounded border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div class="min-w-0 rounded border border-slate-200 bg-white p-4 shadow-sm">
                 <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h2 class="text-base font-bold text-slate-900">Credit Note Ledger</h2>

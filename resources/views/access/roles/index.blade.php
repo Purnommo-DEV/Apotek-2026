@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Hak Akses / Role')
-@section('page-title', 'Role')
+@section('breadcrumb', 'Hak Akses / Peran')
+@section('page-title', 'Peran')
 
 @section('content')
     <script>
@@ -133,7 +133,7 @@
     <div data-role-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Detail Role</h3>
+                <h3 class="text-base font-semibold text-gray-900">Detail Peran</h3>
                 <button type="button" data-role-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
 

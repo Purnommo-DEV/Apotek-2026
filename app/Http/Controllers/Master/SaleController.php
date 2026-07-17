@@ -25,6 +25,7 @@ use App\Models\Prescription;
 use App\Models\Promotion;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\TaxEngine;
@@ -40,7 +41,10 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SaleController extends Controller
 {
-    public function __construct(private readonly TaxEngine $taxEngine) {}
+    public function __construct(
+        private readonly TaxEngine $taxEngine,
+        private readonly InventoryEngine $inventoryEngine
+    ) {}
 
     public function index(ReceiptService $receiptService, PricingEngine $pricingEngine, PolicyEngine $policyEngine): View
     {
@@ -51,6 +55,7 @@ class SaleController extends Controller
             ->orderByDesc('is_default')
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'default_discount_percent']);
+        $quarantineWarehouseIds = $this->inventoryEngine->quarantineWarehouseIds();
         $medicines = Medicine::query()
             ->with([
                 'category:id,code,name',
@@ -58,9 +63,17 @@ class SaleController extends Controller
                 'unit:id,name,symbol',
                 'baseUnit:id,name,symbol',
                 'sellingUnit:id,name,symbol',
+                'unitConversions' => fn ($query) => $query
+                    ->where('status', MedicineStatus::Active->value)
+                    ->select(['id', 'medicine_id', 'unit_id', 'base_unit_id', 'conversion_factor', 'status']),
                 'prices:id,medicine_id,customer_type_id,price,discount_percent,is_active',
                 'stocks' => fn ($query) => $query
                     ->where('quantity', '>', 0)
+                    ->when($quarantineWarehouseIds !== [], function ($query) use ($quarantineWarehouseIds): void {
+                        $query->where(function ($scope) use ($quarantineWarehouseIds): void {
+                            $scope->whereNull('warehouse_id')->orWhereNotIn('warehouse_id', $quarantineWarehouseIds);
+                        });
+                    })
                     ->orderByRaw('expired_at is null')
                     ->orderBy('expired_at')
                     ->orderBy('id'),
@@ -555,8 +568,16 @@ class SaleController extends Controller
             $usableStocks = $medicine->stocks->filter(fn ($stock): bool => ! $stock->isExpired());
             $expiredStocks = $medicine->stocks->filter(fn ($stock): bool => $stock->isExpired());
             $activeBatch = $usableStocks->first();
-            $stockTotal = round((float) $usableStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
-            $expiredTotal = round((float) $expiredStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
+            $stockTotalBase = round((float) $usableStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
+            $expiredTotalBase = round((float) $expiredStocks->sum(fn ($stock): float => (float) $stock->quantity), 2);
+            $sellingUnitId = (int) ($medicine->selling_unit_id ?: $medicine->medicine_unit_id);
+            $baseUnitId = (int) ($medicine->base_unit_id ?: $medicine->medicine_unit_id);
+            $sellingConversion = $sellingUnitId !== $baseUnitId
+                ? $medicine->unitConversions->firstWhere('unit_id', $sellingUnitId)
+                : null;
+            $sellingFactor = max((float) ($sellingConversion?->conversion_factor ?? 1), 0.000001);
+            $stockTotal = round($stockTotalBase / $sellingFactor, 2);
+            $expiredTotal = round($expiredTotalBase / $sellingFactor, 2);
             $productType = $medicine->product_type ?? ProductType::Medicine;
             $prescriptionRequired = $productType === ProductType::Medicine
                 && ((bool) $medicine->group?->requires_prescription || (bool) $medicine->requires_prescription);
@@ -598,6 +619,8 @@ class SaleController extends Controller
                 'tax_class_label' => $medicine->tax_class?->label(),
                 'stock_total' => $stockTotal,
                 'stock_label' => number($stockTotal, 2),
+                'stock_total_base' => $stockTotalBase,
+                'stock_conversion_factor' => $sellingFactor,
                 'expired_stock_total' => $expiredTotal,
                 'batch_number' => $activeBatch?->batch_number,
                 'expired_at' => $activeBatch?->expired_at?->toDateString(),

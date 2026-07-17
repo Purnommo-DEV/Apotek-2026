@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Dokumen / Document Templates')
-@section('page-title', 'Document Template Management')
+@section('breadcrumb', 'Dokumen / Template Dokumen')
+@section('page-title', 'Pengelolaan Template Dokumen')
 
 @section('content')
     <script>

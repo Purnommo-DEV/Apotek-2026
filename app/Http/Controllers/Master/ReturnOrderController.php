@@ -20,6 +20,7 @@ use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Foundation\PolicyEngine;
 use App\Services\Master\ReportService;
 use App\Services\Master\ReturnOrderService;
+use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,8 +84,8 @@ class ReturnOrderController extends Controller
                 ->where('status', 'active')
                 ->orderBy('name')
                 ->get(['id', 'branch_id', 'code', 'name']),
-            'sales' => Sale::query()->whereIn('branch_id', $branchIds)->with(['patient:id,patient_number,name', 'cashier:id,name'])->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'cashier_id', 'sale_number', 'sale_date', 'status']),
-            'exchangeSales' => Sale::query()->whereIn('branch_id', $branchIds)->with('patient:id,patient_number,name')->latest('sale_date')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date', 'payment_method', 'grand_total', 'status']),
+            'sales' => Sale::query()->whereIn('branch_id', $branchIds)->with(['patient:id,patient_number,name', 'cashier:id,name'])->latest('created_at')->latest('id')->limit(200)->get(['id', 'branch_id', 'patient_id', 'cashier_id', 'sale_number', 'sale_date', 'status']),
+            'exchangeSales' => Sale::query()->whereIn('branch_id', $branchIds)->with('patient:id,patient_number,name')->latest('created_at')->latest('id')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date', 'payment_method', 'grand_total', 'status']),
             'purchases' => PurchaseOrder::query()->with('supplier:id,code,name,supports_expired_return')->latest('purchase_date')->limit(200)->get(['id', 'branch_id', 'supplier_id', 'purchase_number', 'purchase_date']),
             'goodsReceipts' => $this->goodsReceiptOptions(),
             'saleItems' => $this->saleItemOptions($branchIds),
@@ -409,6 +410,9 @@ class ReturnOrderController extends Controller
             'settlement_status' => $returnOrder->settlement_status,
             'settlement_status_label' => $this->settlementStatusLabel($returnOrder->settlement_status),
             'settled_at' => $this->dateTimeValue($returnOrder->settled_at),
+            'settlement_calculated_at' => filled(data_get($returnOrder->settlement_snapshot, 'settlement_date'))
+                ? datetime_id(Carbon::parse((string) data_get($returnOrder->settlement_snapshot, 'settlement_date')))
+                : '-',
             'settlement_notes' => $returnOrder->settlement_notes,
             'settlement_snapshot' => $returnOrder->settlement_snapshot ?? [],
             'exchange_items' => $returnOrder->settlement_snapshot['exchange_items'] ?? [],
@@ -708,12 +712,12 @@ class ReturnOrderController extends Controller
     private function settlementStatusLabel(?string $status): string
     {
         return match ($status) {
-            'pending' => 'Pending',
-            'balanced' => 'Balanced',
-            'additional_payment_required' => 'Additional Payment Required',
-            'refund_difference' => 'Refund Difference',
-            'completed' => 'Completed',
-            'cancelled' => 'Cancelled',
+            'pending' => 'Menunggu Perhitungan',
+            'balanced' => 'Seimbang',
+            'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
+            'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
             default => '-',
         };
     }
@@ -721,12 +725,12 @@ class ReturnOrderController extends Controller
     private function approvalStatusLabel(ReturnOrder $returnOrder): string
     {
         return match ($returnOrder->status) {
-            ReturnOrderStatus::Draft => 'Draft',
-            ReturnOrderStatus::Submitted => 'Submitted',
-            ReturnOrderStatus::WaitingPharmacistApproval => 'Waiting Pharmacist Approval',
-            ReturnOrderStatus::WaitingOwnerApproval => 'Waiting Owner Approval',
-            ReturnOrderStatus::Approved => 'Approved',
-            ReturnOrderStatus::Rejected => 'Rejected',
+            ReturnOrderStatus::Draft => 'Draf',
+            ReturnOrderStatus::Submitted => 'Diajukan',
+            ReturnOrderStatus::WaitingPharmacistApproval => 'Menunggu Persetujuan Apoteker',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Persetujuan Pemilik',
+            ReturnOrderStatus::Approved => 'Disetujui',
+            ReturnOrderStatus::Rejected => 'Ditolak',
             ReturnOrderStatus::Cancelled => 'Cancelled',
             default => $returnOrder->status->label(),
         };
@@ -744,12 +748,12 @@ class ReturnOrderController extends Controller
     private function approvalProgressLabel(ReturnOrder $returnOrder): string
     {
         return match ($returnOrder->status) {
-            ReturnOrderStatus::Draft => 'Draft',
-            ReturnOrderStatus::Submitted => 'Submitted',
+            ReturnOrderStatus::Draft => 'Draf',
+            ReturnOrderStatus::Submitted => 'Diajukan',
             ReturnOrderStatus::WaitingPharmacistApproval => 'Menunggu Apoteker',
-            ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Owner',
-            ReturnOrderStatus::Approved => 'Approved',
-            ReturnOrderStatus::Rejected => 'Rejected',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Pemilik',
+            ReturnOrderStatus::Approved => 'Disetujui',
+            ReturnOrderStatus::Rejected => 'Ditolak',
             ReturnOrderStatus::Cancelled => 'Cancelled',
             default => $returnOrder->status->label(),
         };

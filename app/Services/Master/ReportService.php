@@ -26,6 +26,7 @@ use App\Models\ReturnOrderItem;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\System\SystemSettingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,7 +38,8 @@ class ReportService
 
     public function __construct(
         private readonly SystemSettingService $systemSettingService,
-        private readonly AuditTrailService $auditTrailService
+        private readonly AuditTrailService $auditTrailService,
+        private readonly InventoryEngine $inventoryEngine
     ) {}
 
     /**
@@ -175,19 +177,21 @@ class ReportService
     {
         $this->markGenerated('reports.operational-summary', $actor);
         [$from, $to] = $this->period($dateFrom, $dateTo);
+        $medicineId = (string) ($stockFilters['medicine_id'] ?? '');
 
-        $sales = $this->salesQuery($dateFrom, $dateTo, $branchId, $customerTypeId);
+        $sales = $this->salesQuery($dateFrom, $dateTo, $branchId, $customerTypeId, $medicineId);
         $purchases = $this->purchasesQuery($dateFrom, $dateTo, $branchId);
         $prescriptions = $this->prescriptionsQuery($dateFrom, $dateTo, $branchId);
-        $salesTax = $this->salesTaxSummary($dateFrom, $dateTo, $branchId, $customerTypeId);
-        $customerReturns = $this->customerReturnSummary($dateFrom, $dateTo, $branchId, $customerTypeId);
+        $salesTax = $this->salesTaxSummary($dateFrom, $dateTo, $branchId, $customerTypeId, $medicineId);
+        $customerReturns = $this->customerReturnSummary($dateFrom, $dateTo, $branchId, $customerTypeId, $medicineId);
         $customerReturnManagerial = $this->customerReturnManagerialSummary([
             'date_from' => $dateFrom ?? '',
             'date_to' => $dateTo ?? '',
             'branch_id' => $branchId ?? '',
             'customer_type_id' => $customerTypeId ?? '',
+            'medicine_id' => $medicineId,
         ]);
-        $customerReturnTax = $this->customerReturnTaxSummary($dateFrom, $dateTo, $branchId, $customerTypeId);
+        $customerReturnTax = $this->customerReturnTaxSummary($dateFrom, $dateTo, $branchId, $customerTypeId, $medicineId);
         $purchaseTax = $this->purchaseTaxSummary($dateFrom, $dateTo, $branchId);
         $deliveryException = $this->deliveryExceptionSummary($dateFrom, $dateTo, $branchId);
         $salesTotal = round((float) (clone $sales)->sum('grand_total'), 2);
@@ -252,7 +256,7 @@ class ReportService
     /**
      * @return array<string, float|int>
      */
-    public function deliveryExceptionSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null): array
+    public function deliveryExceptionSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, mixed $medicineId = null): array
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
         $receipts = GoodsReceipt::query()
@@ -260,6 +264,7 @@ class ReportService
             ->whereDate('receipt_date', '>=', $from->toDateString())
             ->whereDate('receipt_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $medicineId)))
             ->get();
 
         $totals = [
@@ -274,28 +279,48 @@ class ReportService
             'partial_receive_count' => 0,
         ];
 
-        foreach ($receipts as $receipt) {
-            $ordered = round((float) $receipt->total_ordered_qty, 2);
-            $previous = round((float) $receipt->total_previous_received_qty, 2);
-            $received = round((float) $receipt->total_received_qty, 2);
-            $returned = round($receipt->items->sum(fn (GoodsReceiptItem $item): float => $this->returnedQuantityForGoodsReceiptItem($item)), 2);
-            $grossAfterReceive = round($previous + $received, 2);
-            $netAfterReceive = max(round($grossAfterReceive - $returned, 2), 0);
-            $outstanding = max(round($ordered - $netAfterReceive, 2), 0);
-            $over = max(round($netAfterReceive - $ordered, 2), 0);
+        $receiptGroups = $receipts->groupBy(fn (GoodsReceipt $receipt): string => $receipt->purchase_order_id
+            ? 'purchase:'.$receipt->purchase_order_id
+            : 'receipt:'.$receipt->id);
+
+        foreach ($receiptGroups as $receiptGroup) {
+            $snapshots = $receiptGroup->map(function (GoodsReceipt $receipt) use ($medicineId): array {
+                $items = $medicineId !== null && $medicineId !== ''
+                    ? $receipt->items->where('medicine_id', (int) $medicineId)
+                    : $receipt->items;
+                $useItemTotals = $medicineId !== null && $medicineId !== '';
+                $ordered = round((float) ($useItemTotals ? $items->sum('ordered_quantity') : $receipt->total_ordered_qty), 2);
+                $previous = round((float) ($useItemTotals ? $items->sum('previous_received_quantity') : $receipt->total_previous_received_qty), 2);
+                $received = round((float) ($useItemTotals ? $items->sum('received_quantity') : $receipt->total_received_qty), 2);
+                $returned = round($items->sum(fn (GoodsReceiptItem $item): float => $this->returnedQuantityForGoodsReceiptItem($item)), 2);
+
+                return [
+                    'ordered' => $ordered,
+                    'received' => $received,
+                    'returned' => $returned,
+                    'gross_received' => round($previous + $received, 2),
+                ];
+            });
+
+            foreach ($snapshots as $snapshot) {
+                if ($snapshot['gross_received'] > $snapshot['ordered'] + 0.000001) {
+                    $totals['over_delivery_count']++;
+                } elseif ($snapshot['ordered'] - $snapshot['gross_received'] > 0.000001 && $snapshot['received'] > 0) {
+                    $totals['partial_receive_count']++;
+                }
+            }
+
+            $ordered = round((float) $snapshots->max('ordered'), 2);
+            $received = round((float) $snapshots->max('gross_received'), 2);
+            $returned = round((float) $snapshots->sum('returned'), 2);
+            $netReceived = max(round($received - $returned, 2), 0);
 
             $totals['qty_ordered'] = round($totals['qty_ordered'] + $ordered, 2);
             $totals['qty_received'] = round($totals['qty_received'] + $received, 2);
             $totals['qty_returned'] = round($totals['qty_returned'] + $returned, 2);
-            $totals['qty_net_receive'] = round($totals['qty_net_receive'] + max(round($received - $returned, 2), 0), 2);
-            $totals['qty_outstanding'] = round($totals['qty_outstanding'] + $outstanding, 2);
-            $totals['qty_over_receive'] = round($totals['qty_over_receive'] + $over, 2);
-
-            if ($grossAfterReceive > $ordered + 0.000001) {
-                $totals['over_delivery_count']++;
-            } elseif ($outstanding > 0.000001 && $received > 0) {
-                $totals['partial_receive_count']++;
-            }
+            $totals['qty_net_receive'] = round($totals['qty_net_receive'] + $netReceived, 2);
+            $totals['qty_outstanding'] = round($totals['qty_outstanding'] + max(round($ordered - $received, 2), 0), 2);
+            $totals['qty_over_receive'] = round($totals['qty_over_receive'] + max(round($received - $ordered, 2), 0), 2);
         }
 
         return $totals;
@@ -311,7 +336,7 @@ class ReportService
     /**
      * @return Builder<Sale>
      */
-    public function salesQuery(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null): Builder
+    public function salesQuery(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null, ?string $medicineId = null): Builder
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
         $impactStatuses = $this->customerReturnImpactStatusValues();
@@ -329,6 +354,7 @@ class ReportService
             ->whereBetween('sale_date', [$from->startOfDay(), $to->endOfDay()])
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
             ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('customer_type_id', $customerTypeId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $medicineId)))
             ->latest('sale_date')
             ->latest('id');
     }
@@ -431,8 +457,8 @@ class ReportService
             ['Summary', 'Total Exchange', $report['summary']['total_exchange'], ''],
             ['Summary', 'Net Sales Impact', $report['summary']['net_sales_impact'], ''],
             ['Summary', 'Return Percentage', $report['summary']['return_percentage'], '%'],
-            ['Summary', 'Completed Return', $report['summary']['completed_return'], ''],
-            ['Summary', 'Pending Return', $report['summary']['pending_return'], ''],
+            ['Ringkasan', 'Retur Selesai', $report['summary']['completed_return'], ''],
+            ['Ringkasan', 'Retur Menunggu', $report['summary']['pending_return'], ''],
             ['Net Sales', 'Total Penjualan', $report['net_sales']['sales_total'], $report['net_sales']['source']],
             ['Net Sales', 'Total Return', $report['net_sales']['return_total'], $report['net_sales']['source']],
             ['Net Sales', 'Net Sales', $report['net_sales']['net_sales_total'], $report['net_sales']['source']],
@@ -493,6 +519,7 @@ class ReportService
      */
     public function lowStocksQuery(?string $branchId = null, array $filters = []): Builder
     {
+        $quarantineWarehouseIds = $this->inventoryEngine->quarantineWarehouseIds();
         $query = MedicineStock::query()
             ->select('medicine_stocks.*')
             ->with([
@@ -508,9 +535,16 @@ class ReportService
                 $query->where('medicines.uses_expiry', false)
                     ->orWhereDate('medicine_stocks.expired_at', '>=', now()->toDateString());
             })
-            ->where('medicine_stocks.quantity', '>', 0)
+            ->where('medicine_stocks.quantity', '>=', 0)
             ->whereColumn('medicine_stocks.quantity', '<=', 'medicines.minimum_stock')
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('medicine_stocks.branch_id', $branchId));
+
+        if ($quarantineWarehouseIds !== []) {
+            $query->where(function (Builder $query) use ($quarantineWarehouseIds): void {
+                $query->whereNull('medicine_stocks.warehouse_id')
+                    ->orWhereNotIn('medicine_stocks.warehouse_id', $quarantineWarehouseIds);
+            });
+        }
 
         return $this->applyStockFilters($query, $filters)
             ->orderBy('medicine_stocks.quantity')
@@ -613,7 +647,7 @@ class ReportService
                 'return_total' => round((float) $returnOrder->return_amount, 2),
                 'exchange_total' => round((float) $returnOrder->exchange_amount, 2),
                 'difference_amount' => round((float) $returnOrder->difference_amount, 2),
-                'settlement_status' => $returnOrder->settlement_status ?? '-',
+                'settlement_status' => $this->customerReturnSettlementStatusLabel($returnOrder->settlement_status),
             ])
             ->values()
             ->all();
@@ -687,18 +721,18 @@ class ReportService
     {
         $orders = $this->customerReturnReportOrdersQuery($filters);
         $buckets = [
-            'draft' => ['label' => 'Draft', 'statuses' => [ReturnOrderStatus::Draft->value]],
-            'submitted' => ['label' => 'Submitted', 'statuses' => [ReturnOrderStatus::Submitted->value]],
-            'waiting_approval' => ['label' => 'Waiting Approval', 'statuses' => [
+            'draft' => ['label' => 'Draf', 'statuses' => [ReturnOrderStatus::Draft->value]],
+            'submitted' => ['label' => 'Diajukan', 'statuses' => [ReturnOrderStatus::Submitted->value]],
+            'waiting_approval' => ['label' => 'Menunggu Persetujuan', 'statuses' => [
                 ReturnOrderStatus::WaitingApproval->value,
                 ReturnOrderStatus::WaitingPharmacistApproval->value,
                 ReturnOrderStatus::WaitingOwnerApproval->value,
                 ReturnOrderStatus::Pending->value,
             ]],
-            'inspection' => ['label' => 'Inspection', 'statuses' => [ReturnOrderStatus::Approved->value]],
-            'completed' => ['label' => 'Completed', 'statuses' => [ReturnOrderStatus::Completed->value]],
-            'rejected' => ['label' => 'Rejected', 'statuses' => [ReturnOrderStatus::Rejected->value]],
-            'cancelled' => ['label' => 'Cancelled', 'statuses' => [ReturnOrderStatus::Cancelled->value]],
+            'inspection' => ['label' => 'Pemeriksaan', 'statuses' => [ReturnOrderStatus::Approved->value]],
+            'completed' => ['label' => 'Selesai', 'statuses' => [ReturnOrderStatus::Completed->value]],
+            'rejected' => ['label' => 'Ditolak', 'statuses' => [ReturnOrderStatus::Rejected->value]],
+            'cancelled' => ['label' => 'Dibatalkan', 'statuses' => [ReturnOrderStatus::Cancelled->value]],
         ];
 
         return collect($buckets)
@@ -714,6 +748,19 @@ class ReportService
             })
             ->values()
             ->all();
+    }
+
+    private function customerReturnSettlementStatusLabel(?string $status): string
+    {
+        return match ($status) {
+            'pending' => 'Menunggu Perhitungan',
+            'balanced' => 'Seimbang',
+            'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
+            'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+            'completed' => 'Selesai',
+            'cancelled' => 'Dibatalkan',
+            default => '-',
+        };
     }
 
     /**
@@ -1017,7 +1064,7 @@ class ReportService
             return [$salesTotal, $returnTotal, 'financial_records'];
         }
 
-        $salesTotal = round((float) $this->salesQuery($filters['date_from'] ?? null, $filters['date_to'] ?? null, $filters['branch_id'] ?? null, $filters['customer_type_id'] ?? null)->sum('grand_total'), 2);
+        $salesTotal = round((float) $this->salesQuery($filters['date_from'] ?? null, $filters['date_to'] ?? null, $filters['branch_id'] ?? null, $filters['customer_type_id'] ?? null, $filters['medicine_id'] ?? null)->sum('grand_total'), 2);
         $returnTotal = round((float) $this->customerReturnReportOrdersQuery($filters)
             ->whereIn('return_orders.status', $this->customerReturnImpactStatusValues())
             ->sum('return_amount'), 2);
@@ -1033,19 +1080,50 @@ class ReportService
             return $salesTotal;
         }
 
-        return round((float) $this->salesQuery($filters['date_from'] ?? null, $filters['date_to'] ?? null, $filters['branch_id'] ?? null, $filters['customer_type_id'] ?? null)->sum('grand_total'), 2);
+        return round((float) $this->salesQuery($filters['date_from'] ?? null, $filters['date_to'] ?? null, $filters['branch_id'] ?? null, $filters['customer_type_id'] ?? null, $filters['medicine_id'] ?? null)->sum('grand_total'), 2);
     }
 
     private function financialTotal(FinancialRecordType $type, array $filters): float
     {
         [$from, $to] = $this->period($filters['date_from'] ?? null, $filters['date_to'] ?? null);
+        $customerTypeId = $filters['customer_type_id'] ?? null;
+        $medicineId = $filters['medicine_id'] ?? null;
+        $patientId = $filters['patient_id'] ?? null;
+        $cashierId = $filters['cashier_id'] ?? null;
+        $pharmacistId = $filters['pharmacist_id'] ?? null;
 
-        return round((float) FinancialRecord::query()
+        $query = FinancialRecord::query()
             ->where('transaction_type', $type->value)
             ->where('status', FinancialRecordStatus::Posted->value)
             ->whereBetween('transaction_date', [$from->startOfDay(), $to->endOfDay()])
-            ->when(($filters['branch_id'] ?? null) !== null && ($filters['branch_id'] ?? '') !== '', fn (Builder $query) => $query->where('branch_id', $filters['branch_id']))
-            ->sum('grand_total'), 2);
+            ->when(($filters['branch_id'] ?? null) !== null && ($filters['branch_id'] ?? '') !== '', fn (Builder $query) => $query->where('branch_id', $filters['branch_id']));
+
+        if ($type === FinancialRecordType::SalePaid && collect([$customerTypeId, $medicineId, $patientId, $cashierId])->contains(fn (mixed $value): bool => $value !== null && $value !== '')) {
+            $sales = Sale::query()
+                ->select('id')
+                ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $sales) => $sales->where('customer_type_id', $customerTypeId))
+                ->when($patientId !== null && $patientId !== '', fn (Builder $sales) => $sales->where('patient_id', $patientId))
+                ->when($cashierId !== null && $cashierId !== '', fn (Builder $sales) => $sales->where('cashier_id', $cashierId))
+                ->when($medicineId !== null && $medicineId !== '', fn (Builder $sales) => $sales->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $medicineId)));
+
+            $query
+                ->where('reference_type', (new Sale)->getMorphClass())
+                ->whereIn('reference_id', $sales);
+        } elseif ($type === FinancialRecordType::SaleReturn && collect([$customerTypeId, $medicineId, $patientId, $cashierId, $pharmacistId])->contains(fn (mixed $value): bool => $value !== null && $value !== '')) {
+            $returns = ReturnOrder::query()
+                ->select('id')
+                ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $returns) => $returns->whereHas('sale', fn (Builder $sales) => $sales->where('customer_type_id', $customerTypeId)))
+                ->when($patientId !== null && $patientId !== '', fn (Builder $returns) => $returns->where('patient_id', $patientId))
+                ->when($cashierId !== null && $cashierId !== '', fn (Builder $returns) => $returns->whereHas('sale', fn (Builder $sales) => $sales->where('cashier_id', $cashierId)))
+                ->when($pharmacistId !== null && $pharmacistId !== '', fn (Builder $returns) => $returns->where('pharmacist_approved_by', $pharmacistId))
+                ->when($medicineId !== null && $medicineId !== '', fn (Builder $returns) => $returns->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $medicineId)));
+
+            $query
+                ->where('reference_type', (new ReturnOrder)->getMorphClass())
+                ->whereIn('reference_id', $returns);
+        }
+
+        return round((float) $query->sum('grand_total'), 2);
     }
 
     /**
@@ -1057,14 +1135,15 @@ class ReportService
 
         return PurchaseOrder::query()
             ->whereIn('status', PurchaseStatus::receivedValues())
-            ->whereBetween('purchase_date', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('purchase_date', '>=', $from->toDateString())
+            ->whereDate('purchase_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId));
     }
 
     /**
      * @return array{tax_base_total: float, tax_total: float}
      */
-    private function salesTaxSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null): array
+    private function salesTaxSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null, ?string $medicineId = null): array
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
 
@@ -1074,6 +1153,7 @@ class ReportService
             ->whereBetween('sales.sale_date', [$from->startOfDay(), $to->endOfDay()])
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('sales.branch_id', $branchId))
             ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('sales.customer_type_id', $customerTypeId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('sale_items.medicine_id', $medicineId))
             ->selectRaw('COALESCE(SUM(sale_items.tax_base), 0) as tax_base_total, COALESCE(SUM(sale_items.tax_amount), 0) as tax_total')
             ->first();
 
@@ -1086,10 +1166,10 @@ class ReportService
     /**
      * @return array{count: int, item_count: int, return_total: float, exchange_total: float, paid_difference_total: float, refund_difference_total: float}
      */
-    private function customerReturnSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null): array
+    private function customerReturnSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null, ?string $medicineId = null): array
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
-        $orders = $this->customerReturnOrdersQuery($dateFrom, $dateTo, $branchId, $customerTypeId);
+        $orders = $this->customerReturnOrdersQuery($dateFrom, $dateTo, $branchId, $customerTypeId, $medicineId);
         $items = ReturnOrderItem::query()
             ->join('return_orders', 'return_orders.id', '=', 'return_order_items.return_order_id')
             ->leftJoin('sales', 'sales.id', '=', 'return_orders.sale_id')
@@ -1098,7 +1178,8 @@ class ReportService
             ->whereDate('return_orders.return_date', '>=', $from->toDateString())
             ->whereDate('return_orders.return_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('return_orders.branch_id', $branchId))
-            ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('sales.customer_type_id', $customerTypeId));
+            ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('sales.customer_type_id', $customerTypeId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('return_order_items.medicine_id', $medicineId));
 
         return [
             'count' => (clone $orders)->count(),
@@ -1113,7 +1194,7 @@ class ReportService
     /**
      * @return array{tax_base_total: float, tax_total: float}
      */
-    private function customerReturnTaxSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null): array
+    private function customerReturnTaxSummary(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null, ?string $medicineId = null): array
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
 
@@ -1126,6 +1207,7 @@ class ReportService
             ->whereDate('return_orders.return_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('return_orders.branch_id', $branchId))
             ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('sales.customer_type_id', $customerTypeId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('return_order_items.medicine_id', $medicineId))
             ->selectRaw('COALESCE(SUM(return_order_items.tax_base), 0) as tax_base_total, COALESCE(SUM(return_order_items.tax_amount), 0) as tax_total')
             ->first();
 
@@ -1138,7 +1220,7 @@ class ReportService
     /**
      * @return Builder<ReturnOrder>
      */
-    private function customerReturnOrdersQuery(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null): Builder
+    private function customerReturnOrdersQuery(?string $dateFrom = null, ?string $dateTo = null, ?string $branchId = null, ?string $customerTypeId = null, ?string $medicineId = null): Builder
     {
         [$from, $to] = $this->period($dateFrom, $dateTo);
 
@@ -1150,6 +1232,7 @@ class ReportService
             ->whereDate('return_orders.return_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('return_orders.branch_id', $branchId))
             ->when($customerTypeId !== null && $customerTypeId !== '', fn (Builder $query) => $query->where('sales.customer_type_id', $customerTypeId))
+            ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->whereHas('items', fn (Builder $items) => $items->where('medicine_id', $medicineId)))
             ->select('return_orders.*');
     }
 
@@ -1163,7 +1246,8 @@ class ReportService
         $row = PurchaseOrderItem::query()
             ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')
             ->whereIn('purchase_orders.status', PurchaseStatus::receivedValues())
-            ->whereBetween('purchase_orders.purchase_date', [$from->toDateString(), $to->toDateString()])
+            ->whereDate('purchase_orders.purchase_date', '>=', $from->toDateString())
+            ->whereDate('purchase_orders.purchase_date', '<=', $to->toDateString())
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('purchase_orders.branch_id', $branchId))
             ->selectRaw('COALESCE(SUM(purchase_order_items.tax_base), 0) as tax_base_total, COALESCE(SUM(purchase_order_items.tax_amount), 0) as tax_total')
             ->first();
@@ -1299,7 +1383,7 @@ class ReportService
         return [
             'reports.operational-summary' => $this->definition('Ringkasan Operasional', 'operational', 'reports', ['date_from', 'date_to', 'branch_id', 'customer_type_id', 'medicine_id', 'product_type', 'category_id', 'brand', 'manufacturer_id', 'unit_id', 'batch_number', 'expired_to'], [], 'reports.view'),
             'reports.sales' => $this->definition('Laporan Penjualan', 'sales', 'sales', ['date_from', 'date_to', 'branch_id', 'customer_type_id'], ['csv'], 'reports.view'),
-            'reports.customer-returns' => $this->definition('Customer Return Report', 'returns', 'returns', ['date_from', 'date_to', 'branch_id', 'customer_type_id', 'patient_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'return_status', 'reason'], ['csv', 'excel', 'pdf'], 'reports.view'),
+            'reports.customer-returns' => $this->definition('Laporan Retur Pelanggan', 'returns', 'returns', ['date_from', 'date_to', 'branch_id', 'customer_type_id', 'patient_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'return_status', 'reason'], ['csv', 'excel', 'pdf'], 'reports.view'),
             'reports.customer-returns.exchange' => $this->definition('Customer Return Exchange Report', 'returns', 'returns', ['date_from', 'date_to', 'branch_id', 'customer_type_id', 'patient_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'return_status', 'reason'], ['excel', 'pdf'], 'reports.view'),
             'reports.customer-returns.net-sales' => $this->definition('Customer Return Net Sales Impact', 'sales', 'reports', ['date_from', 'date_to', 'branch_id', 'customer_type_id'], ['excel', 'pdf'], 'reports.view'),
             'reports.customer-returns.cashier' => $this->definition('Customer Return per Kasir', 'returns', 'returns', ['date_from', 'date_to', 'branch_id', 'customer_type_id', 'patient_id', 'cashier_id', 'pharmacist_id', 'return_status', 'reason'], ['excel', 'pdf'], 'reports.view'),
@@ -1318,7 +1402,7 @@ class ReportService
             'supplier-debts.report' => $this->definition('Supplier Debt Report', 'finance', 'supplier-debts', ['supplier_id', 'branch_id', 'status', 'due_date'], ['csv', 'excel', 'pdf'], 'supplier-debts.view'),
             'supplier-account-statements.report' => $this->definition('Supplier Account Statement', 'finance', 'suppliers', ['supplier_id', 'date_from', 'date_to'], ['csv', 'excel', 'pdf'], 'reports.view'),
             'analytics.dashboard' => $this->definition('Operational Analytics Dashboard', 'dashboard', 'analytics', ['from', 'to', 'branch_id'], ['csv', 'excel', 'pdf'], 'analytics.view'),
-            'analytics.customer-returns.dashboard' => $this->definition('Customer Return Executive Dashboard', 'dashboard', 'analytics', ['from', 'to', 'branch_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'reason', 'return_status'], ['excel', 'pdf'], 'analytics.view'),
+            'analytics.customer-returns.dashboard' => $this->definition('Dashboard Eksekutif Retur Pelanggan', 'dashboard', 'analytics', ['from', 'to', 'branch_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'reason', 'return_status'], ['excel', 'pdf'], 'analytics.view'),
             'analytics.customer-returns.insights' => $this->definition('Customer Return Business Insight', 'business-intelligence', 'analytics', ['from', 'to', 'branch_id', 'cashier_id', 'pharmacist_id', 'medicine_id', 'reason', 'return_status'], ['excel', 'pdf'], 'analytics.view'),
             'dashboard.enterprise' => $this->definition('Enterprise Operational Dashboard', 'dashboard', 'dashboard', ['branch_id'], ['csv', 'excel', 'pdf'], 'dashboard.view'),
             'audit.viewer' => $this->definition('Audit Viewer', 'audit', 'audit-trails', ['event', 'module', 'user_id', 'from', 'to'], [], 'audit-trails.view'),

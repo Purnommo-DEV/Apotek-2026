@@ -97,6 +97,18 @@ class AnalyticsTest extends TestCase
             'total_received_qty' => 30,
             'total_remaining_qty' => 20,
         ]);
+        GoodsReceipt::query()->create([
+            'purchase_order_id' => $purchase->id,
+            'branch_id' => $branch->id,
+            'supplier_id' => $purchase->supplier_id,
+            'received_by' => $actor->id,
+            'receipt_number' => 'GRN-AN-002',
+            'receipt_date' => '2026-06-30',
+            'total_ordered_qty' => 50,
+            'total_previous_received_qty' => 30,
+            'total_received_qty' => 20,
+            'total_remaining_qty' => 0,
+        ]);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -111,7 +123,7 @@ class AnalyticsTest extends TestCase
             ->assertJsonPath('data.cards.examinations_count', 1)
             ->assertJsonPath('data.cards.patients_count', 1)
             ->assertJsonPath('data.cards.partial_receive_count', 1)
-            ->assertJsonPath('data.cards.outstanding_receive_qty', 20)
+            ->assertJsonPath('data.cards.outstanding_receive_qty', 0)
             ->assertJsonPath('data.tables.top_medicines.0.name', 'Paracetamol Analytics')
             ->assertJsonStructure([
                 'data' => [
@@ -152,6 +164,22 @@ class AnalyticsTest extends TestCase
             'medicine_id' => $medicine->id,
             'quantity' => 2,
             'line_total' => 100000,
+        ]);
+        $otherMedicine = Medicine::factory()->create(['name' => 'Produk Pembanding BI']);
+        $otherSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'cashier_id' => $cashier->id,
+            'sale_number' => 'SL-BI-OTHER-001',
+            'sale_date' => '2026-07-11 08:15:00',
+            'status' => SaleStatus::Paid,
+            'grand_total' => 75000,
+            'paid_amount' => 75000,
+        ]);
+        SaleItem::factory()->create([
+            'sale_id' => $otherSale->id,
+            'medicine_id' => $otherMedicine->id,
+            'quantity' => 3,
+            'line_total' => 75000,
         ]);
         $completedReturn = ReturnOrder::factory()->create([
             'branch_id' => $branch->id,
@@ -207,6 +235,9 @@ class AnalyticsTest extends TestCase
             ->assertOk();
 
         $customerReturns = $response->json('data.customer_returns');
+        $this->assertSame(1, $response->json('data.cards.sales_count'));
+        $this->assertEquals(100000, $response->json('data.cards.revenue_total'));
+        $this->assertSame('Paracetamol BI', $response->json('data.tables.top_medicines.0.name'));
         $this->assertSame(1, $customerReturns['summary']['total_customer_return']);
         $this->assertSame(1, $customerReturns['summary']['total_exchange']);
         $this->assertEquals(25000, $customerReturns['summary']['total_return_value']);
@@ -237,7 +268,7 @@ class AnalyticsTest extends TestCase
 
         $this->assertDatabaseHas('report_registries', [
             'report_key' => 'analytics.customer-returns.dashboard',
-            'report_name' => 'Customer Return Executive Dashboard',
+            'report_name' => 'Dashboard Eksekutif Retur Pelanggan',
         ]);
         $this->assertDatabaseHas('report_registries', [
             'report_key' => 'analytics.customer-returns.insights',

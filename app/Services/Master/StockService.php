@@ -69,7 +69,7 @@ class StockService
     public function movementQuery(?string $branchId = null, ?string $medicineId = null, ?string $movementType = null): Builder
     {
         return StockMovement::query()
-            ->with(['branch:id,code,name', 'medicine:id,barcode,name,medicine_unit_id', 'medicine.unit:id,name,symbol', 'creator:id,name,email'])
+            ->with(['branch:id,code,name', 'warehouse:id,code,name', 'medicine:id,barcode,name,medicine_unit_id', 'medicine.unit:id,name,symbol', 'creator:id,name,email'])
             ->when($branchId !== null && $branchId !== '', fn (Builder $query) => $query->where('branch_id', $branchId))
             ->when($medicineId !== null && $medicineId !== '', fn (Builder $query) => $query->where('medicine_id', $medicineId))
             ->when($movementType !== null && $movementType !== '', fn (Builder $query) => $query->where('movement_type', $movementType))
@@ -94,7 +94,7 @@ class StockService
             'quantity'
         );
 
-        return $stock->load(['branch', 'medicine.unit']);
+        return $stock->load(['branch', 'warehouse', 'medicine.unit']);
     }
 
     /**
@@ -158,6 +158,7 @@ class StockService
                 ]);
             }
 
+            $opname = $this->lockAndValidateOpnameSnapshot($approvalRequest);
             $stock = $this->applyAdjustment((array) $approvalRequest->payload, $actor);
 
             $approvalRequest->fill([
@@ -167,8 +168,8 @@ class StockService
                 'approval_notes' => $notes,
             ])->save();
 
-            if ($approvalRequest->approvable instanceof StockOpname) {
-                $approvalRequest->approvable->fill([
+            if ($opname instanceof StockOpname) {
+                $opname->fill([
                     'status' => StockOpnameStatus::Completed,
                     'completed_at' => now(),
                 ])->save();
@@ -183,6 +184,8 @@ class StockService
      */
     private function applyAdjustment(array $data, User $actor): MedicineStock
     {
+        $this->validateAdjustmentTraceability($data);
+
         return DB::transaction(function () use ($data, $actor): MedicineStock {
             $stock = $this->inventoryEngine->findOrCreateStock($data, $actor);
             $stock->loadMissing('medicine');
@@ -242,6 +245,12 @@ class StockService
                 $counted = (float) $unit['base_quantity'];
                 $difference = $counted - $before;
 
+                if (blank($data['notes'] ?? null)) {
+                    throw ValidationException::withMessages([
+                        'notes' => 'Alasan atau hasil pemeriksaan stock opname wajib diisi.',
+                    ]);
+                }
+
                 $opname = StockOpname::query()->create([
                     'branch_id' => $stock->branch_id,
                     'created_by' => $actor->id,
@@ -284,6 +293,50 @@ class StockService
         );
 
         return $opname->load(['branch', 'creator', 'items.medicine', 'items.stock']);
+    }
+
+    private function lockAndValidateOpnameSnapshot(ApprovalRequest $approvalRequest): ?StockOpname
+    {
+        $approvable = $approvalRequest->approvable;
+        if (! $approvable instanceof StockOpname) {
+            return null;
+        }
+
+        $opname = StockOpname::query()
+            ->with('items')
+            ->lockForUpdate()
+            ->findOrFail($approvable->id);
+
+        foreach ($opname->items as $item) {
+            $stock = MedicineStock::query()->lockForUpdate()->findOrFail($item->medicine_stock_id);
+            if (abs((float) $stock->quantity - (float) $item->system_quantity) <= 0.000001) {
+                continue;
+            }
+
+            throw ValidationException::withMessages([
+                'approval_request' => "Saldo batch {$item->batch_number} berubah setelah opname. Tolak approval ini dan lakukan penghitungan ulang.",
+            ]);
+        }
+
+        return $opname;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateAdjustmentTraceability(array $data): void
+    {
+        $errors = [];
+
+        if (blank($data['reference_number'] ?? null)) {
+            $errors['reference_number'] = 'Nomor referensi penyesuaian stok wajib diisi.';
+        }
+
+        if (blank($data['notes'] ?? null)) {
+            $errors['notes'] = 'Alasan penyesuaian stok wajib diisi.';
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function nextOpnameNumber(): string

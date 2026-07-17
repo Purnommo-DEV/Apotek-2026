@@ -25,7 +25,7 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 @can('create', App\Models\AttendanceRecord::class)
-                    <button type="button" data-attendance-check-in-open class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Check In</button>
+                    <button type="button" data-attendance-check-in-open class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Absen Masuk</button>
                 @endcan
                 @can('create', App\Models\AttendanceRequest::class)
                     <button type="button" data-attendance-request-open class="rounded border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">Pengajuan</button>
@@ -90,9 +90,9 @@
                             <th class="px-3 py-3">User</th>
                             <th class="px-3 py-3">Cabang</th>
                             <th class="px-3 py-3">Shift</th>
-                            <th class="px-3 py-3">Check In</th>
-                            <th class="px-3 py-3">Break</th>
-                            <th class="px-3 py-3">Check Out</th>
+                            <th class="px-3 py-3">Absen Masuk</th>
+                            <th class="px-3 py-3">Istirahat</th>
+                            <th class="px-3 py-3">Absen Pulang</th>
                             <th class="px-3 py-3">Lembur</th>
                             <th class="px-3 py-3">Status</th>
                             <th class="px-3 py-3">Aksi</th>
@@ -127,7 +127,7 @@
     <div data-attendance-check-in-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="w-full max-w-2xl rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Check In</h3>
+                <h3 class="text-base font-semibold text-gray-900">Absen Masuk</h3>
                 <button type="button" data-attendance-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
             <form data-attendance-check-in-form class="space-y-4 p-5">
@@ -169,7 +169,7 @@
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="attendance_date"></p>
                     </div>
                     <div class="md:col-span-2">
-                        <label class="mb-1 block text-sm font-medium text-gray-700">Waktu Check In</label>
+                        <label class="mb-1 block text-sm font-medium text-gray-700">Waktu Absen Masuk</label>
                         <input name="check_in_at" type="datetime-local" value="{{ $now }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="check_in_at"></p>
                     </div>

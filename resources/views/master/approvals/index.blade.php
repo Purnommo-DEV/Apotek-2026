@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Operasional / Approval')
-@section('page-title', 'Approval')
+@section('breadcrumb', 'Operasional / Persetujuan')
+@section('page-title', 'Persetujuan')
 
 @section('content')
     <script>
@@ -71,7 +71,7 @@
     <div data-approval-detail-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Detail Approval</h3>
+                <h3 class="text-base font-semibold text-gray-900">Detail Persetujuan</h3>
                 <button type="button" data-approval-detail-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
 

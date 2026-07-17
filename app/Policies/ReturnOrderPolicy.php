@@ -89,7 +89,9 @@ class ReturnOrderPolicy
             && in_array($returnOrder->status, [
                 ReturnOrderStatus::WaitingCreditNote,
                 ReturnOrderStatus::ReceivedBySupplier,
-            ], true) && $user->hasPermission('returns.approve');
+            ], true)
+            && ! $returnOrder->hasRegisteredCreditNote()
+            && $user->hasPermission('returns.approve');
     }
 
     public function complete(User $user, ReturnOrder $returnOrder): bool

@@ -122,7 +122,7 @@
     function createBackup() {
         window.Swal.fire({
             title: 'Buat backup database?',
-            text: 'File backup JSON akan disimpan di storage private.',
+            html: '<div class="space-y-2 text-left text-sm"><p>Data aplikasi dan file terkelola akan dibuat sebagai recovery set ZIP di storage private.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Data operasional tidak berubah.</li><li>File hanya dapat diakses melalui permission backup existing.</li><li>Recovery set diverifikasi dan aktivitas backup dicatat pada Audit Trail.</li></ul></div>',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Backup',
@@ -158,7 +158,7 @@
 
         window.Swal.fire({
             title: 'Restore database?',
-            text: 'Data aplikasi akan diganti sesuai isi file backup.',
+            html: '<div class="space-y-2 text-left text-sm"><p>Data aplikasi akan diganti sesuai isi file backup yang dipilih.</p><p class="font-semibold">Konsekuensi:</p><ul class="list-disc space-y-1 pl-5"><li>Data setelah waktu backup dapat tergantikan.</li><li>Sistem menjalankan validasi dan mekanisme recovery existing.</li><li>Aktivitas restore dicatat untuk audit.</li></ul><p class="font-semibold text-rose-700">Pastikan file dan waktu backup sudah benar sebelum melanjutkan.</p></div>',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Restore',

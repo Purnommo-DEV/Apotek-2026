@@ -248,6 +248,15 @@ class ReturnOrder extends Model
         return $this->hasOne(CreditNote::class);
     }
 
+    public function hasRegisteredCreditNote(): bool
+    {
+        if ($this->relationLoaded('creditNote')) {
+            return $this->getRelation('creditNote') instanceof CreditNote;
+        }
+
+        return $this->creditNote()->exists();
+    }
+
     /**
      * @return BelongsTo<SupplierInvoice, $this>
      */
@@ -307,6 +316,7 @@ class ReturnOrder extends Model
         return $this->type === ReturnOrderType::Purchase
             && in_array($this->status, [
                 ReturnOrderStatus::WaitingCreditNote,
+                ReturnOrderStatus::CreditNoteRegistered,
                 ReturnOrderStatus::ReceivedBySupplier,
                 ReturnOrderStatus::Shipping,
                 ReturnOrderStatus::SentToSupplier,

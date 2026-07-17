@@ -32,6 +32,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Master\ProcurementLetterService;
+use App\Services\Master\PurchaseService;
 use App\Support\ProductGenericSupport;
 use Database\Seeders\BusinessAdjustmentSeeder;
 use Database\Seeders\PermissionSeeder;
@@ -39,6 +40,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class PurchaseTest extends TestCase
@@ -486,6 +488,35 @@ class PurchaseTest extends TestCase
         ]);
     }
 
+    public function test_purchase_service_rejects_required_receiving_checklist_mismatch_without_form_request(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references))
+            ->assertCreated();
+
+        $purchase = PurchaseOrder::query()->where('purchase_number', 'PO-000001')->firstOrFail();
+        $item = $purchase->items()->firstOrFail();
+        $payload = $this->receivePayload($item, [
+            'receipt_number' => 'GR-SERVICE-GUARD-001',
+            'check_product_match' => false,
+        ]);
+
+        try {
+            app(PurchaseService::class)->receive($purchase, $payload, $actor);
+            $this->fail('PurchaseService menerima checklist produk yang tidak sesuai.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('check_product_match', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('goods_receipts', ['receipt_number' => 'GR-SERVICE-GUARD-001']);
+        $this->assertDatabaseMissing('stock_movements', ['reference_number' => 'GR-SERVICE-GUARD-001']);
+        $this->assertSame('0.00', $item->refresh()->received_quantity);
+    }
+
     public function test_purchase_reconciliation_is_pending_until_supplier_invoice_exists_and_verification_is_audited(): void
     {
         $actor = $this->superAdmin();
@@ -726,6 +757,29 @@ class PurchaseTest extends TestCase
             ->where('auditable_type', PurchaseOrder::class)
             ->where('auditable_id', $purchase->id)
             ->count());
+    }
+
+    public function test_supervisor_can_approve_submitted_purchase_without_edit_permission(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class, BusinessAdjustmentSeeder::class]);
+        $branch = Branch::factory()->create();
+        $supervisor = User::factory()->create();
+        $supervisor->roles()->attach(Role::query()->where('name', 'supervisor')->firstOrFail());
+        $supervisor->branches()->attach($branch->id, ['is_primary' => true, 'status' => 'active']);
+        $supervisor->load('roles.permissions');
+        $purchase = PurchaseOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'status' => PurchaseStatus::Submitted,
+        ]);
+
+        $this->assertTrue($supervisor->hasPermission('purchases.approve'));
+        $this->assertFalse($supervisor->hasPermission('purchases.edit'));
+
+        $this->actingAs($supervisor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.approve', $purchase), ['notes' => 'Disetujui supervisor.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', PurchaseStatus::Approved->value);
     }
 
     public function test_purchase_non_batch_non_expiry_product_without_batch_and_expired_uses_internal_defaults(): void

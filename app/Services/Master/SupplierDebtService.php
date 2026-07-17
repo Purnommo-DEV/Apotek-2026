@@ -4,6 +4,7 @@ namespace App\Services\Master;
 
 use App\Enums\FinancialRecordType;
 use App\Enums\SupplierDebtStatus;
+use App\Models\PurchaseOrder;
 use App\Models\SupplierDebt;
 use App\Models\SupplierDebtPayment;
 use App\Models\User;
@@ -59,6 +60,7 @@ class SupplierDebtService
         $amount = round((float) $data['amount'], 2);
 
         return DB::transaction(function () use ($data, $actor, $amount): SupplierDebt {
+            $this->assertPurchaseSource($data);
             $debt = SupplierDebt::query()->create(array_merge($this->attributes($data), [
                 'created_by' => $actor->id,
                 'paid_amount' => 0,
@@ -87,6 +89,7 @@ class SupplierDebtService
             $wasManual = $debt->purchase_order_id === null;
             $paid = (float) $debt->payments()->sum('amount');
             $amount = round((float) $data['amount'], 2);
+            $this->assertPurchaseSource($data, $debt);
 
             if ($paid > $amount) {
                 throw ValidationException::withMessages([
@@ -123,14 +126,24 @@ class SupplierDebtService
         DB::transaction(function () use ($debt, $actor): void {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
 
-            if ($debt->purchase_order_id === null) {
-                $this->financialRecordingService->voidReference(
-                    $debt,
-                    FinancialRecordType::SupplierDebtCreated,
-                    $actor,
-                    'Hutang supplier manual dihapus, record payable dibatalkan.'
-                );
+            if ($debt->payments()->exists()) {
+                throw ValidationException::withMessages([
+                    'invoice_number' => 'Hutang yang sudah memiliki pembayaran tidak dapat dihapus karena riwayat settlement harus tetap utuh.',
+                ]);
             }
+
+            if ($debt->purchase_order_id !== null) {
+                throw ValidationException::withMessages([
+                    'invoice_number' => 'Hutang dari Purchase Order hanya dapat ditutup melalui lifecycle dokumen sumber.',
+                ]);
+            }
+
+            $this->financialRecordingService->voidReference(
+                $debt,
+                FinancialRecordType::SupplierDebtCreated,
+                $actor,
+                'Hutang supplier manual dihapus, record payable dibatalkan.'
+            );
 
             $debt->delete();
         });
@@ -145,6 +158,16 @@ class SupplierDebtService
 
         return DB::transaction(function () use ($debt, $data, $actor): SupplierDebtPayment {
             $debt = SupplierDebt::query()->lockForUpdate()->findOrFail($debt->id);
+            $referenceNumber = trim((string) ($data['reference_number'] ?? ''));
+
+            if ($referenceNumber !== '' && $debt->payments()
+                ->where('reference_number', $referenceNumber)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'reference_number' => 'Nomor referensi pembayaran sudah digunakan untuk hutang ini.',
+                ]);
+            }
+
             $creditMode = $this->creditNoteUsageMode($data);
             $creditPayment = $this->creditNotePaymentAmount($debt, $data, $creditMode);
             $amount = $creditPayment['amount'];
@@ -160,7 +183,7 @@ class SupplierDebtService
                 'payment_date' => $data['payment_date'],
                 'amount' => $amount,
                 'payment_method' => $creditPayment['uses_credit_note'] ? 'credit_note' : $data['payment_method'],
-                'reference_number' => $data['reference_number'] ?? null,
+                'reference_number' => $referenceNumber !== '' ? $referenceNumber : null,
                 'notes' => $data['notes'] ?? null,
             ]);
 
@@ -229,7 +252,7 @@ class SupplierDebtService
         return [
             'branch_id' => $data['branch_id'] ?? null,
             'supplier_id' => $data['supplier_id'],
-            'purchase_order_id' => $data['purchase_order_id'] ?? null,
+            'purchase_order_id' => $data['purchase_order_id'] ?? $debt?->purchase_order_id,
             'invoice_number' => $this->documentNumberService->resolve(
                 'supplier-debt',
                 $data['invoice_number'] ?? null,
@@ -329,5 +352,35 @@ class SupplierDebtService
             'credit_note_amount' => round($requested, 2),
             'uses_credit_note' => true,
         ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertPurchaseSource(array $data, ?SupplierDebt $current = null): void
+    {
+        $purchaseId = array_key_exists('purchase_order_id', $data)
+            ? $data['purchase_order_id']
+            : $current?->purchase_order_id;
+
+        if ($current?->purchase_order_id !== null && (string) $purchaseId !== (string) $current->purchase_order_id) {
+            throw ValidationException::withMessages([
+                'purchase_order_id' => 'Sumber Purchase Order hutang tidak dapat diubah atau dilepas.',
+            ]);
+        }
+
+        if ($purchaseId === null || $purchaseId === '') {
+            return;
+        }
+
+        $purchase = PurchaseOrder::query()->lockForUpdate()->find($purchaseId);
+        if (! $purchase instanceof PurchaseOrder) {
+            throw ValidationException::withMessages(['purchase_order_id' => 'Purchase Order sumber tidak ditemukan.']);
+        }
+
+        if ((int) $purchase->branch_id !== (int) ($data['branch_id'] ?? $current?->branch_id)
+            || (int) $purchase->supplier_id !== (int) ($data['supplier_id'] ?? $current?->supplier_id)) {
+            throw ValidationException::withMessages([
+                'purchase_order_id' => 'Cabang atau supplier hutang tidak sesuai dengan Purchase Order sumber.',
+            ]);
+        }
     }
 }

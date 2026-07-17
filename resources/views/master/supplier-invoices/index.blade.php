@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Pembelian / Invoice Supplier')
-@section('page-title', 'Invoice Supplier')
+@section('breadcrumb', 'Pembelian / Faktur Supplier')
+@section('page-title', 'Faktur Supplier')
 
 @section('content')
     <script>
@@ -171,8 +171,8 @@
                         <div><label class="mb-1 block text-sm font-medium text-gray-700">Supplier</label><input data-si-supplier type="text" readonly value="Pilih Goods Receiving" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"></div>
                         <div><label class="mb-1 block text-sm font-medium text-gray-700">Purchase Order</label><input data-si-purchase type="text" readonly value="Pilih Goods Receiving" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"></div>
                         <div class="md:col-span-2"><label class="mb-1 block text-sm font-medium text-gray-700">Informasi Receive</label><div data-si-receipt-summary class="min-h-10 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-500">Tanggal dan status receive akan tampil di sini.</div></div>
-                        <div><label for="si-other-cost" class="mb-1 block text-sm font-medium text-gray-700">Biaya Lain</label><input id="si-other-cost" name="other_cost" type="number" min="0" step="0.01" value="0" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-right text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"><p data-error-for="other_cost" class="mt-1 hidden text-xs text-rose-600"></p></div>
-                        <div class="md:col-span-2 xl:col-span-3"><label for="si-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label><textarea id="si-notes" name="notes" rows="2" maxlength="5000" placeholder="Catatan invoice atau hasil pemeriksaan dokumen" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"></textarea></div>
+                        <div><label for="si-other-cost" class="mb-1 block text-sm font-medium text-gray-700">Biaya Lain dari Faktur Supplier</label><input id="si-other-cost" name="other_cost" type="number" min="0" step="0.01" value="0" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-right text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"><p class="mt-1 text-xs text-gray-500">Transport, packing, administrasi, atau asuransi sesuai faktur. Tulis rinciannya pada Catatan.</p><p data-error-for="other_cost" class="mt-1 hidden text-xs text-rose-600"></p></div>
+                        <div class="md:col-span-2 xl:col-span-3"><label for="si-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label><textarea id="si-notes" name="notes" rows="2" maxlength="5000" placeholder="Contoh: transport Rp50.000 dan administrasi Rp10.000" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"></textarea></div>
                     </div>
                 </section>
 

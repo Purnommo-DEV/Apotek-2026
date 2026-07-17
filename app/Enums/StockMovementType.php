@@ -22,16 +22,16 @@ enum StockMovementType: string
     {
         return match ($this) {
             self::Initial => 'Saldo Awal',
-            self::OpeningStock => 'Opening Stock',
+            self::OpeningStock => 'Saldo Awal Stok',
             self::AdjustmentIn => 'Penyesuaian Masuk',
             self::AdjustmentOut => 'Penyesuaian Keluar',
             self::Correction => 'Koreksi Saldo',
-            self::Opname => 'Stock Opname',
+            self::Opname => 'Stok Opname',
             self::Purchase => 'Pembelian',
             self::PurchaseReturn => 'Retur Pembelian',
             self::Sale => 'Penjualan',
             self::SaleReturn => 'Retur Penjualan',
-            self::SaleVoid => 'Void Penjualan',
+            self::SaleVoid => 'Pembatalan Penjualan',
             self::TransferIn => 'Transfer Masuk',
             self::TransferOut => 'Transfer Keluar',
         };

@@ -97,6 +97,9 @@ class UpdateSystemSettingRequest extends FormRequest
             'enable_purchase_return' => ['nullable', 'boolean'],
             'enable_partial_receiving' => ['nullable', 'boolean'],
             'enable_price_history' => ['nullable', 'boolean'],
+            'purchase_request_requires_approval' => ['nullable', 'boolean'],
+            'credit_note_validity_days' => ['required', 'integer', 'min:0', 'max:3650'],
+            'credit_note_reminder_days' => ['required', 'string', 'max:100', 'regex:/^\s*\d+\s*(,\s*\d+\s*)*$/'],
 
             'selling_price_policy' => ['nullable', Rule::in(['manual', 'recommendation', 'automatic'])],
             'default_markup_type' => ['nullable', Rule::in(['percent', 'nominal'])],
@@ -199,6 +202,7 @@ class UpdateSystemSettingRequest extends FormRequest
             'enable_purchase_return',
             'enable_partial_receiving',
             'enable_price_history',
+            'purchase_request_requires_approval',
             'enable_multi_payment',
             'enable_split_payment',
             'enable_exchange_transaction',

@@ -468,6 +468,7 @@
 
     function badge(value) {
         const classes = {
+            Draf: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Draft: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Diajukan: 'bg-blue-50 text-blue-700 border-blue-200',
             Disetujui: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -645,7 +646,7 @@
 
         $status
             .attr('class', 'rounded border px-2 py-1 text-xs font-semibold ' + reconciliationStatusClass(summary.status))
-            .text(summary.status_label || 'Pending');
+            .text(summary.status_label || 'Menunggu Invoice');
         $('[data-purchase-reconciliation-total-item]').text(summary.total_item ?? 0);
         $('[data-purchase-reconciliation-qty-purchase]').text(summary.total_qty_purchase_label || '0.00');
         $('[data-purchase-reconciliation-qty-receive]').text(summary.total_qty_receive_label || '0.00');
@@ -742,11 +743,16 @@
         }
 
         if (row.can_order) {
-            buttons.push('<button type="button" data-purchase-workflow="order" data-purchase-workflow-id="' + row.id + '" class="rounded border border-sky-200 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50">Pesan</button>');
+            buttons.push('<button type="button" data-purchase-workflow="order" data-purchase-workflow-id="' + row.id + '" class="rounded border border-sky-200 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50">Kirim Purchase Order</button>');
         }
 
         if (row.can_receive) {
-            buttons.push('<button type="button" data-purchase-receive="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Terima</button>');
+            if (config.receivingReady) {
+                buttons.push('<button type="button" data-purchase-receive="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Proses Penerimaan</button>');
+            } else {
+                const receivingUrl = config.receivingUrl + '&purchase_id=' + encodeURIComponent(row.id) + '&open=receive';
+                buttons.push('<a href="' + escapeHtml(receivingUrl) + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Buka Goods Receiving</a>');
+            }
         }
 
         if (row.can_close) {
@@ -762,7 +768,7 @@
 
     function dataTableLanguage() {
         return {
-            emptyTable: 'Belum ada data pembelian.',
+            emptyTable: config.receivingReady ? 'Tidak ada Purchase Order yang siap diterima.' : 'Belum ada data pembelian.',
             info: 'Menampilkan _START_ - _END_ dari _TOTAL_ data',
             infoEmpty: 'Tidak ada data',
             lengthMenu: 'Tampilkan _MENU_ data',
@@ -784,6 +790,8 @@
                     params.branch_id = $('#purchase-branch-filter').val();
                     params.supplier_id = $('#purchase-supplier-filter').val();
                     params.status = $('#purchase-status-filter').val();
+                    params.receiving_ready = config.receivingReady ? 1 : 0;
+                    params.purchase_id = config.receivingReady && config.focusedPurchaseId ? config.focusedPurchaseId : '';
                 },
             },
             order: [[0, 'desc']],
@@ -1366,12 +1374,13 @@
         }
 
         window.Swal.fire({
-            title: 'Verifikasi rekonsiliasi?',
+            title: 'Catat hasil review rekonsiliasi?',
+            html: '<div class="space-y-2 text-left text-sm"><p>Snapshot perbandingan Purchase Order, Goods Receiving, Supplier Return, dan Invoice Supplier akan dicatat ke Audit Trail.</p><p class="font-semibold text-slate-800">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Tidak mengubah qty, stok, invoice, atau pembayaran.</li><li>Status hasil matching saat ini disimpan sebagai bukti review.</li><li>Review dapat dicatat lagi bila data sumber berubah.</li></ul></div>',
             input: 'textarea',
-            inputLabel: 'Catatan',
-            inputPlaceholder: 'Opsional',
+            inputLabel: 'Catatan review',
+            inputPlaceholder: 'Opsional, jelaskan tindak lanjut selisih',
             showCancelButton: true,
-            confirmButtonText: 'Verifikasi',
+            confirmButtonText: 'Catat Hasil Review',
             cancelButtonText: 'Batal',
             confirmButtonColor: '#0284c7',
         }).then(function (result) {
@@ -1380,7 +1389,7 @@
             }
 
             const $button = $('[data-purchase-reconciliation-verify]');
-            $button.prop('disabled', true).text('Memverifikasi...');
+            $button.prop('disabled', true).text('Mencatat...');
             $.ajax({
                 url: purchaseActionUrl(activeDetailPurchaseId, 'reconciliation/verify'),
                 method: 'POST',
@@ -1394,7 +1403,7 @@
                     notifyError((xhr.responseJSON || {}).message);
                 },
                 complete: function () {
-                    $button.prop('disabled', false).text('Verifikasi');
+                    $button.prop('disabled', false).text('Catat Hasil Review');
                 },
             });
         });
@@ -1509,11 +1518,11 @@
     function recalculateReceiveSummary() {
         const summary = receiveExceptionSummary();
         const statusLabel = {
-            over_received: 'Over Received',
-            partial_receive: 'Partial Receive',
-            completed: 'Completed',
-            pending: 'Pending',
-        }[summary.status] || 'Pending';
+            over_received: 'Diterima Lebih',
+            partial_receive: 'Diterima Sebagian',
+            completed: 'Diterima Penuh',
+            pending: 'Menunggu Penerimaan',
+        }[summary.status] || 'Menunggu Penerimaan';
         const $warning = $('[data-purchase-receive-warning]');
 
         $('[data-purchase-receive-difference-qty]').text(formatNumberValue(summary.outstanding, 2));
@@ -1526,7 +1535,7 @@
             $warning
                 .removeClass('hidden border-emerald-200 bg-emerald-50 text-emerald-900 border-amber-200 bg-amber-50 text-amber-900')
                 .addClass('border-amber-200 bg-amber-50 text-amber-900')
-                .text('Over Delivery: supplier mengirim barang melebihi Purchase Order. Silakan lakukan konfirmasi kepada supplier.');
+                .text('Pengiriman Lebih (Over Delivery): supplier mengirim barang melebihi Purchase Order. Silakan lakukan konfirmasi kepada supplier.');
             return;
         }
 
@@ -1534,7 +1543,7 @@
             $warning
                 .removeClass('hidden border-emerald-200 bg-emerald-50 text-emerald-900 border-amber-200 bg-amber-50 text-amber-900')
                 .addClass('border-amber-200 bg-amber-50 text-amber-900')
-                .text('Under Delivery: masih terdapat barang yang belum diterima. Purchase masih dapat diproses kembali.');
+                .text('Pengiriman Kurang (Under Delivery): masih terdapat barang yang belum diterima. Purchase masih dapat diproses kembali.');
             return;
         }
 
@@ -1624,7 +1633,29 @@
 
         if (summary.over <= 0) {
             $receiveForm.find('[data-purchase-receive-exception-action]').val('');
-            sendReceiveForm();
+            const statusAfter = summary.outstanding > 0 ? 'Diterima Sebagian' : 'Diterima Penuh';
+            window.Swal.fire({
+                title: 'Konfirmasi Goods Receiving',
+                html:
+                    '<div class="space-y-3 text-left text-sm">' +
+                        '<div class="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-slate-50 p-3">' +
+                            '<div><span class="text-slate-500">Qty diterima saat ini</span><br><strong>' + escapeHtml(formatNumberValue(summary.currentReceive, 2)) + '</strong></div>' +
+                            '<div><span class="text-slate-500">Status setelah proses</span><br><strong>' + escapeHtml(statusAfter) + '</strong></div>' +
+                            '<div><span class="text-slate-500">Net diterima</span><br><strong>' + escapeHtml(formatNumberValue(summary.netReceive, 2)) + '</strong></div>' +
+                            '<div><span class="text-slate-500">Outstanding</span><br><strong>' + escapeHtml(formatNumberValue(summary.outstanding, 2)) + '</strong></div>' +
+                        '</div>' +
+                        '<p class="font-semibold text-slate-800">Dampak:</p>' +
+                        '<ul class="list-disc space-y-1 pl-5"><li>Goods Receipt dan Audit Trail akan dicatat.</li><li>Stok bertambah sesuai qty dan batch yang diterima.</li><li>Settlement pembayaran tidak berubah.</li></ul>' +
+                        '<p>Pastikan qty, batch, expired, dan dokumen supplier sudah benar.</p>' +
+                    '</div>',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Simpan Penerimaan',
+                cancelButtonText: 'Periksa Kembali',
+                confirmButtonColor: '#059669',
+            }).then(function (result) {
+                if (result.isConfirmed) sendReceiveForm();
+            });
             return;
         }
 
@@ -1636,16 +1667,18 @@
                         '<div><span class="text-slate-500">Qty PO</span><br><strong>' + escapeHtml(formatNumberValue(summary.ordered, 2)) + '</strong></div>' +
                         '<div><span class="text-slate-500">Qty Receive</span><br><strong>' + escapeHtml(formatNumberValue(summary.afterReceive, 2)) + '</strong></div>' +
                         '<div><span class="text-slate-500">Selisih</span><br><strong>+' + escapeHtml(formatNumberValue(summary.over, 2)) + '</strong></div>' +
-                        '<div><span class="text-slate-500">Status</span><br><strong>Over Received</strong></div>' +
+                        '<div><span class="text-slate-500">Status</span><br><strong>Diterima Lebih</strong></div>' +
                     '</div>' +
-                    '<p>Silakan pilih tindakan berikut.</p>' +
+                    '<p class="font-semibold text-slate-800">Dampak:</p>' +
+                    '<ul class="list-disc space-y-1 pl-5"><li>Goods Receipt dan Audit Trail akan dicatat.</li><li>Stok bertambah sesuai pilihan qty dan batch.</li><li>Settlement pembayaran tidak berubah.</li></ul>' +
+                    '<p>Pilih Terima Seluruh Barang hanya setelah selisih dikonfirmasi kepada supplier.</p>' +
                 '</div>',
             icon: 'warning',
             showDenyButton: true,
             showCancelButton: true,
             confirmButtonText: 'Terima Seluruh Barang',
             denyButtonText: 'Terima Sesuai PO',
-            cancelButtonText: 'Batalkan Receive',
+            cancelButtonText: 'Periksa Kembali',
             confirmButtonColor: '#d97706',
             denyButtonColor: '#2563eb',
         }).then(function (result) {
@@ -1664,20 +1697,42 @@
     }
 
     function processWorkflowAction(id, action) {
-        const labels = {
-            submit: 'Submit pembelian?',
-            approve: 'Approve pembelian?',
-            order: 'Tandai pembelian sebagai ordered?',
-            close: 'Tutup pembelian?',
+        const actions = {
+            submit: {
+                title: 'Ajukan Purchase Order?',
+                description: 'Purchase Order akan diajukan untuk peninjauan dan tidak lagi diperlakukan sebagai draf operasional.',
+                impacts: ['Status berubah menjadi Diajukan.', 'Stok dan keuangan belum berubah.', 'Audit Trail mencatat pengajuan.'],
+                confirm: 'Ajukan',
+            },
+            approve: {
+                title: 'Setujui Purchase Order?',
+                description: 'Purchase Order dinyatakan telah ditinjau dan siap dikirim kepada supplier.',
+                impacts: ['Status berubah menjadi Disetujui.', 'Stok dan keuangan belum berubah.', 'Audit Trail mencatat persetujuan.'],
+                confirm: 'Setujui',
+            },
+            order: {
+                title: 'Konfirmasi Kirim Purchase Order',
+                description: 'Purchase Order akan ditandai telah dikirim atau dikonfirmasi kepada supplier.',
+                impacts: ['Status berubah menjadi Dipesan.', 'Barang siap diproses melalui Goods Receiving.', 'Stok dan keuangan belum berubah.', 'Audit Trail mencatat konfirmasi pesanan.'],
+                confirm: 'Kirim Purchase Order',
+            },
+            close: {
+                title: 'Tutup Purchase Order?',
+                description: 'Purchase Order akan ditutup sesuai kondisi lifecycle saat ini.',
+                impacts: ['Status berubah menjadi Ditutup.', 'Penerimaan baru tidak dapat diproses.', 'Data stok dan keuangan yang sudah tercatat tidak dibatalkan.', 'Audit Trail mencatat penutupan.'],
+                confirm: 'Tutup Purchase Order',
+            },
         };
+        const copy = actions[action] || { title: 'Proses Purchase Order?', description: 'Aksi workflow akan diproses.', impacts: ['Audit Trail akan dicatat.'], confirm: 'Proses' };
 
         window.Swal.fire({
-            title: labels[action] || 'Proses workflow?',
+            title: copy.title,
+            html: '<div class="space-y-2 text-left text-sm"><p>' + escapeHtml(copy.description) + '</p><p class="font-semibold text-slate-800">Dampak:</p><ul class="list-disc space-y-1 pl-5">' + copy.impacts.map(function (impact) { return '<li>' + escapeHtml(impact) + '</li>'; }).join('') + '</ul><p>Pastikan data sudah benar sebelum melanjutkan.</p></div>',
             input: 'textarea',
             inputLabel: 'Catatan',
             inputPlaceholder: 'Opsional',
             showCancelButton: true,
-            confirmButtonText: 'Proses',
+            confirmButtonText: copy.confirm,
             cancelButtonText: 'Batal',
             confirmButtonColor: '#2563eb',
             showLoaderOnConfirm: true,
@@ -1706,7 +1761,7 @@
     function confirmDelete(id) {
         window.Swal.fire({
             title: 'Batalkan pembelian?',
-            text: 'Draft pembelian akan dibatalkan dan dipindahkan ke arsip.',
+            html: '<div class="space-y-2 text-left text-sm"><p>Draf Purchase Order akan dibatalkan dan tidak dapat dilanjutkan ke approval atau Goods Receiving.</p><p class="font-semibold text-slate-800">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Dibatalkan.</li><li>Stok dan keuangan tidak berubah.</li><li>Audit Trail mencatat pembatalan.</li></ul></div>',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Batalkan',
@@ -1854,7 +1909,10 @@
 
         const quickPurchaseId = quickParams.get('purchase_id') || '';
         if (quickPurchaseId) {
-            loadPurchase(quickPurchaseId, showDetail);
+            const callback = config.receivingReady && config.autoOpenReceiving
+                ? openReceiveModal
+                : showDetail;
+            loadPurchase(quickPurchaseId, callback);
         }
     });
 });

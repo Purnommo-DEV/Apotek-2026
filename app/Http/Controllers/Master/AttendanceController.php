@@ -103,7 +103,7 @@ class AttendanceController extends Controller
         $record = $service->checkIn($request->validated(), $request->user());
 
         return response()->json([
-            'message' => 'Check in berhasil dicatat.',
+            'message' => 'Absen masuk berhasil dicatat.',
             'data' => $this->recordPayload($record),
         ], 201);
     }
@@ -115,7 +115,7 @@ class AttendanceController extends Controller
         $record = $service->startBreak($record, request()->user());
 
         return response()->json([
-            'message' => 'Break dimulai.',
+            'message' => 'Istirahat dimulai.',
             'data' => $this->recordPayload($record),
         ]);
     }
@@ -127,7 +127,7 @@ class AttendanceController extends Controller
         $record = $service->endBreak($record, request()->user());
 
         return response()->json([
-            'message' => 'Break selesai.',
+            'message' => 'Istirahat selesai.',
             'data' => $this->recordPayload($record),
         ]);
     }
@@ -137,7 +137,7 @@ class AttendanceController extends Controller
         $record = $service->checkOut($record, $request->user(), $request->validated());
 
         return response()->json([
-            'message' => 'Check out berhasil dicatat.',
+            'message' => 'Absen pulang berhasil dicatat.',
             'data' => $this->recordPayload($record),
         ]);
     }

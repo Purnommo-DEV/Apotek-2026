@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Persediaan / Opening Stock')
-@section('page-title', 'Opening Stock')
+@section('breadcrumb', 'Persediaan / Saldo Awal Stok')
+@section('page-title', 'Saldo Awal Stok')
 
 @section('content')
     <script>
@@ -15,13 +15,13 @@
     <section class="space-y-4">
         <div class="flex flex-col gap-3 rounded border border-emerald-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-base font-semibold text-slate-900">Opening Stock</h2>
+                <h2 class="text-base font-semibold text-slate-900">Saldo Awal Stok</h2>
                 <p class="mt-1 text-sm text-slate-500">Input saldo awal, migrasi sistem, atau stok awal tanpa membuat pembelian dan tanpa mengubah harga beli terakhir.</p>
             </div>
 
             @can('permission', 'stocks.edit')
                 <button type="button" data-opening-stock-create class="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-                    Tambah Opening Stock
+                    Tambah Saldo Awal Stok
                 </button>
             @endcan
         </div>
@@ -88,7 +88,7 @@
     <div data-opening-stock-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-slate-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-slate-900">Tambah Opening Stock</h3>
+                <h3 class="text-base font-semibold text-slate-900">Tambah Saldo Awal Stok</h3>
                 <button type="button" data-opening-stock-close class="rounded px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">Tutup</button>
             </div>
 

@@ -812,7 +812,7 @@
         $('[data-medicine-cost-reference-reference]').text(reference.reference || '-');
         $('[data-medicine-cost-reference-detail-button]').text(reference.action_label || {
             purchase_history: 'Lihat Faktur',
-            opening_stock: 'Buka Opening Stock',
+            opening_stock: 'Buka Saldo Awal Stok',
             manual: 'Lihat Riwayat Manual',
         }[reference.source] || 'Lihat Detail');
         $('[data-medicine-cost-reference-badge]')

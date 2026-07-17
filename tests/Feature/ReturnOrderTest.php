@@ -8,7 +8,9 @@ use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
 use App\Enums\SaleStatus;
 use App\Enums\StockMovementType;
+use App\Models\ApprovalRequest;
 use App\Models\Branch;
+use App\Models\CreditNote;
 use App\Models\GoodsReceipt;
 use App\Models\GoodsReceiptItem;
 use App\Models\Medicine;
@@ -25,6 +27,7 @@ use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\System\SystemSettingService;
 use Database\Seeders\BusinessAdjustmentSeeder;
 use Database\Seeders\PermissionSeeder;
@@ -44,6 +47,29 @@ class ReturnOrderTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('returns.index'))
             ->assertForbidden();
+    }
+
+    public function test_recently_recorded_historical_sales_remain_available_for_customer_return(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+
+        Sale::factory()->count(200)->create([
+            'branch_id' => $branch->id,
+            'sale_date' => '2026-07-16 10:00:00',
+        ]);
+        $historicalSale = Sale::factory()->create([
+            'branch_id' => $branch->id,
+            'sale_number' => 'SALE-HISTORICAL-RECENTLY-RECORDED',
+            'sale_date' => '2025-08-15 10:00:00',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('returns.index'))
+            ->assertOk()
+            ->assertViewHas('sales', fn ($sales): bool => $sales->contains('id', $historicalSale->id))
+            ->assertViewHas('exchangeSales', fn ($sales): bool => $sales->contains('id', $historicalSale->id));
     }
 
     public function test_sale_return_inspection_posts_sellable_item_to_stock(): void
@@ -208,6 +234,21 @@ class ReturnOrderTest extends TestCase
             'source_type' => ReturnOrder::class,
             'source_id' => $returnOrder->id,
         ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('sales.destroy', $sale->refresh()), [
+                'void_notes' => 'Coba void setelah retur selesai.',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('void_notes');
+
+        $this->assertSame(SaleStatus::Paid, $sale->refresh()->status);
+        $this->assertSame('4.00', $stock->refresh()->quantity);
+        $this->assertDatabaseMissing('stock_movements', [
+            'medicine_stock_id' => $stock->id,
+            'movement_type' => StockMovementType::SaleVoid->value,
+        ]);
     }
 
     public function test_customer_return_calculates_more_expensive_exchange_settlement(): void
@@ -222,7 +263,8 @@ class ReturnOrderTest extends TestCase
             ]))
             ->assertCreated()
             ->assertJsonPath('data.difference_type', 'MORE_EXPENSIVE')
-            ->assertJsonPath('data.settlement_status', 'additional_payment_required');
+            ->assertJsonPath('data.settlement_status', 'additional_payment_required')
+            ->assertJsonPath('data.settlement_status_label', 'Pembayaran Tambahan Tercatat');
 
         $returnOrder = ReturnOrder::query()->findOrFail($response->json('data.id'));
 
@@ -490,6 +532,11 @@ class ReturnOrderTest extends TestCase
             'medicine_id' => $fixture['saleItem']->medicine_id,
             'quantity' => 1,
         ]);
+        $this->assertEqualsWithDelta(
+            3,
+            app(InventoryEngine::class)->availableForSale($fixture['sale']->branch_id, $fixture['saleItem']->medicine),
+            0.000001
+        );
         $secondStock->refresh();
         $this->assertSame('2.00', $secondStock->quantity);
         $this->assertDatabaseHas('return_order_items', [
@@ -518,7 +565,7 @@ class ReturnOrderTest extends TestCase
     public function test_customer_return_can_be_rejected_by_pharmacist(): void
     {
         $actor = $this->superAdmin();
-        $fixture = $this->customerReturnSettlementFixture(10000);
+        $fixture = $this->customerReturnSettlementFixture(12500);
         $pharmacist = $this->userWithRole('apoteker', $fixture['sale']->branch);
 
         $response = $this->actingAs($actor)
@@ -529,6 +576,12 @@ class ReturnOrderTest extends TestCase
             ->assertCreated();
 
         $returnOrder = ReturnOrder::query()->findOrFail($response->json('data.id'));
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => ReturnOrder::class,
+            'reference_id' => $returnOrder->id,
+            'transaction_type' => FinancialRecordType::CustomerExchangeSettlement->value,
+            'status' => 'posted',
+        ]);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
@@ -542,7 +595,16 @@ class ReturnOrderTest extends TestCase
                 'approval_notes' => 'Dokumen fisik perlu diperiksa ulang.',
             ])
             ->assertOk()
-            ->assertJsonPath('data.status', ReturnOrderStatus::Rejected->value);
+            ->assertJsonPath('data.status', ReturnOrderStatus::Rejected->value)
+            ->assertJsonPath('data.settlement_status', 'cancelled');
+
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => ReturnOrder::class,
+            'reference_id' => $returnOrder->id,
+            'transaction_type' => FinancialRecordType::CustomerExchangeSettlement->value,
+            'status' => 'voided',
+            'payment_status' => 'cancelled',
+        ]);
 
         $this->assertDatabaseHas('approval_requests', [
             'approvable_type' => ReturnOrder::class,
@@ -556,6 +618,41 @@ class ReturnOrderTest extends TestCase
             'event' => 'return.customer_rejected',
             'auditable_type' => ReturnOrder::class,
             'auditable_id' => $returnOrder->id,
+        ]);
+    }
+
+    public function test_customer_return_cancel_voids_exchange_settlement(): void
+    {
+        $actor = $this->superAdmin();
+        $fixture = $this->customerReturnSettlementFixture(12500);
+
+        $response = $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.store'), $this->customerReturnPayload($fixture['sale'], $fixture['exchangeSale'], $fixture['saleItem'], [
+                'return_number' => 'RT-SL-CANCEL-SETTLEMENT',
+            ]))
+            ->assertCreated();
+
+        $returnOrder = ReturnOrder::query()->findOrFail($response->json('data.id'));
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => ReturnOrder::class,
+            'reference_id' => $returnOrder->id,
+            'transaction_type' => FinancialRecordType::CustomerExchangeSettlement->value,
+            'status' => 'posted',
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('returns.destroy', $returnOrder))
+            ->assertOk();
+
+        $this->assertSoftDeleted('return_orders', ['id' => $returnOrder->id]);
+        $this->assertDatabaseHas('financial_records', [
+            'reference_type' => ReturnOrder::class,
+            'reference_id' => $returnOrder->id,
+            'transaction_type' => FinancialRecordType::CustomerExchangeSettlement->value,
+            'status' => 'voided',
+            'payment_status' => 'cancelled',
         ]);
     }
 
@@ -618,7 +715,7 @@ class ReturnOrderTest extends TestCase
                 'items' => [
                     [
                         'goods_receipt_item_id' => $receiptItem->id,
-                        'quantity' => 2,
+                        'quantity' => 5,
                         'reason_code' => 'damaged',
                         'reason' => 'Barang rusak dari supplier.',
                     ],
@@ -642,6 +739,15 @@ class ReturnOrderTest extends TestCase
             ->postJson(route('returns.approve', $returnOrder->refresh()))
             ->assertOk()
             ->assertJsonPath('data.status', ReturnOrderStatus::WaitingPickup->value);
+
+        $this->assertDatabaseHas('approval_requests', [
+            'approvable_type' => ReturnOrder::class,
+            'approvable_id' => $returnOrder->id,
+            'module' => 'supplier-return',
+            'action' => 'approve',
+            'status' => 'approved',
+            'approved_by' => $actor->id,
+        ]);
 
         $stock->refresh();
         $this->assertSame('5.00', $stock->quantity);
@@ -688,7 +794,7 @@ class ReturnOrderTest extends TestCase
                 'credit_note_amount' => $creditNoteAmount,
             ])
             ->assertOk()
-            ->assertJsonPath('data.status', ReturnOrderStatus::WaitingCreditNote->value)
+            ->assertJsonPath('data.status', ReturnOrderStatus::CreditNoteRegistered->value)
             ->assertJsonPath('data.credit_note_number', 'CN-RET-001')
             ->assertJsonPath('data.credit_settlement_status', 'credit_note_created');
 
@@ -700,17 +806,30 @@ class ReturnOrderTest extends TestCase
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.credit-note', $returnOrder->refresh()), [
+                'credit_note_number' => 'CN-RET-REPLAY',
+                'credit_note_date' => '2026-07-02',
+                'credit_note_amount' => $creditNoteAmount,
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(1, CreditNote::query()
+            ->where('return_order_id', $returnOrder->id)
+            ->count());
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
             ->postJson(route('returns.complete', $returnOrder->refresh()), ['approval_notes' => 'Selesai retur supplier.'])
             ->assertOk()
             ->assertJsonPath('data.status', ReturnOrderStatus::Completed->value);
 
         $stock->refresh();
-        $this->assertSame('3.00', $stock->quantity);
+        $this->assertSame('0.00', $stock->quantity);
         $this->assertDatabaseHas('stock_movements', [
             'medicine_stock_id' => $stock->id,
             'movement_type' => StockMovementType::PurchaseReturn->value,
             'reference_number' => 'RT-PO-001',
-            'quantity_change' => -2,
+            'quantity_change' => -5,
         ]);
 
         $this->actingAs($actor)
@@ -718,10 +837,45 @@ class ReturnOrderTest extends TestCase
             ->getJson(route('purchases.show', $purchase))
             ->assertOk()
             ->assertJsonPath('data.supplier_returns.0.return_number', 'RT-PO-001')
-            ->assertJsonPath('data.goods_receipts.0.total_returned_qty', 2)
-            ->assertJsonPath('data.goods_receipts.0.total_returnable_qty', 3)
-            ->assertJsonPath('data.items.0.returned_quantity', 2)
-            ->assertJsonPath('data.items.0.returnable_quantity', 3);
+            ->assertJsonPath('data.goods_receipts.0.total_returned_qty', 5)
+            ->assertJsonPath('data.goods_receipts.0.total_returnable_qty', 0)
+            ->assertJsonPath('data.items.0.returned_quantity', 5)
+            ->assertJsonPath('data.items.0.returnable_quantity', 0);
+    }
+
+    public function test_supplier_return_rejection_resolves_pending_approval_request(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        $returnOrder = ReturnOrder::factory()->create([
+            'branch_id' => $branch->id,
+            'type' => ReturnOrderType::Purchase,
+            'status' => ReturnOrderStatus::WaitingApproval,
+        ]);
+        $approval = ApprovalRequest::query()->create([
+            'requested_by' => $actor->id,
+            'module' => 'supplier-return',
+            'action' => 'approve',
+            'approvable_type' => ReturnOrder::class,
+            'approvable_id' => $returnOrder->id,
+            'status' => 'pending',
+            'payload' => ['branch_id' => $branch->id],
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('returns.reject', $returnOrder), [
+                'approval_notes' => 'Dokumen retur belum lengkap.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', ReturnOrderStatus::Rejected->value);
+
+        $this->assertDatabaseHas('approval_requests', [
+            'id' => $approval->id,
+            'status' => 'rejected',
+            'approved_by' => $actor->id,
+            'approval_notes' => 'Dokumen retur belum lengkap.',
+        ]);
     }
 
     public function test_sale_return_cannot_exceed_remaining_returnable_quantity(): void

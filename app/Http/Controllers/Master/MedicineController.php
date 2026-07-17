@@ -459,7 +459,7 @@ class MedicineController extends Controller
     {
         return match ($source) {
             'purchase_history' => 'Lihat Faktur',
-            'opening_stock' => 'Buka Opening Stock',
+            'opening_stock' => 'Buka Saldo Awal Stok',
             'manual' => 'Lihat Riwayat Manual',
             default => 'Lihat Detail',
         };

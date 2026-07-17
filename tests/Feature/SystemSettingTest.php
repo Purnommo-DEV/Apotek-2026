@@ -36,7 +36,9 @@ class SystemSettingTest extends TestCase
         $this->actingAs($user)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('settings.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('accept=".zip,application/zip,.json,application/json"', false)
+            ->assertSee('Gunakan recovery set ZIP dari menu Backup.');
     }
 
     public function test_settings_can_be_updated(): void
@@ -59,6 +61,9 @@ class SystemSettingTest extends TestCase
                 'default_fefo' => false,
                 'allow_minus_stock' => true,
                 'expired_warning_days' => 60,
+                'purchase_request_requires_approval' => false,
+                'credit_note_validity_days' => 730,
+                'credit_note_reminder_days' => '120,60,14',
             ]))
             ->assertOk()
             ->assertJsonPath('message', 'Pengaturan sistem berhasil disimpan.');
@@ -111,6 +116,18 @@ class SystemSettingTest extends TestCase
             'key' => 'expired_warning_days',
             'value' => '60',
         ]);
+        $this->assertDatabaseHas('system_settings', [
+            'key' => 'purchase_request_requires_approval',
+            'value' => '0',
+        ]);
+        $this->assertDatabaseHas('system_settings', [
+            'key' => 'credit_note_validity_days',
+            'value' => '730',
+        ]);
+        $this->assertDatabaseHas('system_settings', [
+            'key' => 'credit_note_reminder_days',
+            'value' => '120,60,14',
+        ]);
 
         $audit = AuditLog::query()
             ->where('event', 'system.expired_warning_days.updated')
@@ -143,6 +160,7 @@ class SystemSettingTest extends TestCase
 
     public function test_database_backup_can_be_created(): void
     {
+        $this->travelTo('2026-07-16 16:11:00');
         Storage::fake('local');
         Storage::fake('public');
 
@@ -154,6 +172,7 @@ class SystemSettingTest extends TestCase
             ->postJson(route('settings.backups.store'))
             ->assertCreated()
             ->assertJsonPath('message', 'Backup database berhasil dibuat.')
+            ->assertJsonPath('data.completed_at', '16/07/2026 23:11')
             ->assertJsonStructure([
                 'data' => ['id', 'file_name', 'size', 'status', 'creator', 'completed_at', 'download_url'],
             ]);
@@ -301,6 +320,9 @@ class SystemSettingTest extends TestCase
             'enable_purchase_return' => true,
             'enable_partial_receiving' => false,
             'enable_price_history' => true,
+            'purchase_request_requires_approval' => true,
+            'credit_note_validity_days' => 365,
+            'credit_note_reminder_days' => '90,60,30,7',
             'selling_price_policy' => 'recommendation',
             'default_markup_type' => 'percent',
             'default_markup_value' => '25',

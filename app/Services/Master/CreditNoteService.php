@@ -87,9 +87,9 @@ class CreditNoteService
         return ReturnOrder::query()
             ->with([
                 'supplier:id,code,name',
-                'purchaseOrder:id,purchase_number',
-                'goodsReceipt:id,receipt_number',
-                'items:id,return_order_id,medicine_id,quantity,reason_code,reason,line_total',
+                'purchaseOrder:id,purchase_number,supplier_invoice_number',
+                'goodsReceipt:id,receipt_number,supplier_invoice_number',
+                'items:id,return_order_id,medicine_id,quantity,unit_price,discount_amount,tax_base,tax_percent,tax_mode,tax_amount,line_total,reason_code,reason,notes',
                 'items.medicine:id,name',
             ])
             ->where('type', ReturnOrderType::Purchase->value)
@@ -107,11 +107,17 @@ class CreditNoteService
                 'goods_receipt_id',
                 'supplier_id',
                 'return_number',
+                'return_note_number',
+                'return_date',
                 'subtotal',
                 'credit_note_amount',
                 'credit_note_number',
                 'credit_note_date',
+                'credit_note_reference',
+                'supplier_invoice_number',
                 'outstanding_credit_amount',
+                'document_notes',
+                'notes',
                 'status',
             ])
             ->map(fn (ReturnOrder $returnOrder): array => $this->registrationOptionPayload($returnOrder, $reasonLabels->all()))
@@ -127,6 +133,10 @@ class CreditNoteService
 
         if ($returnOrder->type !== ReturnOrderType::Purchase) {
             throw ValidationException::withMessages(['return_order_id' => 'Credit note hanya dapat dibuat dari retur supplier.']);
+        }
+
+        if ($returnOrder->hasRegisteredCreditNote()) {
+            throw ValidationException::withMessages(['return_order_id' => 'Supplier Return ini sudah memiliki Credit Note terdaftar.']);
         }
 
         if (! in_array($returnOrder->status, [
@@ -149,12 +159,18 @@ class CreditNoteService
                 ->first();
 
             if ($existing instanceof CreditNote) {
-                return $existing->load(['supplier', 'returnOrder', 'ledgers']);
+                throw ValidationException::withMessages(['return_order_id' => 'Supplier Return ini sudah memiliki Credit Note terdaftar.']);
             }
 
             $issuedDate = CarbonImmutable::parse($data['issued_date'] ?? $data['credit_note_date'] ?? $returnOrder->credit_note_date ?? now());
             $effectiveDate = CarbonImmutable::parse($data['effective_date'] ?? $issuedDate);
-            $amount = round((float) ($data['initial_amount'] ?? $data['credit_note_amount'] ?? $returnOrder->credit_note_amount ?? $returnOrder->subtotal), 2);
+            $amountSource = $data['initial_amount'] ?? $data['credit_note_amount'] ?? null;
+            if ($amountSource === null || $amountSource === '') {
+                $amountSource = (float) $returnOrder->credit_note_amount > 0
+                    ? $returnOrder->credit_note_amount
+                    : $returnOrder->subtotal;
+            }
+            $amount = round((float) $amountSource, 2);
             $returnValue = round((float) $returnOrder->subtotal, 2);
 
             if ($amount <= 0) {
@@ -186,14 +202,19 @@ class CreditNoteService
                 'supplier_invoice_number' => $returnOrder->supplier_invoice_number
                     ?: $returnOrder->goodsReceipt?->supplier_invoice_number
                     ?: $returnOrder->purchaseOrder?->supplier_invoice_number,
-                'invoice_reference' => $data['invoice_reference'] ?? $returnOrder->credit_note_reference ?? $returnOrder->purchaseOrder?->purchase_number,
+                'invoice_reference' => ($data['invoice_reference'] ?? null)
+                    ?: $returnOrder->credit_note_reference
+                    ?: $returnOrder->supplier_invoice_number
+                    ?: $returnOrder->goodsReceipt?->supplier_invoice_number
+                    ?: $returnOrder->purchaseOrder?->supplier_invoice_number
+                    ?: $returnOrder->purchaseOrder?->purchase_number,
                 'issued_date' => $issuedDate->toDateString(),
                 'effective_date' => $effectiveDate->toDateString(),
                 'expired_at' => $this->resolveExpiredDate($effectiveDate, $data['expired_at'] ?? null),
                 'initial_amount' => $amount,
                 'status' => CreditNoteStatus::Active,
                 'registered_at' => now(),
-                'notes' => $data['notes'] ?? $returnOrder->document_notes ?? $returnOrder->notes,
+                'notes' => ($data['notes'] ?? null) ?: $returnOrder->document_notes ?: $returnOrder->notes,
                 'meta' => [
                     'source' => 'supplier_return',
                     'return_number' => $returnOrder->return_number,
@@ -211,6 +232,7 @@ class CreditNoteService
 
             $financialRecord = $this->financialRecordingService->recordCreditNoteRegistered($creditNote->refresh(), $actor);
             $ledger->forceFill(['financial_record_id' => $financialRecord->id])->save();
+            $this->syncReturnOrderRegistration($returnOrder, $creditNote, $actor);
             $this->audit($creditNote, 'credit-note.registered', 'registered', $actor, null, [
                 'credit_note_number' => $creditNote->credit_note_number,
                 'supplier_id' => $creditNote->supplier_id,
@@ -233,22 +255,50 @@ class CreditNoteService
             round((float) ($returnOrder->outstanding_credit_amount ?: $returnValue), 2),
             $returnValue
         );
+        $suggestedAmount = min(
+            round((float) ($returnOrder->credit_note_amount ?: $outstanding ?: $returnValue), 2),
+            $returnValue
+        );
+        $taxBaseTotal = round((float) $returnOrder->items->sum('tax_base'), 2);
+        $taxTotal = round((float) $returnOrder->items->sum('tax_amount'), 2);
+        $invoiceReference = $returnOrder->credit_note_reference
+            ?: $returnOrder->supplier_invoice_number
+            ?: $returnOrder->goodsReceipt?->supplier_invoice_number
+            ?: $returnOrder->purchaseOrder?->supplier_invoice_number
+            ?: $returnOrder->purchaseOrder?->purchase_number;
 
         return [
             'id' => $returnOrder->id,
             'return_number' => $returnOrder->return_number,
+            'return_note_number' => $returnOrder->return_note_number,
+            'return_date' => $returnOrder->return_date?->toDateString(),
+            'return_date_label' => date_id($returnOrder->return_date),
             'supplier_id' => $returnOrder->supplier_id,
+            'supplier_code' => $returnOrder->supplier?->code,
             'supplier_name' => $returnOrder->supplier?->name,
             'purchase_order_id' => $returnOrder->purchase_order_id,
             'purchase_number' => $returnOrder->purchaseOrder?->purchase_number,
             'goods_receipt_id' => $returnOrder->goods_receipt_id,
             'goods_receipt_number' => $returnOrder->goodsReceipt?->receipt_number,
+            'supplier_invoice_number' => $returnOrder->supplier_invoice_number
+                ?: $returnOrder->goodsReceipt?->supplier_invoice_number
+                ?: $returnOrder->purchaseOrder?->supplier_invoice_number,
+            'invoice_reference' => $invoiceReference,
             'return_value' => $returnValue,
             'return_value_label' => currency($returnValue),
             'outstanding_credit' => $outstanding,
             'outstanding_credit_label' => currency($outstanding),
+            'suggested_credit_note_amount' => $suggestedAmount,
+            'suggested_credit_note_amount_label' => currency($suggestedAmount),
+            'total_quantity' => round((float) $returnOrder->items->sum('quantity'), 2),
+            'total_quantity_label' => number($returnOrder->items->sum('quantity'), 2),
+            'tax_base_total' => $taxBaseTotal,
+            'tax_base_total_label' => currency($taxBaseTotal),
+            'tax_total' => $taxTotal,
+            'tax_total_label' => currency($taxTotal),
             'credit_note_number' => $returnOrder->credit_note_number,
             'credit_note_date' => $returnOrder->credit_note_date?->toDateString(),
+            'notes' => $returnOrder->document_notes ?: $returnOrder->notes,
             'status' => $returnOrder->status->value,
             'status_label' => $returnOrder->status->label(),
             'items' => $returnOrder->items->map(function ($item) use ($reasonLabels): array {
@@ -259,12 +309,134 @@ class CreditNoteService
                     'medicine_name' => $item->medicine?->name ?? '-',
                     'quantity' => (float) $item->quantity,
                     'quantity_label' => number($item->quantity, 2),
+                    'unit_price' => round((float) $item->unit_price, 2),
+                    'unit_price_label' => currency((float) $item->unit_price),
+                    'discount_amount' => round((float) $item->discount_amount, 2),
+                    'discount_amount_label' => currency((float) $item->discount_amount),
+                    'tax_base' => round((float) $item->tax_base, 2),
+                    'tax_base_label' => currency((float) $item->tax_base),
+                    'tax_percent' => round((float) $item->tax_percent, 2),
+                    'tax_mode' => $item->tax_mode,
+                    'tax_amount' => round((float) $item->tax_amount, 2),
+                    'tax_amount_label' => currency((float) $item->tax_amount),
                     'reason' => $reason,
                     'line_total' => round((float) $item->line_total, 2),
                     'line_total_label' => currency((float) $item->line_total),
+                    'notes' => $item->notes,
                 ];
             })->values()->all(),
         ];
+    }
+
+    private function syncReturnOrderRegistration(ReturnOrder $returnOrder, CreditNote $creditNote, User $actor): void
+    {
+        $balance = $this->balance($creditNote);
+        $before = [
+            'status' => $returnOrder->status->value,
+            'credit_note_number' => $returnOrder->credit_note_number,
+            'credit_settlement_status' => $returnOrder->credit_settlement_status,
+        ];
+        $history = $returnOrder->shipping_history ?? [];
+        $history[] = [
+            'event' => 'credit_note_created',
+            'event_label' => 'Nota Kredit Terdaftar',
+            'user_id' => $actor->id,
+            'user_name' => $actor->name,
+            'at' => now()->toDateTimeString(),
+            'meta' => [
+                'credit_note_id' => $creditNote->id,
+                'credit_note_number' => $creditNote->credit_note_number,
+                'credit_note_amount' => (float) $creditNote->initial_amount,
+            ],
+        ];
+
+        $returnOrder->forceFill([
+            'status' => ReturnOrderStatus::CreditNoteRegistered,
+            'credit_note_created_by' => $actor->id,
+            'credit_note_created_at' => now(),
+            'credit_note_number' => $creditNote->credit_note_number,
+            'credit_note_date' => $creditNote->issued_date?->toDateString(),
+            'credit_note_reference' => $creditNote->invoice_reference,
+            'credit_note_amount' => $creditNote->initial_amount,
+            'outstanding_credit_amount' => $balance,
+            'credit_balance_amount' => $balance,
+            'credit_settlement_status' => 'credit_note_created',
+            'shipping_history' => array_values($history),
+        ])->save();
+
+        $this->auditTrailService->record(
+            'return.credit_note_created',
+            'credit_note_created',
+            $actor->id,
+            'returns',
+            $returnOrder,
+            $before,
+            [
+                'status' => ReturnOrderStatus::CreditNoteRegistered->value,
+                'credit_note_id' => $creditNote->id,
+                'credit_note_number' => $creditNote->credit_note_number,
+                'credit_note_amount' => (float) $creditNote->initial_amount,
+            ],
+            'Credit Note supplier terdaftar dan Supplier Return siap diselesaikan.'
+        );
+    }
+
+    private function syncReturnOrderCancellation(CreditNote $creditNote, User $actor, ?string $reason): void
+    {
+        if ($creditNote->return_order_id === null) {
+            return;
+        }
+
+        $returnOrder = ReturnOrder::query()->lockForUpdate()->find($creditNote->return_order_id);
+        if (! $returnOrder instanceof ReturnOrder) {
+            return;
+        }
+
+        $before = [
+            'status' => $returnOrder->status->value,
+            'outstanding_credit_amount' => (float) $returnOrder->outstanding_credit_amount,
+            'credit_balance_amount' => (float) $returnOrder->credit_balance_amount,
+            'credit_settlement_status' => $returnOrder->credit_settlement_status,
+        ];
+        $history = $returnOrder->shipping_history ?? [];
+        $history[] = [
+            'event' => 'credit_note_cancelled',
+            'event_label' => 'Credit Note Dibatalkan',
+            'user_id' => $actor->id,
+            'user_name' => $actor->name,
+            'at' => now()->toDateTimeString(),
+            'meta' => [
+                'credit_note_id' => $creditNote->id,
+                'credit_note_number' => $creditNote->credit_note_number,
+                'reason' => $reason,
+            ],
+        ];
+
+        $returnOrder->forceFill([
+            'outstanding_credit_amount' => 0,
+            'credit_balance_amount' => 0,
+            'credit_settlement_status' => CreditNoteStatus::Cancelled->value,
+            'shipping_history' => array_values($history),
+        ])->save();
+
+        $this->auditTrailService->record(
+            'return.credit_note_cancelled',
+            'credit_note_cancelled',
+            $actor->id,
+            'returns',
+            $returnOrder,
+            $before,
+            [
+                'status' => $returnOrder->status->value,
+                'credit_note_id' => $creditNote->id,
+                'credit_note_number' => $creditNote->credit_note_number,
+                'outstanding_credit_amount' => 0,
+                'credit_balance_amount' => 0,
+                'credit_settlement_status' => CreditNoteStatus::Cancelled->value,
+                'reason' => $reason,
+            ],
+            'Saldo Supplier Return disinkronkan setelah Credit Note dibatalkan.'
+        );
     }
 
     /**
@@ -583,6 +755,7 @@ class CreditNoteService
                 $actor,
                 'Credit note supplier dibatalkan.'
             );
+            $this->syncReturnOrderCancellation($creditNote, $actor, $reason);
 
             $this->audit($creditNote, 'credit-note.cancelled', 'cancelled', $actor, $before, [
                 'status' => CreditNoteStatus::Cancelled->value,

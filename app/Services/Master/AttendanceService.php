@@ -85,7 +85,7 @@ class AttendanceService
 
         if (! $record->canStartBreak()) {
             throw ValidationException::withMessages([
-                'status' => 'Break hanya bisa dimulai setelah check in dan sebelum check out.',
+                'status' => 'Istirahat hanya dapat dimulai setelah absen masuk dan sebelum absen pulang.',
             ]);
         }
 
@@ -103,7 +103,7 @@ class AttendanceService
 
         if (! $record->canEndBreak()) {
             throw ValidationException::withMessages([
-                'status' => 'Tidak ada break aktif untuk diselesaikan.',
+                'status' => 'Tidak ada istirahat aktif untuk diselesaikan.',
             ]);
         }
 
@@ -129,7 +129,7 @@ class AttendanceService
 
         if (! $record->canCheckOut()) {
             throw ValidationException::withMessages([
-                'status' => 'Check out hanya bisa dilakukan dari status check in.',
+                'status' => 'Absen pulang hanya dapat dilakukan dari status absen masuk.',
             ]);
         }
 

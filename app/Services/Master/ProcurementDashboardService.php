@@ -22,6 +22,7 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Models\SupplierPayment;
+use App\Services\Foundation\InventoryEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -31,7 +32,8 @@ class ProcurementDashboardService
 {
     public function __construct(
         private readonly ReportService $reportService,
-        private readonly SupplierService $supplierService
+        private readonly SupplierService $supplierService,
+        private readonly InventoryEngine $inventoryEngine
     ) {}
 
     /**
@@ -251,9 +253,13 @@ class ProcurementDashboardService
             $from,
             $to
         );
-        $returns = round((float) $this->period($this->supplierReturns($branchId), 'return_date', $from, $to)
-            ->selectRaw('COALESCE(SUM(COALESCE(return_amount, subtotal, 0)), 0) total')
-            ->value('total'), 2);
+        $returns = $this->periodSum(
+            $this->supplierReturns($branchId),
+            'return_date',
+            'subtotal',
+            $from,
+            $to
+        );
         $creditNotes = $this->periodSum($this->activeCreditNotes($branchId), 'issued_date', 'initial_amount', $from, $to);
 
         return [
@@ -283,13 +289,13 @@ class ProcurementDashboardService
         $creditUsed = $this->period($this->activeCreditNotes($branchId), 'issued_date', $from, $to)->where('status', CreditNoteStatus::Used->value)->count();
 
         return [
-            $this->pipelineStep('Purchase Request', $prTotal, $prCompleted, 'file-text', 'blue'),
-            $this->pipelineStep('Purchase Order', $poTotal, $poCompleted, 'shopping-cart', 'indigo'),
-            $this->pipelineStep('Goods Receiving', $receiptTotal, $receiptTotal, 'package', 'emerald'),
-            $this->pipelineStep('Supplier Invoice', $invoiceTotal, $invoicePaid, 'receipt', 'cyan'),
-            $this->pipelineStep('Supplier Payment', $paymentTotal, $paymentSettled, 'cash', 'teal'),
-            $this->pipelineStep('Supplier Return', $returnTotal, $returnCompleted, 'repeat', 'amber'),
-            $this->pipelineStep('Credit Note', $creditTotal, $creditUsed, 'file-text', 'violet'),
+            $this->pipelineStep('Permintaan Pembelian', $prTotal, $prCompleted, 'file-text', 'blue'),
+            $this->pipelineStep('Pesanan Pembelian', $poTotal, $poCompleted, 'shopping-cart', 'indigo'),
+            $this->pipelineStep('Penerimaan Barang', $receiptTotal, $receiptTotal, 'package', 'emerald'),
+            $this->pipelineStep('Faktur Supplier', $invoiceTotal, $invoicePaid, 'receipt', 'cyan'),
+            $this->pipelineStep('Pembayaran Supplier', $paymentTotal, $paymentSettled, 'cash', 'teal'),
+            $this->pipelineStep('Retur Supplier', $returnTotal, $returnCompleted, 'repeat', 'amber'),
+            $this->pipelineStep('Nota Kredit', $creditTotal, $creditUsed, 'file-text', 'violet'),
         ];
     }
 
@@ -305,50 +311,51 @@ class ProcurementDashboardService
         $delivery = $this->reportService->deliveryExceptionSummary($from->toDateString(), $to->toDateString(), $branchId ? (string) $branchId : null);
 
         return [
-            $this->module('Purchase Request', 'file-text', 'blue', [
+            $this->module('Permintaan Pembelian', 'file-text', 'blue', [
                 $this->metric('pr_draft', 'Draf', $this->statusValue($pr, PurchaseRequestStatus::Draft->value)),
-                $this->metric('pr_waiting', 'Menunggu Approval', $this->statusValue($pr, [PurchaseRequestStatus::Submitted->value, PurchaseRequestStatus::WaitingApproval->value])),
-                $this->metric('pr_approved', 'Approved', $this->statusValue($pr, PurchaseRequestStatus::Approved->value)),
+                $this->metric('pr_waiting', 'Menunggu Persetujuan', $this->statusValue($pr, [PurchaseRequestStatus::Submitted->value, PurchaseRequestStatus::WaitingApproval->value])),
+                $this->metric('pr_approved', 'Disetujui', $this->statusValue($pr, PurchaseRequestStatus::Approved->value)),
                 $this->metric('pr_unprocessed', 'Belum Diproses', $this->branch(PurchaseRequest::query(), $branchId)->where('status', PurchaseRequestStatus::Approved->value)->whereNull('converted_purchase_order_id')->count()),
                 $this->metric('pr_converted', 'Sudah Menjadi PO', $this->branch(PurchaseRequest::query(), $branchId)->whereNotNull('converted_purchase_order_id')->count()),
             ]),
-            $this->module('Purchase Order', 'shopping-cart', 'indigo', [
+            $this->module('Pesanan Pembelian', 'shopping-cart', 'indigo', [
                 $this->metric('po_draft', 'Draf', $this->statusValue($po, PurchaseStatus::Draft->value)),
-                $this->metric('po_approved', 'Approved', $this->statusValue($po, PurchaseStatus::Approved->value)),
-                $this->metric('po_waiting_receive', 'Waiting Receive', $this->statusValue($po, [PurchaseStatus::Approved->value, PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])),
-                $this->metric('po_completed', 'Completed', $this->statusValue($po, PurchaseStatus::receivedValues())),
+                $this->metric('po_approved', 'Disetujui', $this->statusValue($po, PurchaseStatus::Approved->value)),
+                $this->metric('po_waiting_receive', 'Menunggu Penerimaan', $this->statusValue($po, [PurchaseStatus::Approved->value, PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])),
+                $this->metric('po_completed', 'Selesai', $this->statusValue($po, PurchaseStatus::receivedValues())),
             ]),
-            $this->module('Goods Receiving', 'package', 'emerald', [
-                $this->metric('gr_waiting', 'Waiting', $this->statusValue($po, [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])),
-                $this->metric('gr_completed', 'Completed', (int) $delivery['receipt_count']),
-                $this->metric('gr_over', 'Over Delivery', (int) $delivery['over_delivery_count']),
-                $this->metric('gr_under', 'Under Delivery', (int) $delivery['partial_receive_count']),
+            $this->module('Penerimaan Barang', 'package', 'emerald', [
+                $this->metric('gr_waiting', 'Menunggu', $this->statusValue($po, [PurchaseStatus::Ordered->value, PurchaseStatus::PartiallyReceived->value])),
+                $this->metric('gr_completed', 'Selesai', (int) $delivery['receipt_count']),
+                $this->metric('gr_over', 'Penerimaan Lebih', (int) $delivery['over_delivery_count']),
+                $this->metric('gr_under', 'Penerimaan Kurang', (int) $delivery['partial_receive_count']),
             ]),
-            $this->module('Supplier Invoice', 'receipt', 'cyan', [
+            $this->module('Faktur Supplier', 'receipt', 'cyan', [
                 $this->metric('invoice_draft', 'Draf', $this->statusValue($invoice, SupplierInvoiceStatus::Draft->value)),
-                $this->metric('invoice_registered', 'Registered', $this->statusValue($invoice, SupplierInvoiceStatus::Registered->value)),
-                $this->metric('invoice_verified', 'Verified', $this->statusValue($invoice, SupplierInvoiceStatus::Verified->value)),
-                $this->metric('invoice_waiting', 'Waiting Payment', $this->statusValue($invoice, SupplierInvoiceStatus::AwaitingPayment->value)),
-                $this->metric('invoice_partial', 'Partial Payment', $this->statusValue($invoice, SupplierInvoiceStatus::PartiallyPaid->value)),
-                $this->metric('invoice_paid', 'Paid', $this->statusValue($invoice, SupplierInvoiceStatus::Paid->value)),
-                $this->metric('invoice_overdue', 'Overdue', $this->branch(SupplierInvoice::query(), $branchId)->where('outstanding_amount', '>', 0)->whereDate('due_date', '<', now()->toDateString())->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count()),
+                $this->metric('invoice_registered', 'Diregistrasi', $this->statusValue($invoice, SupplierInvoiceStatus::Registered->value)),
+                $this->metric('invoice_verified', 'Diverifikasi', $this->statusValue($invoice, SupplierInvoiceStatus::Verified->value)),
+                $this->metric('invoice_waiting', 'Menunggu Pembayaran', $this->statusValue($invoice, SupplierInvoiceStatus::AwaitingPayment->value)),
+                $this->metric('invoice_partial', 'Dibayar Sebagian', $this->statusValue($invoice, SupplierInvoiceStatus::PartiallyPaid->value)),
+                $this->metric('invoice_paid', 'Lunas', $this->statusValue($invoice, SupplierInvoiceStatus::Paid->value)),
+                $this->metric('invoice_overdue', 'Jatuh Tempo', $this->branch(SupplierInvoice::query(), $branchId)->where('outstanding_amount', '>', 0)->whereDate('due_date', '<', now()->toDateString())->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count()),
             ]),
-            $this->module('Supplier Payment', 'cash', 'teal', [
+            $this->module('Pembayaran Supplier', 'cash', 'teal', [
                 $this->metric('payment_draft', 'Draf', $this->statusValue($payment, SupplierPaymentStatus::Draft->value)),
-                $this->metric('payment_verified', 'Verified', $this->statusValue($payment, SupplierPaymentStatus::Verified->value)),
-                $this->metric('payment_partial', 'Partial', $this->statusValue($payment, SupplierPaymentStatus::PartiallyPaid->value)),
-                $this->metric('payment_paid', 'Paid', $this->statusValue($payment, SupplierPaymentStatus::Paid->value)),
+                $this->metric('payment_verified', 'Diverifikasi', $this->statusValue($payment, SupplierPaymentStatus::Verified->value)),
+                $this->metric('payment_partial', 'Sebagian', $this->statusValue($payment, SupplierPaymentStatus::PartiallyPaid->value)),
+                $this->metric('payment_paid', 'Lunas', $this->statusValue($payment, SupplierPaymentStatus::Paid->value)),
             ]),
-            $this->module('Supplier Return', 'repeat', 'amber', [
-                $this->metric('return_waiting_approval', 'Waiting Approval', $this->statusValue($returns, [ReturnOrderStatus::Draft->value, ReturnOrderStatus::Submitted->value, ReturnOrderStatus::WaitingApproval->value, ReturnOrderStatus::WaitingPharmacistApproval->value, ReturnOrderStatus::WaitingOwnerApproval->value])),
-                $this->metric('return_shipping', 'Shipping', $this->statusValue($returns, [ReturnOrderStatus::WaitingPickup->value, ReturnOrderStatus::Shipping->value, ReturnOrderStatus::SentToSupplier->value])),
-                $this->metric('return_waiting_cn', 'Waiting Credit Note', $this->statusValue($returns, [ReturnOrderStatus::ReceivedBySupplier->value, ReturnOrderStatus::WaitingCreditNote->value])),
-                $this->metric('return_completed', 'Completed', $this->statusValue($returns, ReturnOrderStatus::Completed->value)),
+            $this->module('Retur Supplier', 'repeat', 'amber', [
+                $this->metric('return_waiting_approval', 'Menunggu Persetujuan', $this->statusValue($returns, [ReturnOrderStatus::Draft->value, ReturnOrderStatus::Submitted->value, ReturnOrderStatus::WaitingApproval->value, ReturnOrderStatus::WaitingPharmacistApproval->value, ReturnOrderStatus::WaitingOwnerApproval->value])),
+                $this->metric('return_shipping', 'Sedang Dikirim', $this->statusValue($returns, [ReturnOrderStatus::WaitingPickup->value, ReturnOrderStatus::Shipping->value, ReturnOrderStatus::SentToSupplier->value])),
+                $this->metric('return_waiting_cn', 'Menunggu Nota Kredit', $this->statusValue($returns, [ReturnOrderStatus::ReceivedBySupplier->value, ReturnOrderStatus::WaitingCreditNote->value])),
+                $this->metric('return_cn_registered', 'Nota Kredit Terdaftar', $this->statusValue($returns, ReturnOrderStatus::CreditNoteRegistered->value)),
+                $this->metric('return_completed', 'Selesai', $this->statusValue($returns, ReturnOrderStatus::Completed->value)),
             ]),
-            $this->module('Supplier Credit Note', 'file-text', 'violet', [
-                $this->metric('cn_outstanding', 'Outstanding', $this->statusValue($credit, [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])),
-                $this->metric('cn_used', 'Used', $this->statusValue($credit, CreditNoteStatus::Used->value)),
-                $this->metric('cn_expired', 'Expired', $this->statusValue($credit, CreditNoteStatus::Expired->value) + $this->branch(CreditNote::query(), $branchId)->whereIn('status', [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])->whereDate('expired_at', '<', now()->toDateString())->count()),
+            $this->module('Nota Kredit Supplier', 'file-text', 'violet', [
+                $this->metric('cn_outstanding', 'Belum Digunakan', $this->statusValue($credit, [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])),
+                $this->metric('cn_used', 'Terpakai', $this->statusValue($credit, CreditNoteStatus::Used->value)),
+                $this->metric('cn_expired', 'Kedaluwarsa', $this->statusValue($credit, CreditNoteStatus::Expired->value) + $this->branch(CreditNote::query(), $branchId)->whereIn('status', [CreditNoteStatus::Active->value, CreditNoteStatus::Partial->value])->whereDate('expired_at', '<', now()->toDateString())->count()),
             ]),
         ];
     }
@@ -547,11 +554,19 @@ class ProcurementDashboardService
     /** @return array<string, mixed> */
     private function stockHealth(?int $branchId): array
     {
+        $quarantineWarehouseIds = $this->inventoryEngine->quarantineWarehouseIds();
+
         $rows = Medicine::query()
-            ->leftJoin('medicine_stocks', function (JoinClause $join) use ($branchId): void {
+            ->leftJoin('medicine_stocks', function (JoinClause $join) use ($branchId, $quarantineWarehouseIds): void {
                 $join->on('medicine_stocks.medicine_id', '=', 'medicines.id');
                 if ($branchId) {
                     $join->where('medicine_stocks.branch_id', $branchId);
+                }
+                if ($quarantineWarehouseIds !== []) {
+                    $join->where(function (JoinClause $scope) use ($quarantineWarehouseIds): void {
+                        $scope->whereNull('medicine_stocks.warehouse_id')
+                            ->orWhereNotIn('medicine_stocks.warehouse_id', $quarantineWarehouseIds);
+                    });
                 }
             })
             ->where('medicines.status', MedicineStatus::Active->value)

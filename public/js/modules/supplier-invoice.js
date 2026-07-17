@@ -31,6 +31,18 @@
         return $('<div>').text(value == null ? '' : String(value)).html();
     }
 
+    function numericValue($input) {
+        if (window.App?.numeric && $input.is('[data-numeric-input]')) {
+            return window.App.numeric.number($input);
+        }
+
+        if ($input.is('[data-numeric-input]')) {
+            return Number(String($input.val() || '0').replace(/\./g, '').replace(',', '.')) || 0;
+        }
+
+        return Number($input.val() || 0) || 0;
+    }
+
     function number(value, digits) {
         return Number(value || 0).toLocaleString('id-ID', {
             minimumFractionDigits: digits == null ? 2 : digits,
@@ -296,7 +308,7 @@
     function matchingFor($row) {
         const po = Number($row.data('po') || 0);
         const receive = Number($row.data('receive') || 0);
-        const invoice = Number($row.find('[data-si-invoice-qty]').val() || 0);
+        const invoice = numericValue($row.find('[data-si-invoice-qty]'));
         const warnings = [];
         if (Math.abs(po - receive) > 0.000001) warnings.push('Qty Receive berbeda dengan Qty PO.');
         if (Math.abs(invoice - receive) > 0.000001) warnings.push('Qty Invoice berbeda dengan Qty Receive.');
@@ -313,7 +325,7 @@
 
         $('[data-si-item-row]').each(function () {
             const $row = $(this);
-            const qty = Number($row.find('[data-si-invoice-qty]').val() || 0);
+            const qty = numericValue($row.find('[data-si-invoice-qty]'));
             const lineSubtotal = qty * Number($row.data('price') || 0);
             const lineDiscount = qty * Number($row.data('discount-unit') || 0);
             const lineTax = qty * Number($row.data('tax-unit') || 0);
@@ -330,7 +342,7 @@
             matchingRows.push(matching);
         });
 
-        const other = Number($('#si-other-cost').val() || 0);
+        const other = numericValue($('#si-other-cost'));
         const grand = subtotal - discount + tax + other;
         $('[data-si-subtotal]').text(currency(subtotal));
         $('[data-si-discount]').text(currency(discount));
@@ -686,10 +698,10 @@
 
     function actionCopy(action) {
         return {
-            register: { title: 'Registrasikan invoice?', text: 'Dokumen akan menjadi resmi dan metadata invoice akan disinkronkan ke Goods Receiving.', confirm: 'Registrasikan' },
-            verify: { title: 'Verifikasi invoice?', text: 'Peringatan three-way matching tetap bersifat informasi dan tidak memblokir.', confirm: 'Verifikasi' },
-            'awaiting-payment': { title: 'Tandai menunggu pembayaran?', text: 'Langkah ini tidak membuat transaksi pembayaran atau pencatatan keuangan.', confirm: 'Lanjutkan' },
-            cancel: { title: 'Batalkan invoice?', text: 'Masukkan alasan pembatalan untuk Audit Trail.', confirm: 'Batalkan' },
+            register: { title: 'Registrasikan Invoice Supplier?', text: 'Dokumen menjadi referensi invoice resmi.', html: '<div class="space-y-2 text-left text-sm"><p>Dokumen akan menjadi referensi invoice resmi dan metadata invoice disinkronkan ke Goods Receiving.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Diregistrasi.</li><li>Belum membuat pembayaran atau posting keuangan.</li><li>Audit Trail mencatat registrasi.</li></ul></div>', confirm: 'Registrasikan' },
+            verify: { title: 'Verifikasi Invoice Supplier?', text: 'Invoice akan diverifikasi satu kali sesuai lifecycle.', html: '<div class="space-y-2 text-left text-sm"><p>Invoice akan diverifikasi berdasarkan dokumen dan hasil three-way matching saat ini.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Diverifikasi.</li><li>Tombol Verifikasi tidak tampil lagi setelah proses berhasil.</li><li>Peringatan matching tetap informatif dan tercatat.</li><li>Belum membuat pembayaran atau posting keuangan.</li></ul></div>', confirm: 'Verifikasi' },
+            'awaiting-payment': { title: 'Siapkan Invoice untuk Pembayaran?', text: 'Invoice menjadi eligible untuk proses pembayaran.', html: '<div class="space-y-2 text-left text-sm"><p>Invoice terverifikasi akan disiapkan sebagai dasar Pembayaran Supplier.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Menunggu Pembayaran.</li><li>Belum membuat transaksi pembayaran.</li><li>Belum mengubah kas, bank, atau Financial Recording.</li></ul></div>', confirm: 'Siapkan Pembayaran' },
+            cancel: { title: 'Batalkan Invoice Supplier?', text: 'Invoice dibatalkan sebelum settlement.', html: '<div class="space-y-2 text-left text-sm"><p>Invoice akan dibatalkan dan tidak dapat dilanjutkan ke pembayaran.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Dibatalkan.</li><li>Settlement yang sudah terjadi tidak dapat dibatalkan dari aksi ini.</li><li>Alasan disimpan pada Audit Trail.</li></ul></div>', confirm: 'Batalkan' },
         }[action];
     }
 
@@ -699,7 +711,7 @@
         const request = window.Swal ? window.Swal.fire({
             icon: action === 'cancel' ? 'warning' : 'question',
             title: copy.title,
-            text: copy.text,
+            html: copy.html,
             input: action === 'cancel' ? 'textarea' : undefined,
             inputLabel: action === 'cancel' ? 'Alasan pembatalan' : 'Catatan (opsional)',
             inputPlaceholder: action === 'cancel' ? 'Jelaskan alasan pembatalan' : 'Catatan proses',

@@ -63,7 +63,7 @@ class SaleTest extends TestCase
             ->assertSee('Ringkasan operasional kasir')
             ->assertSee('Keranjang masih kosong')
             ->assertSee('BAYAR SEKARANG')
-            ->assertSee('Simpan Draft')
+            ->assertSee('Simpan Draf')
             ->assertSee('data-sale-print', false)
             ->assertSee('Riwayat Transaksi Hari Ini')
             ->assertSee('Retur Pelanggan')
@@ -207,6 +207,15 @@ class SaleTest extends TestCase
             'quantity' => 20,
             'expired_at' => now()->addYear()->toDateString(),
         ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('sales.index'))
+            ->assertOk()
+            ->assertSee('Stok 2,00')
+            ->assertSee('"stock_total":2', false)
+            ->assertSee('"stock_total_base":20', false)
+            ->assertSee('"stock_conversion_factor":10', false);
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])

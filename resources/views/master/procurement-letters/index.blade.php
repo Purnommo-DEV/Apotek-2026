@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Master Data / Procurement Letter')
-@section('page-title', 'Procurement Letter')
+@section('breadcrumb', 'Master Data / Surat Pengadaan')
+@section('page-title', 'Surat Pengadaan')
 
 @section('content')
     <script>
@@ -212,4 +212,3 @@
 
     <script src="{{ asset('js/modules/procurement-letter.js') }}"></script>
 @endsection
-

@@ -23,7 +23,7 @@ class StoreStockOpnameRequest extends FormRequest
             'unit_id' => ['nullable', 'integer', Rule::exists('medicine_units', 'id')->whereNull('deleted_at')],
             'opname_date' => ['required', 'date'],
             'counted_quantity' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'notes' => ['required', 'string', 'max:1000'],
         ];
     }
 }

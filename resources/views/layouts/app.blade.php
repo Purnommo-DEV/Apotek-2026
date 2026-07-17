@@ -54,16 +54,16 @@
                 'icon' => 'database',
                 'items' => [
                     ['label' => 'Cabang', 'route' => 'branches.index', 'permission' => 'branches.view', 'icon' => 'building', 'patterns' => ['branches.*']],
-                    ['label' => 'User', 'route' => 'users.index', 'permission' => 'users.view', 'icon' => 'users', 'patterns' => ['users.*']],
+                    ['label' => 'Pengguna', 'route' => 'users.index', 'permission' => 'users.view', 'icon' => 'users', 'patterns' => ['users.*']],
                     ['label' => 'Dokter', 'route' => 'doctors.index', 'permission' => 'doctors.view', 'icon' => 'stethoscope', 'patterns' => ['doctors.*']],
                     ['label' => 'Apoteker', 'route' => 'pharmacists.index', 'permission' => 'pharmacists.view', 'icon' => 'badge', 'patterns' => ['pharmacists.*']],
                     ['label' => 'Supplier', 'route' => 'suppliers.index', 'permission' => 'suppliers.view', 'icon' => 'truck', 'patterns' => ['suppliers.*']],
-                    ['label' => 'Procurement Letter', 'route' => 'procurement-letters.index', 'permission' => 'procurement-letters.view', 'icon' => 'file-text', 'patterns' => ['procurement-letters.*']],
+                    ['label' => 'Surat Pengadaan', 'route' => 'procurement-letters.index', 'permission' => 'procurement-letters.view', 'icon' => 'file-text', 'patterns' => ['procurement-letters.*']],
                     ['label' => 'Alasan Retur', 'route' => 'return-reasons.index', 'permission' => 'return-reasons.view', 'icon' => 'repeat', 'patterns' => ['return-reasons.*']],
                     ['label' => 'Pasien', 'route' => 'patients.index', 'permission' => 'patients.view', 'icon' => 'users', 'patterns' => ['patients.*']],
                     ['label' => 'Master Produk', 'route' => 'products.index', 'permission' => 'medicines.view', 'icon' => 'pill', 'patterns' => ['products.*', 'product-supports.*', 'medicines.*', 'medicine-supports.*']],
-                    ['label' => 'Membership', 'route' => 'memberships.index', 'permission' => 'memberships.view', 'icon' => 'badge', 'patterns' => ['memberships.*']],
-                    ['label' => 'Loyalty Point', 'route' => 'loyalty-points.index', 'permission' => 'loyalty-points.view', 'icon' => 'activity', 'patterns' => ['loyalty-points.*']],
+                    ['label' => 'Keanggotaan Pasien', 'route' => 'memberships.index', 'permission' => 'memberships.view', 'icon' => 'badge', 'patterns' => ['memberships.*']],
+                    ['label' => 'Poin Loyalitas', 'route' => 'loyalty-points.index', 'permission' => 'loyalty-points.view', 'icon' => 'activity', 'patterns' => ['loyalty-points.*']],
                     ['label' => 'Promo', 'route' => 'promotions.index', 'permission' => 'promotions.view', 'icon' => 'badge-percent', 'patterns' => ['promotions.*']],
                 ],
             ],
@@ -72,15 +72,15 @@
                 'label' => 'Pembelian',
                 'icon' => 'shopping-cart',
                 'items' => [
-                    ['label' => 'Dashboard Procurement', 'route' => 'procurement-dashboard.index', 'permission' => 'dashboard.view', 'icon' => 'analytics', 'patterns' => ['procurement-dashboard.*']],
+                    ['label' => 'Dashboard Pengadaan', 'route' => 'procurement-dashboard.index', 'permission' => 'dashboard.view', 'icon' => 'analytics', 'patterns' => ['procurement-dashboard.*']],
                     ['label' => 'Permintaan Pembelian', 'route' => 'purchase-requests.index', 'permission' => 'purchase-requests.view', 'icon' => 'file-text', 'patterns' => ['purchase-requests.*']],
-                    ['label' => 'Purchase Order', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'shopping-cart', 'patterns' => ['purchases.*']],
-                    ['label' => 'Goods Receiving', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'package', 'patterns' => []],
-                    ['label' => 'Invoice Supplier', 'route' => 'supplier-invoices.index', 'permission' => 'supplier-invoices.view', 'icon' => 'receipt', 'patterns' => ['supplier-invoices.*']],
+                    ['label' => 'Pesanan Pembelian (PO)', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'shopping-cart', 'patterns' => ['purchases.*'], 'exclude_query' => ['workspace' => 'receiving']],
+                    ['label' => 'Penerimaan Barang', 'route' => 'purchases.index', 'params' => ['workspace' => 'receiving'], 'permission' => 'purchases.view', 'icon' => 'package', 'patterns' => ['purchases.index']],
+                    ['label' => 'Faktur Supplier', 'route' => 'supplier-invoices.index', 'permission' => 'supplier-invoices.view', 'icon' => 'receipt', 'patterns' => ['supplier-invoices.*']],
                     ['label' => 'Pembayaran Supplier', 'route' => 'supplier-payments.index', 'permission' => 'supplier-payments.view', 'icon' => 'cash', 'patterns' => ['supplier-payments.*']],
-                    ['label' => 'Supplier Return', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'patterns' => []],
-                    ['label' => 'Credit Note Supplier', 'route' => 'credit-notes.index', 'permission' => 'credit-notes.view', 'icon' => 'receipt', 'patterns' => ['credit-notes.*']],
-                    ['label' => 'Procurement Reconciliation', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'activity', 'patterns' => []],
+                    ['label' => 'Retur Supplier', 'route' => 'returns.index', 'params' => ['type' => 'purchase'], 'permission' => 'returns.view', 'icon' => 'repeat', 'patterns' => ['returns.index']],
+                    ['label' => 'Nota Kredit Supplier', 'route' => 'credit-notes.index', 'permission' => 'credit-notes.view', 'icon' => 'receipt', 'patterns' => ['credit-notes.*']],
+                    ['label' => 'Rekonsiliasi Pengadaan', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'activity', 'patterns' => []],
                     ['label' => 'Laporan Pembelian', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'file-text', 'patterns' => []],
                 ],
             ],
@@ -90,14 +90,14 @@
                 'icon' => 'pill',
                 'items' => [
                     ['label' => 'Penjualan', 'route' => 'sales.index', 'permission' => 'sales.view', 'icon' => 'receipt', 'patterns' => ['sales.*']],
-                    ['label' => 'Approval', 'route' => 'approvals.index', 'permission' => 'stocks.approve|sales.approve|returns.approve|purchase-requests.approve', 'icon' => 'shield', 'patterns' => ['approvals.*']],
+                    ['label' => 'Persetujuan', 'route' => 'approvals.index', 'permission' => 'stocks.approve|sales.approve|returns.approve|purchase-requests.approve', 'icon' => 'shield', 'patterns' => ['approvals.*']],
                     ['label' => 'Resep', 'route' => 'prescriptions.index', 'permission' => 'prescriptions.view', 'icon' => 'file-text', 'patterns' => ['prescriptions.*']],
                     ['label' => 'Persediaan', 'route' => 'stocks.index', 'permission' => 'stocks.view', 'icon' => 'package', 'patterns' => ['stocks.*']],
-                    ['label' => 'Monitoring ED', 'route' => 'expired-products.index', 'permission' => 'stocks.view', 'icon' => 'activity', 'patterns' => ['expired-products.*']],
-                    ['label' => 'Opening Stock', 'route' => 'opening-stocks.index', 'permission' => 'stocks.view', 'icon' => 'archive', 'patterns' => ['opening-stocks.*']],
+                    ['label' => 'Monitoring Kedaluwarsa', 'route' => 'expired-products.index', 'permission' => 'stocks.view', 'icon' => 'activity', 'patterns' => ['expired-products.*']],
+                    ['label' => 'Saldo Awal Stok', 'route' => 'opening-stocks.index', 'permission' => 'stocks.view', 'icon' => 'archive', 'patterns' => ['opening-stocks.*']],
                     ['label' => 'Gudang', 'route' => 'warehouses.index', 'permission' => 'warehouses.view', 'icon' => 'boxes', 'patterns' => ['warehouses.*']],
                     ['label' => 'Transfer Gudang', 'route' => 'warehouse-transfers.index', 'permission' => 'warehouse-transfers.view', 'icon' => 'repeat', 'patterns' => ['warehouse-transfers.*']],
-                    ['label' => 'Retur', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'patterns' => ['returns.*']],
+                    ['label' => 'Retur', 'route' => 'returns.index', 'permission' => 'returns.view', 'icon' => 'repeat', 'patterns' => ['returns.*'], 'exclude_query' => ['type' => 'purchase']],
                 ],
             ],
             [
@@ -120,7 +120,7 @@
                     ['label' => 'Kas', 'route' => 'cash.index', 'permission' => 'cash.view', 'icon' => 'cash', 'patterns' => ['cash.*']],
                     ['label' => 'Pencatatan Keuangan', 'route' => 'financial-records.index', 'permission' => 'financial-records.view', 'icon' => 'activity', 'patterns' => ['financial-records.*']],
                     ['label' => 'Hutang Supplier', 'route' => 'supplier-debts.index', 'permission' => 'supplier-debts.view', 'icon' => 'receipt', 'patterns' => ['supplier-debts.*']],
-                    ['label' => 'Credit Note Supplier', 'route' => 'credit-notes.index', 'permission' => 'credit-notes.view', 'icon' => 'receipt', 'patterns' => ['credit-notes.*']],
+                    ['label' => 'Nota Kredit Supplier', 'route' => 'credit-notes.index', 'permission' => 'credit-notes.view', 'icon' => 'receipt', 'patterns' => ['credit-notes.*']],
                     ['label' => 'Piutang Pasien', 'route' => 'patient-receivables.index', 'permission' => 'patient-receivables.view', 'icon' => 'receipt', 'patterns' => ['patient-receivables.*']],
                 ],
             ],
@@ -130,12 +130,12 @@
                 'icon' => 'analytics',
                 'items' => [
                     ['label' => 'Analitik', 'route' => 'analytics.index', 'permission' => 'analytics.view', 'icon' => 'analytics', 'patterns' => ['analytics.*']],
-                    ['label' => 'Document Registry', 'route' => 'documents.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['documents.*']],
-                    ['label' => 'Document Templates', 'route' => 'document-templates.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['document-templates.*']],
-                    ['label' => 'Master Signature', 'route' => 'document-signatures.index', 'permission' => 'documents.view', 'icon' => 'badge', 'patterns' => ['document-signatures.*']],
-                    ['label' => 'Supplier Statement', 'route' => 'supplier-account-statements.index', 'permission' => 'reports.view', 'icon' => 'receipt', 'patterns' => ['supplier-account-statements.*']],
+                    ['label' => 'Registri Dokumen', 'route' => 'documents.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['documents.*']],
+                    ['label' => 'Template Dokumen', 'route' => 'document-templates.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['document-templates.*']],
+                    ['label' => 'Master Tanda Tangan', 'route' => 'document-signatures.index', 'permission' => 'documents.view', 'icon' => 'badge', 'patterns' => ['document-signatures.*']],
+                    ['label' => 'Rekening Koran Supplier', 'route' => 'supplier-account-statements.index', 'permission' => 'reports.view', 'icon' => 'receipt', 'patterns' => ['supplier-account-statements.*']],
                     ['label' => 'Laporan', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'file-text', 'patterns' => ['reports.*']],
-                    ['label' => 'Import Export', 'route' => 'import-export.index', 'permission' => 'import-export.view', 'icon' => 'archive', 'patterns' => ['import-export.*']],
+                    ['label' => 'Impor & Ekspor', 'route' => 'import-export.index', 'permission' => 'import-export.view', 'icon' => 'archive', 'patterns' => ['import-export.*']],
                 ],
             ],
             [
@@ -143,11 +143,11 @@
                 'label' => 'Pengaturan',
                 'icon' => 'settings',
                 'items' => [
-                    ['label' => 'Role', 'route' => 'roles.index', 'permission' => 'roles.view', 'icon' => 'shield', 'patterns' => ['roles.*']],
-                    ['label' => 'Permission', 'route' => 'permissions.index', 'permission' => 'permissions.view', 'icon' => 'shield', 'patterns' => ['permissions.*']],
-                    ['label' => 'System Setting', 'route' => 'settings.index', 'permission' => 'settings.view', 'icon' => 'settings', 'patterns' => ['settings.*']],
-                    ['label' => 'Customer Type', 'route' => 'customer-types.index', 'permission' => 'settings.view', 'icon' => 'users', 'patterns' => ['customer-types.*']],
-                    ['label' => 'Audit Trail', 'route' => 'audit-trails.index', 'permission' => 'audit-trails.view', 'icon' => 'activity', 'patterns' => ['audit-trails.*']],
+                    ['label' => 'Peran', 'route' => 'roles.index', 'permission' => 'roles.view', 'icon' => 'shield', 'patterns' => ['roles.*']],
+                    ['label' => 'Hak Akses', 'route' => 'permissions.index', 'permission' => 'permissions.view', 'icon' => 'shield', 'patterns' => ['permissions.*']],
+                    ['label' => 'Pengaturan Sistem', 'route' => 'settings.index', 'permission' => 'settings.view', 'icon' => 'settings', 'patterns' => ['settings.*']],
+                    ['label' => 'Jenis Pelanggan', 'route' => 'customer-types.index', 'permission' => 'settings.view', 'icon' => 'users', 'patterns' => ['customer-types.*']],
+                    ['label' => 'Jejak Audit', 'route' => 'audit-trails.index', 'permission' => 'audit-trails.view', 'icon' => 'activity', 'patterns' => ['audit-trails.*']],
                 ],
             ],
         ];
@@ -161,16 +161,32 @@
             return $group;
         })->filter(fn (array $group): bool => count($group['items']) > 0)->values();
 
+        $navItemIsActive = function (array $item): bool {
+            $matchesRoute = collect($item['patterns'] ?? [])
+                ->contains(fn (string $pattern): bool => request()->routeIs($pattern));
+
+            if (! $matchesRoute) {
+                return false;
+            }
+
+            $matchesRequiredQuery = collect($item['params'] ?? [])
+                ->every(fn (mixed $value, string $key): bool => request()->query($key) === (string) $value);
+            $matchesExcludedQuery = collect($item['exclude_query'] ?? [])
+                ->contains(fn (mixed $value, string $key): bool => request()->query($key) === (string) $value);
+
+            return $matchesRequiredQuery && ! $matchesExcludedQuery;
+        };
+
         $visibleNavItems = $visibleGroups
             ->flatMap(fn (array $group) => collect($group['items'])->map(fn (array $item) => [
                 'group' => $group['label'],
                 'label' => $item['label'],
-                'url' => route($item['route']),
+                'url' => route($item['route'], $item['params'] ?? []),
             ]))
             ->values();
 
         $quickActions = $visibleNavItems
-            ->filter(fn (array $item): bool => in_array($item['label'], ['Penjualan', 'Antrian', 'Pasien', 'Pembelian', 'Kas'], true))
+            ->filter(fn (array $item): bool => in_array($item['label'], ['Penjualan', 'Antrian', 'Pasien', 'Pesanan Pembelian (PO)', 'Kas'], true))
             ->take(5)
             ->values();
 
@@ -357,11 +373,29 @@
             'information' => null,
             'links' => [],
         ];
+        if ($currentRouteName === 'purchases.index' && request()->query('workspace') === 'receiving') {
+            $pageMeta = array_replace($pageMeta, [
+                'description' => 'Proses Goods Receiving untuk Purchase Order yang masih memiliki kuantitas outstanding.',
+                'purpose' => 'Temukan PO berstatus Dipesan atau Diterima Sebagian, lalu catat barang yang benar-benar diterima.',
+                'steps' => ['Gunakan filter cabang atau supplier.', 'Buka Proses Penerimaan pada PO yang dipilih.', 'Periksa qty, batch, expired, dan dokumen sebelum menyimpan.'],
+                'tip' => 'Daftar ini otomatis menyembunyikan PO yang sudah diterima penuh.',
+                'note' => 'Penerimaan tetap memakai workflow, permission, dan service Goods Receiving existing.',
+            ]);
+        }
+        if ($currentRouteName === 'returns.index' && request()->query('type') === 'purchase') {
+            $pageMeta = array_replace($pageMeta, [
+                'description' => 'Kelola Supplier Return tanpa mencampurkannya dengan Customer Return.',
+                'purpose' => 'Pantau retur pembelian, pengiriman ke supplier, penerimaan supplier, dan Credit Note.',
+                'steps' => ['Pilih Supplier Return.', 'Lengkapi referensi Purchase Order atau Goods Receiving.', 'Ikuti lifecycle sampai Credit Note diterima.'],
+                'tip' => 'Tipe retur dikunci ke Retur Pembelian pada workspace ini.',
+                'note' => 'Supplier Return tetap menggunakan service, inventory batch, dan credit ledger existing.',
+            ]);
+        }
         $pageMeta['key'] = $currentRouteName;
         $pageMeta['title'] = trim($__env->yieldContent('page-title', 'Dashboard'));
         $pageMeta['links'] = collect($pageMeta['links'] ?? [])
             ->filter(fn (array $link): bool => $routeExists($link['route']) && $canOpen($link['permission'] ?? null))
-            ->map(fn (array $link): array => $link + ['url' => route($link['route'])])
+            ->map(fn (array $link): array => $link + ['url' => route($link['route'], $link['params'] ?? [])])
             ->values()
             ->all();
     @endphp
@@ -412,7 +446,7 @@
             <nav class="app-nav-scroll flex-1 overflow-y-auto px-3 py-4">
                 @foreach ($visibleGroups as $group)
                     @php
-                        $groupActive = collect($group['items'])->contains(fn (array $item): bool => collect($item['patterns'])->contains(fn (string $pattern): bool => request()->routeIs($pattern)));
+                        $groupActive = collect($group['items'])->contains(fn (array $item): bool => $navItemIsActive($item));
                     @endphp
 
                     <div class="app-nav-group {{ $groupActive ? '' : 'is-collapsed' }}" data-nav-group data-nav-group-key="{{ $group['key'] }}">
@@ -427,11 +461,11 @@
                         <div class="app-nav-group-items">
                             @foreach ($group['items'] as $item)
                                 @php
-                                    $isActive = collect($item['patterns'])->contains(fn (string $pattern): bool => request()->routeIs($pattern));
+                                    $isActive = $navItemIsActive($item);
                                 @endphp
 
                                 <a
-                                    href="{{ route($item['route']) }}"
+                                    href="{{ route($item['route'], $item['params'] ?? []) }}"
                                     class="app-sidebar-link {{ $isActive ? 'is-active' : '' }}"
                                     title="{{ $item['label'] }}"
                                     data-nav-label="{{ $item['label'] }}"

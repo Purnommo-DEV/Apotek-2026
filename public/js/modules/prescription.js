@@ -85,6 +85,7 @@
 
     function badge(value) {
         const classes = {
+            Draf: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             Draft: 'bg-yellow-50 text-yellow-700 border-yellow-200',
             'Menunggu Verifikasi': 'bg-blue-50 text-blue-700 border-blue-200',
             Terverifikasi: 'bg-green-50 text-green-700 border-green-200',

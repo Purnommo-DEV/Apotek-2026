@@ -482,7 +482,7 @@
 
     <div class="print-preview-shell">
         <aside class="print-toolbar" data-print-controls>
-            <p class="print-toolbar-kicker">Print Preview</p>
+            <p class="print-toolbar-kicker">Pratinjau Cetak</p>
             <h1 class="print-toolbar-title">{{ $document['title'] }}</h1>
             <p class="print-toolbar-number">{{ $document['number'] }}</p>
 

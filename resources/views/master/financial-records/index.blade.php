@@ -185,15 +185,16 @@
                     </div>
 
                     <div>
-                        <label for="financial-expense-reference" class="mb-1 block text-sm font-medium text-slate-700">Nomor Referensi</label>
-                        <input id="financial-expense-reference" name="reference_number" type="text" maxlength="100" class="w-full rounded border border-slate-300 px-3 py-2 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                        <label for="financial-expense-reference" class="mb-1 block text-sm font-medium text-slate-700">Nomor Dokumen Sumber</label>
+                        <input id="financial-expense-reference" name="reference_number" type="text" maxlength="100" required class="w-full rounded border border-slate-300 px-3 py-2 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
                         <p class="mt-1 hidden text-sm text-rose-600" data-error-for="reference_number"></p>
+                        <p class="ui-helper-text">Wajib diisi dengan nomor invoice, kuitansi, atau dokumen sumber lain yang dapat ditelusuri.</p>
                     </div>
                 </div>
 
                 <div>
-                    <label for="financial-expense-notes" class="mb-1 block text-sm font-medium text-slate-700">Catatan</label>
-                    <textarea id="financial-expense-notes" name="notes" rows="3" class="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"></textarea>
+                    <label for="financial-expense-notes" class="mb-1 block text-sm font-medium text-slate-700">Catatan / Justifikasi</label>
+                    <textarea id="financial-expense-notes" name="notes" rows="3" required class="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"></textarea>
                     <p class="mt-1 hidden text-sm text-rose-600" data-error-for="notes"></p>
                 </div>
 

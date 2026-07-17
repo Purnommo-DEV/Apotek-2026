@@ -69,7 +69,7 @@
                     <h3 class="text-base font-semibold text-slate-950">Supplier Overview</h3>
                     <p class="mt-1 text-xs text-slate-500">Periode {{ $period['label'] }}</p>
                 </div>
-                <span class="text-xs text-slate-400">Generated {{ $supplier360['generated_at'] }}</span>
+                <span class="text-xs text-slate-400">Dibuat {{ $supplier360['generated_at'] }}</span>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach ($supplier360['overview'] as $index => $metric)
@@ -149,7 +149,7 @@
                     <h3 class="text-base font-semibold text-slate-950">Delivery Performance</h3>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <div class="rounded border border-emerald-200 bg-emerald-50 p-3"><p class="text-xs text-emerald-700">Completed</p><p class="mt-2 text-lg font-semibold text-emerald-950">{{ number($supplier360['delivery_performance']['completed']) }}</p></div>
+                    <div class="rounded border border-emerald-200 bg-emerald-50 p-3"><p class="text-xs text-emerald-700">Selesai</p><p class="mt-2 text-lg font-semibold text-emerald-950">{{ number($supplier360['delivery_performance']['completed']) }}</p></div>
                     <div class="rounded border border-amber-200 bg-amber-50 p-3"><p class="text-xs text-amber-700">Partial Receive</p><p class="mt-2 text-lg font-semibold text-amber-950">{{ number($supplier360['delivery_performance']['partial_receive']) }}</p></div>
                     <div class="rounded border border-rose-200 bg-rose-50 p-3"><p class="text-xs text-rose-700">Over Delivery</p><p class="mt-2 text-lg font-semibold text-rose-950">{{ number($supplier360['delivery_performance']['over_delivery']) }}</p></div>
                     <div class="rounded border border-orange-200 bg-orange-50 p-3"><p class="text-xs text-orange-700">Under Delivery</p><p class="mt-2 text-lg font-semibold text-orange-950">{{ number($supplier360['delivery_performance']['under_delivery']) }}</p></div>

@@ -11,7 +11,7 @@ enum MedicalExaminationStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Draft => 'Draft',
+            self::Draft => 'Draf',
             self::Completed => 'Selesai',
             self::Cancelled => 'Dibatalkan',
         };

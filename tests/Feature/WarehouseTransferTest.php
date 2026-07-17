@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\Role;
+use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
@@ -75,10 +76,16 @@ class WarehouseTransferTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->postJson(route('warehouse-transfers.ship', $transfer))
             ->assertOk()
-            ->assertJsonPath('data.status', WarehouseTransferStatus::Shipped->value);
+            ->assertJsonPath('data.status', WarehouseTransferStatus::Shipped->value)
+            ->assertJsonPath('data.requested_quantity', 4)
+            ->assertJsonPath('data.shipped_quantity', 4)
+            ->assertJsonPath('data.received_quantity', 0)
+            ->assertJsonPath('data.in_transit_quantity', 4)
+            ->assertJsonPath('data.outstanding_to_ship', 0);
 
         $references['stock']->refresh();
         $this->assertSame('6.00', $references['stock']->quantity);
+        $this->assertEqualsWithDelta(10, (float) $references['stock']->quantity + 4, 0.000001);
         $this->assertDatabaseHas('stock_movements', [
             'warehouse_id' => $references['source']->id,
             'medicine_id' => $references['medicine']->id,
@@ -91,7 +98,9 @@ class WarehouseTransferTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->postJson(route('warehouse-transfers.receive', $transfer))
             ->assertOk()
-            ->assertJsonPath('data.status', WarehouseTransferStatus::Received->value);
+            ->assertJsonPath('data.status', WarehouseTransferStatus::Received->value)
+            ->assertJsonPath('data.received_quantity', 4)
+            ->assertJsonPath('data.in_transit_quantity', 0);
 
         $destinationStock = MedicineStock::query()
             ->where('warehouse_id', $references['destination']->id)
@@ -100,6 +109,10 @@ class WarehouseTransferTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame('4.00', $destinationStock->quantity);
+        $this->assertEqualsWithDelta(10, (float) $references['stock']->quantity + (float) $destinationStock->quantity, 0.000001);
+        $this->assertEqualsWithDelta(0, (float) StockMovement::query()
+            ->where('reference_number', 'TRF-000001')
+            ->sum('quantity_change'), 0.000001);
         $this->assertDatabaseHas('stock_movements', [
             'warehouse_id' => $references['destination']->id,
             'medicine_id' => $references['medicine']->id,
@@ -107,6 +120,38 @@ class WarehouseTransferTest extends TestCase
             'reference_number' => 'TRF-000001',
             'quantity_change' => 4,
         ]);
+    }
+
+    public function test_warehouse_transfer_rejects_duplicate_source_batch_without_side_effects(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('warehouse-transfers.store'), [
+                'source_warehouse_id' => $references['source']->id,
+                'destination_warehouse_id' => $references['destination']->id,
+                'transfer_number' => 'TRF-DUPLICATE',
+                'requested_at' => now()->toDateTimeString(),
+                'notes' => 'Validasi batch duplikat.',
+                'items' => [
+                    [
+                        'source_stock_id' => $references['stock']->id,
+                        'requested_quantity' => 3,
+                    ],
+                    [
+                        'source_stock_id' => $references['stock']->id,
+                        'requested_quantity' => 2,
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('items.1.source_stock_id');
+
+        $this->assertDatabaseMissing('warehouse_transfers', ['transfer_number' => 'TRF-DUPLICATE']);
+        $this->assertSame('10.00', $references['stock']->refresh()->quantity);
+        $this->assertDatabaseCount('stock_movements', 0);
     }
 
     public function test_warehouse_transfer_datatable_returns_json(): void

@@ -447,11 +447,11 @@
 
     function askAction(action, id) {
         const settings = {
-            submit: { title: 'Ajukan Permintaan Pembelian?', input: false, url: 'submit', method: 'POST', confirm: 'Ajukan' },
-            cancel: { title: 'Batalkan Permintaan Pembelian?', input: true, inputName: 'reason', url: 'cancel', method: 'POST', confirm: 'Batalkan' },
-            delete: { title: 'Hapus draft Permintaan Pembelian?', input: false, url: '', method: 'DELETE', confirm: 'Hapus' },
-            approve: { title: 'Setujui Permintaan Pembelian?', input: true, inputName: 'approval_notes', url: 'approve', method: 'POST', confirm: 'Setujui', optional: true },
-            reject: { title: 'Tolak Permintaan Pembelian?', input: true, inputName: 'approval_notes', url: 'reject', method: 'POST', confirm: 'Tolak' },
+            submit: { title: 'Ajukan Permintaan Pembelian?', html: '<div class="space-y-2 text-left text-sm"><p>Draf akan diajukan ke proses persetujuan existing.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Diajukan atau Disetujui bila approval dinonaktifkan.</li><li>Belum membuat Purchase Order, stok, atau transaksi keuangan.</li><li>Pengajuan dicatat pada riwayat dan Audit Trail.</li></ul></div>', input: false, url: 'submit', method: 'POST', confirm: 'Ajukan' },
+            cancel: { title: 'Batalkan Permintaan Pembelian?', html: '<div class="space-y-2 text-left text-sm"><p>Permintaan akan dihentikan sebelum dikonversi menjadi Purchase Order.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Dibatalkan.</li><li>Purchase Order, stok, dan keuangan tidak berubah.</li><li>Alasan pembatalan disimpan pada riwayat dan Audit Trail.</li></ul></div>', input: true, inputName: 'reason', url: 'cancel', method: 'POST', confirm: 'Batalkan' },
+            delete: { title: 'Hapus draft Permintaan Pembelian?', html: '<div class="space-y-2 text-left text-sm"><p>Draf yang belum diajukan akan dipindahkan ke arsip.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Draf tidak lagi tersedia untuk dilanjutkan.</li><li>Approval, Purchase Order, stok, dan keuangan tidak berubah.</li><li>Histori audit tetap mengikuti mekanisme existing.</li></ul></div>', input: false, url: '', method: 'DELETE', confirm: 'Hapus' },
+            approve: { title: 'Setujui Permintaan Pembelian?', html: '<div class="space-y-2 text-left text-sm"><p>Permintaan yang diajukan akan disetujui melalui approval existing.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Disetujui.</li><li>Permintaan menjadi siap dikonversi, tetapi Purchase Order belum otomatis dibuat.</li><li>Stok dan keuangan tidak berubah.</li></ul></div>', input: true, inputName: 'approval_notes', url: 'approve', method: 'POST', confirm: 'Setujui', optional: true },
+            reject: { title: 'Tolak Permintaan Pembelian?', html: '<div class="space-y-2 text-left text-sm"><p>Permintaan akan ditolak dan tidak dapat dilanjutkan ke Purchase Order.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Ditolak.</li><li>Purchase Order, stok, dan keuangan tidak berubah.</li><li>Alasan penolakan disimpan pada riwayat dan Audit Trail.</li></ul></div>', input: true, inputName: 'approval_notes', url: 'reject', method: 'POST', confirm: 'Tolak' },
         }[action];
         if (!settings) {
             return;
@@ -460,6 +460,7 @@
         if (window.Swal) {
             window.Swal.fire({
                 title: settings.title,
+                html: settings.html,
                 input: settings.input ? 'textarea' : undefined,
                 inputPlaceholder: settings.optional ? 'Catatan opsional' : 'Tuliskan alasan',
                 inputValidator: function (value) { return settings.input && !settings.optional && !String(value || '').trim() ? 'Alasan wajib diisi.' : undefined; },

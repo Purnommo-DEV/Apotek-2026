@@ -327,7 +327,7 @@ class SupplierAccountStatementController extends Controller
                 $this->metric('Return Count', $returnCount, number($returnCount), 'Jumlah retur supplier pada periode.'),
                 $this->metric('Return Value', $returnValue, currency($returnValue), 'Nilai retur supplier pada periode.'),
                 $this->metric('Open Return', (clone $returnQuery)->whereIn('status', $openReturnStatuses)->count(), number((clone $returnQuery)->whereIn('status', $openReturnStatuses)->count()), 'Retur supplier yang belum selesai.'),
-                $this->metric('Completed Return', (clone $returnQuery)->where('status', ReturnOrderStatus::Completed->value)->count(), number((clone $returnQuery)->where('status', ReturnOrderStatus::Completed->value)->count()), 'Retur supplier selesai.'),
+                $this->metric('Retur Selesai', (clone $returnQuery)->where('status', ReturnOrderStatus::Completed->value)->count(), number((clone $returnQuery)->where('status', ReturnOrderStatus::Completed->value)->count()), 'Retur supplier selesai.'),
             ],
             'credit_note_summary' => [
                 $this->metric('Total Credit Note', $totalCreditNote, currency($totalCreditNote), $creditNoteCount.' dokumen credit note.'),
@@ -707,7 +707,7 @@ class SupplierAccountStatementController extends Controller
             $this->metric('Total Credit Note', $total, currency($total), (clone $creditQuery)->count().' dokumen.'),
             $this->metric('Credit Note Aktif', $active, number($active), 'Status aktif atau terpakai sebagian.'),
             $this->metric('Credit Note Digunakan', $used, currency($used), 'Pemakaian Credit Note pada periode.'),
-            $this->metric('Credit Note Menunggu', $waiting, number($waiting), 'Supplier Return berstatus Waiting Credit Note.'),
+            $this->metric('Nota Kredit Menunggu', $waiting, number($waiting), 'Retur supplier sedang menunggu Nota Kredit.'),
             $this->metric('Credit Note Expired', $expired, currency($expired), number($expiredCount).' dokumen expired.'),
             $this->metric('Remaining Credit', $availableCredit, currency($availableCredit), 'Saldo yang masih tersedia untuk digunakan.'),
         ];
@@ -900,7 +900,7 @@ class SupplierAccountStatementController extends Controller
         return match ($status) {
             'over_received' => 'Over Delivery',
             'partial_receive' => 'Partial Receive / Under Delivery',
-            default => 'Completed',
+            default => 'Selesai',
         };
     }
 

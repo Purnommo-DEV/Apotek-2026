@@ -17,7 +17,7 @@ enum PurchaseStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Draft => 'Draft',
+            self::Draft => 'Draf',
             self::Submitted => 'Diajukan',
             self::Approved => 'Disetujui',
             self::Ordered => 'Dipesan',

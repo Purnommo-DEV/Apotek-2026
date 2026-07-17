@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Keuangan / Credit Note Supplier')
-@section('page-title', 'Credit Note Supplier')
+@section('breadcrumb', 'Keuangan / Nota Kredit Supplier')
+@section('page-title', 'Nota Kredit Supplier')
 
 @section('content')
     <script>
@@ -19,13 +19,15 @@
             canViewSupplierInvoices: @json(auth()->user()?->hasPermission('supplier-invoices.view') ?? false),
             baseUrl: @json(url('credit-notes')),
             creditNoteNumberPreview: @json($creditNoteNumberPreview),
+            focusedReturnOrderId: @json(request()->integer('return_order_id') ?: null),
+            autoOpenRegistration: @json(request()->query('open') === 'register'),
         };
     </script>
 
     <section class="space-y-4">
         <div class="flex flex-col gap-3 rounded border border-emerald-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-base font-semibold text-slate-900">Credit Note Supplier</h2>
+                <h2 class="text-base font-semibold text-slate-900">Nota Kredit Supplier</h2>
                 <p class="mt-1 text-sm text-slate-500">Kelola saldo Credit Note dari supplier, pemakaian, ledger, dan tanggal kadaluarsa.</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -48,7 +50,7 @@
                 <p class="mt-2 text-xl font-semibold text-emerald-900" data-credit-note-card="total_credit_balance">Rp0</p>
             </div>
             <div class="rounded border border-sky-200 bg-sky-50 p-3">
-                <p class="text-xs font-semibold uppercase text-sky-700">Credit Note Aktif</p>
+                <p class="text-xs font-semibold uppercase text-sky-700">Nota Kredit Aktif</p>
                 <p class="mt-2 text-2xl font-semibold text-sky-900" data-credit-note-card="active_credit_notes">0 Dokumen</p>
             </div>
             <div class="rounded border border-amber-200 bg-amber-50 p-3">
@@ -71,7 +73,7 @@
 
         <div class="grid gap-4 lg:grid-cols-2">
             <div class="rounded border border-slate-200 bg-white p-4 shadow-sm">
-                <h3 class="text-sm font-semibold text-slate-900">Top Supplier Credit</h3>
+                <h3 class="text-sm font-semibold text-slate-900">Saldo Kredit Supplier Terbesar</h3>
                 <div class="mt-3 space-y-2 text-sm" data-credit-note-top-suppliers>
                     <p class="text-slate-500">Belum ada data.</p>
                 </div>
@@ -146,7 +148,7 @@
                         <tr class="border-b border-slate-200 text-xs uppercase text-slate-500">
                             <th class="px-3 py-3">Nomor CN</th>
                             <th class="px-3 py-3">Supplier</th>
-                            <th class="px-3 py-3">Return</th>
+                            <th class="px-3 py-3">Retur</th>
                             <th class="px-3 py-3">Purchase</th>
                             <th class="px-3 py-3">Invoice</th>
                             <th class="px-3 py-3">Tanggal</th>
@@ -178,7 +180,7 @@
                             <th class="px-3 py-3">Saldo</th>
                             <th class="px-3 py-3">Referensi</th>
                             <th class="px-3 py-3">Purchase</th>
-                            <th class="px-3 py-3">Return</th>
+                            <th class="px-3 py-3">Retur</th>
                             <th class="px-3 py-3">User</th>
                             <th class="px-3 py-3">Catatan</th>
                         </tr>
@@ -211,7 +213,7 @@
                         @foreach ($returnOrders as $returnOrder)
                             <option
                                 value="{{ $returnOrder['id'] }}"
-                                data-return-payload="{{ e(json_encode($returnOrder, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) }}"
+                                data-return-payload="{{ json_encode($returnOrder, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}"
                             >{{ $returnOrder['return_number'] }} - {{ $returnOrder['supplier_name'] }} - {{ $returnOrder['status_label'] }}</option>
                         @endforeach
                     </select>
@@ -227,19 +229,23 @@
                         </div>
                         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             <div><p class="text-xs text-slate-500">Supplier</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="supplier">-</p></div>
-                            <div><p class="text-xs text-slate-500">Return Number</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="return_number">-</p></div>
+                            <div><p class="text-xs text-slate-500">Nomor Retur</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="return_number">-</p></div>
                             <div><p class="text-xs text-slate-500">Purchase Order</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="purchase_number">-</p></div>
-                            <div><p class="text-xs text-slate-500">Goods Receive</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="goods_receipt_number">-</p></div>
-                            <div><p class="text-xs text-slate-500">Return Value</p><p class="mt-1 text-sm font-semibold text-emerald-700" data-credit-note-summary-field="return_value_label">Rp0</p></div>
-                            <div><p class="text-xs text-slate-500">Outstanding Credit</p><p class="mt-1 text-sm font-semibold text-amber-700" data-credit-note-summary-field="outstanding_credit_label">Rp0</p></div>
+                            <div><p class="text-xs text-slate-500">Nomor Penerimaan</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="goods_receipt_number">-</p></div>
+                            <div><p class="text-xs text-slate-500">Tanggal Retur</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="return_date">-</p></div>
+                            <div><p class="text-xs text-slate-500">Referensi</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="invoice_reference">-</p></div>
+                            <div><p class="text-xs text-slate-500">Total Kuantitas</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="total_quantity">0</p></div>
+                            <div><p class="text-xs text-slate-500">Total Pajak</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-summary-field="tax_total">Rp0</p></div>
+                            <div><p class="text-xs text-slate-500">Nilai Retur</p><p class="mt-1 text-sm font-semibold text-emerald-700" data-credit-note-summary-field="return_value_label">Rp0</p></div>
+                            <div><p class="text-xs text-slate-500">Sisa Kredit</p><p class="mt-1 text-sm font-semibold text-amber-700" data-credit-note-summary-field="outstanding_credit_label">Rp0</p></div>
                         </div>
                         <div class="mt-4 overflow-x-auto">
                             <table class="w-full min-w-[560px] text-left text-xs">
                                 <thead class="border-b border-slate-200 text-slate-500">
-                                    <tr><th class="px-2 py-2">Produk</th><th class="px-2 py-2">Qty</th><th class="px-2 py-2">Reason</th><th class="px-2 py-2 text-right">Nilai</th></tr>
+                                    <tr><th class="px-2 py-2">Produk</th><th class="px-2 py-2">Qty</th><th class="px-2 py-2">Alasan</th><th class="px-2 py-2 text-right">Pajak</th><th class="px-2 py-2 text-right">Nilai</th></tr>
                                 </thead>
                                 <tbody data-credit-note-summary-items>
-                                    <tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>
+                                    <tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -309,7 +315,7 @@
                     <div class="grid gap-3 sm:grid-cols-3">
                         <div><p class="text-xs text-slate-500">Supplier</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-supplier-info="supplier">-</p></div>
                         <div><p class="text-xs text-slate-500">Purchase Order</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-supplier-info="purchase_number">-</p></div>
-                        <div><p class="text-xs text-slate-500">Goods Receive</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-supplier-info="goods_receipt_number">-</p></div>
+                        <div><p class="text-xs text-slate-500">Nomor Penerimaan</p><p class="mt-1 text-sm font-semibold text-slate-900" data-credit-note-supplier-info="goods_receipt_number">-</p></div>
                     </div>
                 </section>
 

@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\StockMovement;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\Master\StockService;
 use App\Services\System\SystemSettingService;
 use DateTimeInterface;
@@ -49,11 +50,13 @@ class StockController extends Controller
     public function datatable(
         Request $request,
         StockService $stockService,
-        SystemSettingService $systemSettingService
+        SystemSettingService $systemSettingService,
+        InventoryEngine $inventoryEngine
     ): JsonResponse {
         Gate::authorize('viewAny', MedicineStock::class);
 
         $nearExpiredDays = $this->nearExpiredDays($systemSettingService);
+        $quarantineWarehouseIds = $inventoryEngine->quarantineWarehouseIds();
 
         return DataTables::eloquent($stockService->query(
             $request->string('branch_id')->toString(),
@@ -62,6 +65,7 @@ class StockController extends Controller
             $request->string('strategy', 'fefo')->toString()
         ))
             ->addColumn('branch_name', fn (MedicineStock $stock): string => $stock->branch?->name ?? '-')
+            ->addColumn('warehouse_name', fn (MedicineStock $stock): string => $stock->warehouse?->name ?? 'Stok Cabang (Legacy)')
             ->addColumn('medicine_name', fn (MedicineStock $stock): string => $stock->medicine?->name ?? '-')
             ->addColumn('medicine_barcode', fn (MedicineStock $stock): string => $stock->medicine?->barcode ?? '-')
             ->addColumn('unit_symbol', fn (MedicineStock $stock): string => $stock->medicine?->unit?->symbol ?? '-')
@@ -71,6 +75,8 @@ class StockController extends Controller
             ->addColumn('received_at_label', fn (MedicineStock $stock): string => date_id($stock->received_at))
             ->addColumn('stock_status_label', fn (MedicineStock $stock): string => $this->stockStatusLabel($stock))
             ->addColumn('expiry_status_label', fn (MedicineStock $stock): string => $this->expiryStatusLabel($stock, $nearExpiredDays))
+            ->addColumn('availability_status', fn (MedicineStock $stock): string => $this->availabilityStatus($stock, $inventoryEngine, $quarantineWarehouseIds)['code'])
+            ->addColumn('availability_status_label', fn (MedicineStock $stock): string => $this->availabilityStatus($stock, $inventoryEngine, $quarantineWarehouseIds)['label'])
             ->addColumn('can_opname', fn (MedicineStock $stock): bool => $request->user()->can('opname', $stock))
             ->toJson();
     }
@@ -86,6 +92,7 @@ class StockController extends Controller
         ))
             ->addColumn('movement_at_label', fn (StockMovement $movement): string => $this->dateTimeValue($movement->movement_at))
             ->addColumn('branch_name', fn (StockMovement $movement): string => $movement->branch?->name ?? '-')
+            ->addColumn('warehouse_name', fn (StockMovement $movement): string => $movement->warehouse?->name ?? 'Stok Cabang (Legacy)')
             ->addColumn('medicine_name', fn (StockMovement $movement): string => $movement->medicine?->name ?? '-')
             ->addColumn('medicine_barcode', fn (StockMovement $movement): string => $movement->medicine?->barcode ?? '-')
             ->addColumn('unit_symbol', fn (StockMovement $movement): string => $movement->medicine?->unit?->symbol ?? '-')
@@ -98,12 +105,17 @@ class StockController extends Controller
             ->toJson();
     }
 
-    public function show(MedicineStock $stock, SystemSettingService $systemSettingService): JsonResponse
+    public function show(MedicineStock $stock, SystemSettingService $systemSettingService, InventoryEngine $inventoryEngine): JsonResponse
     {
         Gate::authorize('view', $stock);
 
         return response()->json([
-            'data' => $this->payload($stock->load(['branch', 'medicine.unit']), $this->nearExpiredDays($systemSettingService)),
+            'data' => $this->payload(
+                $stock->load(['branch', 'warehouse', 'medicine.unit']),
+                $this->nearExpiredDays($systemSettingService),
+                $inventoryEngine,
+                $inventoryEngine->quarantineWarehouseIds()
+            ),
         ]);
     }
 
@@ -167,15 +179,25 @@ class StockController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function payload(MedicineStock $stock, ?int $nearExpiredDays = null): array
-    {
+    private function payload(
+        MedicineStock $stock,
+        ?int $nearExpiredDays = null,
+        ?InventoryEngine $inventoryEngine = null,
+        ?array $quarantineWarehouseIds = null
+    ): array {
         $nearExpiredDays ??= $this->nearExpiredDays(app(SystemSettingService::class));
+        $inventoryEngine ??= app(InventoryEngine::class);
+        $quarantineWarehouseIds ??= $inventoryEngine->quarantineWarehouseIds();
+        $availability = $this->availabilityStatus($stock, $inventoryEngine, $quarantineWarehouseIds);
 
         return [
             'id' => $stock->id,
             'branch_id' => $stock->branch_id,
             'branch_name' => $stock->branch?->name,
             'branch_code' => $stock->branch?->code,
+            'warehouse_id' => $stock->warehouse_id,
+            'warehouse_name' => $stock->warehouse?->name ?? 'Stok Cabang (Legacy)',
+            'warehouse_code' => $stock->warehouse?->code,
             'medicine_id' => $stock->medicine_id,
             'medicine_name' => $stock->medicine?->name,
             'medicine_barcode' => $stock->medicine?->barcode,
@@ -191,6 +213,8 @@ class StockController extends Controller
             'minimum_stock_label' => $this->quantity($stock->medicine?->minimum_stock ?? 0),
             'stock_status_label' => $this->stockStatusLabel($stock),
             'expiry_status_label' => $this->expiryStatusLabel($stock, $nearExpiredDays),
+            'availability_status' => $availability['code'],
+            'availability_status_label' => $availability['label'],
         ];
     }
 
@@ -236,6 +260,27 @@ class StockController extends Controller
         }
 
         return 'Aktif';
+    }
+
+    /**
+     * @param  array<int, int>  $quarantineWarehouseIds
+     * @return array{code: string, label: string}
+     */
+    private function availabilityStatus(MedicineStock $stock, InventoryEngine $inventoryEngine, array $quarantineWarehouseIds): array
+    {
+        if ($stock->warehouse_id !== null && in_array((int) $stock->warehouse_id, $quarantineWarehouseIds, true)) {
+            return ['code' => 'quarantine', 'label' => 'Karantina / Ditahan'];
+        }
+
+        if ((float) $stock->quantity <= 0) {
+            return ['code' => 'empty', 'label' => 'Tidak Tersedia'];
+        }
+
+        if ($inventoryEngine->usesExpiry($stock->medicine) && $stock->expired_at?->lt(now()->startOfDay())) {
+            return ['code' => 'expired', 'label' => 'Tidak Dapat Dijual - Expired'];
+        }
+
+        return ['code' => 'sellable', 'label' => 'Stok Operasional'];
     }
 
     private function nearExpiredDays(SystemSettingService $systemSettingService): int

@@ -110,6 +110,53 @@ class AuditTrailTest extends TestCase
             ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
     }
 
+    public function test_audit_target_can_be_searched_using_its_displayed_label(): void
+    {
+        $actor = $this->superAdmin();
+        $branch = Branch::factory()->create();
+        AuditLog::query()->create([
+            'user_id' => $actor->id,
+            'event' => 'model.created',
+            'module' => 'branches',
+            'action' => 'created',
+            'auditable_type' => Branch::class,
+            'auditable_id' => $branch->id,
+            'description' => 'Branch created',
+            'created_at' => now(),
+        ]);
+
+        $columns = collect([
+            ['created_at_label', 'created_at', true],
+            ['user_name', 'user.name', true],
+            ['event', 'event', true],
+            ['action', 'action', true],
+            ['module', 'module', true],
+            ['auditable_label', 'auditable_label', true],
+            ['changes_count', 'changes_count', false],
+            ['ip_address', 'ip_address', true],
+            ['description', 'description', true],
+        ])->map(fn (array $column): array => [
+            'data' => $column[0],
+            'name' => $column[1],
+            'searchable' => $column[2] ? 'true' : 'false',
+            'orderable' => 'false',
+            'search' => ['value' => '', 'regex' => 'false'],
+        ])->all();
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('audit-trails.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'columns' => $columns,
+                'search' => ['value' => 'Branch #'.$branch->id, 'regex' => 'false'],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.auditable_label', 'Branch #'.$branch->id);
+    }
+
     private function superAdmin(): User
     {
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);

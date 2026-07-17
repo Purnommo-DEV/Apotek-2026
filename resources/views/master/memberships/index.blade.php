@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Bisnis / Membership')
-@section('page-title', 'Membership Pasien')
+@section('breadcrumb', 'Bisnis / Keanggotaan')
+@section('page-title', 'Keanggotaan Pasien')
 
 @section('content')
     <script>

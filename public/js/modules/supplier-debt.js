@@ -392,7 +392,7 @@
             const id = $(this).data('debt-delete');
             window.Swal.fire({
                 title: 'Hapus hutang supplier?',
-                text: 'Data akan dipindahkan ke arsip.',
+                html: '<div class="space-y-2 text-left text-sm"><p>Record hutang akan dipindahkan ke arsip melalui service existing.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Hutang tidak lagi tampil sebagai record aktif.</li><li>Posting payable untuk hutang manual dibalik oleh Financial Recording existing.</li><li>Purchase Order dan Invoice Supplier sumber tidak diubah.</li></ul><p>Pastikan record yang dipilih sudah benar sebelum melanjutkan.</p></div>',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'Hapus',

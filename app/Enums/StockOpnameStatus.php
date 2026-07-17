@@ -11,7 +11,7 @@ enum StockOpnameStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::PendingApproval => 'Menunggu Approval',
+            self::PendingApproval => 'Menunggu Persetujuan',
             self::Completed => 'Selesai',
             self::Cancelled => 'Dibatalkan',
         };

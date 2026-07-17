@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\Shift;
 use App\Models\ShiftSession;
 use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -176,6 +177,24 @@ class ShiftTest extends TestCase
             ->getJson(route('shifts.sessions.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
             ->assertOk()
             ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+    }
+
+    public function test_shift_session_datatable_uses_configured_operational_timezone(): void
+    {
+        $actor = $this->superAdmin();
+        $session = ShiftSession::factory()->create([
+            'opened_at' => Carbon::parse('2026-07-16 15:05:00', 'UTC'),
+            'closed_at' => Carbon::parse('2026-07-16 15:39:00', 'UTC'),
+            'status' => ShiftSessionStatus::Closed,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('shifts.sessions.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $session->id)
+            ->assertJsonPath('data.0.opened_at_label', datetime_id($session->opened_at))
+            ->assertJsonPath('data.0.closed_at_label', datetime_id($session->closed_at));
     }
 
     private function superAdmin(): User

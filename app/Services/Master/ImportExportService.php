@@ -88,7 +88,7 @@ class ImportExportService
             'credit-notes' => 'Credit Note',
             'supplier-debts' => 'Supplier Debt',
             'supplier-account-statements' => 'Supplier Account Statement',
-            'customer-return-reports' => 'Customer Return Report',
+            'customer-return-reports' => 'Laporan Retur Pelanggan',
             'reports' => 'Report Registry',
             'document-registry' => 'Document Registry',
             'business-intelligence' => 'Business Intelligence',

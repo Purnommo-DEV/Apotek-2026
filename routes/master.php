@@ -984,7 +984,7 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed',
         ->middleware('permission:purchases.edit')
         ->name('purchases.submit');
     Route::post('purchases/{purchase}/approve', [PurchaseController::class, 'approve'])
-        ->middleware('permission:purchases.edit')
+        ->middleware('permission:purchases.approve')
         ->name('purchases.approve');
     Route::post('purchases/{purchase}/order', [PurchaseController::class, 'markOrdered'])
         ->middleware('permission:purchases.edit')

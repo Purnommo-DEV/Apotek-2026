@@ -2,6 +2,7 @@
 
 namespace App\Services\Master;
 
+use App\Enums\FinancialRecordType;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
 use App\Enums\SaleStatus;
@@ -62,12 +63,12 @@ class ReturnOrderService
      * @var array<string, string>
      */
     private const EXCHANGE_SETTLEMENT_STATUS_LABELS = [
-        'pending' => 'Pending',
-        'balanced' => 'Balanced',
-        'additional_payment_required' => 'Additional Payment Required',
-        'refund_difference' => 'Refund Difference',
-        'completed' => 'Completed',
-        'cancelled' => 'Cancelled',
+        'pending' => 'Menunggu Perhitungan',
+        'balanced' => 'Seimbang',
+        'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
+        'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+        'completed' => 'Selesai',
+        'cancelled' => 'Dibatalkan',
     ];
 
     private const CUSTOMER_RETURN_APPROVAL_MODULE = 'returns';
@@ -129,7 +130,7 @@ class ReturnOrderService
     public function query(?string $type = null, ?string $status = null, ?string $branchId = null): Builder
     {
         return ReturnOrder::query()
-            ->with(['branch:id,code,name', 'sale:id,sale_number', 'exchangeSale:id,sale_number', 'purchaseOrder:id,purchase_number', 'goodsReceipt:id,receipt_number,supplier_invoice_number,receipt_date', 'patient:id,patient_number,name', 'supplier:id,code,name,supports_expired_return,return_expired_allowed,minimal_remaining_ed_days,return_window_days,maximum_return_days,required_return_documents,special_return_note', 'creator:id,name', 'approver:id,name', 'pharmacistApprover:id,name', 'ownerApprover:id,name', 'inspector:id,name', 'inventoryPoster:id,name', 'submitter:id,name', 'sender:id,name', 'completer:id,name', 'picker:id,name', 'supplierReceiver:id,name', 'creditNoteCreator:id,name'])
+            ->with(['branch:id,code,name', 'sale:id,sale_number', 'exchangeSale:id,sale_number', 'purchaseOrder:id,purchase_number', 'goodsReceipt:id,receipt_number,supplier_invoice_number,receipt_date', 'patient:id,patient_number,name', 'supplier:id,code,name,supports_expired_return,return_expired_allowed,minimal_remaining_ed_days,return_window_days,maximum_return_days,required_return_documents,special_return_note', 'creator:id,name', 'approver:id,name', 'pharmacistApprover:id,name', 'ownerApprover:id,name', 'inspector:id,name', 'inventoryPoster:id,name', 'submitter:id,name', 'sender:id,name', 'completer:id,name', 'picker:id,name', 'supplierReceiver:id,name', 'creditNoteCreator:id,name', 'creditNote:id,return_order_id,credit_note_number,status'])
             ->withCount('items')
             ->when($type !== null && $type !== '', fn (Builder $query) => $query->where('type', $type))
             ->when($status !== null && $status !== '', fn (Builder $query) => $query->where('status', $status))
@@ -531,11 +532,19 @@ class ReturnOrderService
             }
 
             $before = ['status' => $returnOrder->status->value];
+            $approvedAt = now();
+
+            $this->resolveSupplierReturnApprovalRequest($returnOrder)?->fill([
+                'status' => 'approved',
+                'approved_by' => $actor->id,
+                'approved_at' => $approvedAt,
+                'approval_notes' => $notes,
+            ])->save();
 
             $returnOrder->fill([
                 'status' => ReturnOrderStatus::WaitingPickup,
                 'approved_by' => $actor->id,
-                'approved_at' => now(),
+                'approved_at' => $approvedAt,
                 'approval_notes' => $notes,
             ])->save();
 
@@ -725,64 +734,14 @@ class ReturnOrderService
         $actor->authorizeBranch($returnOrder->branch_id);
 
         return $this->transactionRetry->run(function () use ($returnOrder, $actor, $data): ReturnOrder {
-            $returnOrder = ReturnOrder::query()->lockForUpdate()->findOrFail($returnOrder->id);
-            if (! in_array($returnOrder->status, [
-                ReturnOrderStatus::WaitingCreditNote,
-                ReturnOrderStatus::ReceivedBySupplier,
-            ], true)) {
-                throw ValidationException::withMessages(['status' => 'Credit note hanya dapat dicatat setelah supplier menerima retur.']);
-            }
-
-            $amount = round((float) ($data['credit_note_amount'] ?? $returnOrder->subtotal), 2);
-            $returnValue = round((float) $returnOrder->subtotal, 2);
-            if ($amount <= 0 || $amount > $returnValue) {
-                throw ValidationException::withMessages([
-                    'credit_note_amount' => 'Nilai Credit Note harus lebih besar dari nol dan tidak boleh melebihi nilai Supplier Return sebesar '.currency($returnValue).'.',
-                ]);
-            }
-
-            $before = [
-                'status' => $returnOrder->status->value,
-                'credit_note_number' => $returnOrder->credit_note_number,
-            ];
-
-            $returnOrder->fill([
-                'status' => ReturnOrderStatus::WaitingCreditNote,
-                'credit_note_created_by' => $actor->id,
-                'credit_note_created_at' => now(),
-                'credit_note_number' => $data['credit_note_number'] ?? $returnOrder->credit_note_number,
-                'credit_note_date' => $data['credit_note_date'] ?? now()->toDateString(),
-                'credit_note_reference' => $data['credit_note_reference'] ?? $returnOrder->credit_note_reference,
-                'credit_note_amount' => $amount,
-                'outstanding_credit_amount' => $amount,
-                'credit_balance_amount' => $amount,
-                'credit_settlement_status' => 'credit_note_created',
-                'shipping_history' => $this->appendHistory($returnOrder->shipping_history ?? [], 'credit_note_created', $actor, [
-                    'credit_note_number' => $data['credit_note_number'] ?? null,
-                    'credit_note_amount' => $amount,
-                ]),
-            ])->save();
-
-            $creditNote = $this->creditNoteService->registerFromReturn($returnOrder->refresh(), $actor, [
-                'credit_note_number' => $returnOrder->credit_note_number,
-                'credit_note_date' => $returnOrder->credit_note_date?->toDateString(),
-                'credit_note_reference' => $returnOrder->credit_note_reference,
-                'credit_note_amount' => $amount,
+            $this->creditNoteService->registerFromReturn($returnOrder, $actor, [
+                'credit_note_number' => $data['credit_note_number'] ?? null,
+                'credit_note_date' => $data['credit_note_date'] ?? null,
+                'invoice_reference' => $data['credit_note_reference'] ?? null,
+                'credit_note_amount' => $data['credit_note_amount'] ?? null,
             ]);
 
-            $returnOrder->forceFill([
-                'credit_balance_amount' => $this->creditNoteService->balance($creditNote),
-                'outstanding_credit_amount' => $this->creditNoteService->balance($creditNote),
-            ])->save();
-
-            $this->audit($returnOrder, 'return.credit_note_created', 'credit_note_created', $actor, $before, [
-                'status' => ReturnOrderStatus::WaitingCreditNote->value,
-                'credit_note_number' => $returnOrder->credit_note_number,
-                'credit_note_amount' => $amount,
-                'credit_note_id' => $creditNote->id,
-            ], 'Reference credit note supplier return dicatat.');
-
-            return $this->loadReturn($returnOrder);
+            return $this->loadReturn($returnOrder->refresh());
         }, 'status');
     }
 
@@ -892,11 +851,21 @@ class ReturnOrderService
                     'approved_by' => $actor->id,
                     'approved_at' => now(),
                     'approval_notes' => $notes,
+                    'settlement_status' => $returnOrder->settlement_status !== null
+                        ? 'cancelled'
+                        : null,
                     'approval_snapshot' => $this->appendApprovalSnapshot($returnOrder->approval_snapshot ?? [], $stage, $actor, [
                         'status' => ReturnOrderStatus::Rejected->value,
                         'notes' => $notes,
                     ]),
                 ])->save();
+
+                $this->financialRecordingService->voidReference(
+                    $returnOrder,
+                    FinancialRecordType::CustomerExchangeSettlement,
+                    $actor,
+                    'Settlement exchange dibatalkan karena Customer Return ditolak.'
+                );
 
                 $this->audit($returnOrder, 'return.customer_rejected', 'rejected', $actor, $before, [
                     'status' => ReturnOrderStatus::Rejected->value,
@@ -920,10 +889,19 @@ class ReturnOrderService
             }
 
             $before = ['status' => $returnOrder->status->value];
+            $rejectedAt = now();
+
+            $this->resolveSupplierReturnApprovalRequest($returnOrder)?->fill([
+                'status' => 'rejected',
+                'approved_by' => $actor->id,
+                'approved_at' => $rejectedAt,
+                'approval_notes' => $notes,
+            ])->save();
+
             $returnOrder->fill([
                 'status' => ReturnOrderStatus::Rejected,
                 'approved_by' => $actor->id,
-                'approved_at' => now(),
+                'approved_at' => $rejectedAt,
                 'approval_notes' => $notes,
             ])->save();
 
@@ -993,6 +971,16 @@ class ReturnOrderService
                     ])
                     : $returnOrder->approval_snapshot,
             ])->save();
+
+            if ($returnOrder->type === ReturnOrderType::Sale) {
+                $this->financialRecordingService->voidReference(
+                    $returnOrder,
+                    FinancialRecordType::CustomerExchangeSettlement,
+                    $actor,
+                    'Settlement exchange dibatalkan karena Customer Return dibatalkan.'
+                );
+            }
+
             $this->audit($returnOrder, 'return.cancelled', 'cancelled', $actor, $before, [
                 'status' => ReturnOrderStatus::Cancelled->value,
                 'settlement_status' => $returnOrder->settlement_status,
@@ -1470,6 +1458,19 @@ class ReturnOrderService
             ->where('action', $action)
             ->where('status', 'pending')
             ->latest('id')
+            ->first();
+    }
+
+    private function resolveSupplierReturnApprovalRequest(ReturnOrder $returnOrder): ?ApprovalRequest
+    {
+        return ApprovalRequest::query()
+            ->where('approvable_type', $returnOrder->getMorphClass())
+            ->where('approvable_id', $returnOrder->id)
+            ->where('module', 'supplier-return')
+            ->where('action', 'approve')
+            ->where('status', 'pending')
+            ->latest('id')
+            ->lockForUpdate()
             ->first();
     }
 
@@ -2609,6 +2610,7 @@ class ReturnOrderService
                 ReturnOrderStatus::SentToSupplier->value,
                 ReturnOrderStatus::ReceivedBySupplier->value,
                 ReturnOrderStatus::WaitingCreditNote->value,
+                ReturnOrderStatus::CreditNoteRegistered->value,
                 ReturnOrderStatus::Completed->value,
             ]))
             ->sum('quantity');
@@ -2730,11 +2732,11 @@ class ReturnOrderService
     private function historyLabel(string $event): string
     {
         return match ($event) {
-            'shipping' => 'Shipping',
-            'received_by_supplier' => 'Supplier Receive',
-            'waiting_credit_note' => 'Waiting Credit Note',
-            'credit_note_created' => 'Credit Note Reference',
-            'completed' => 'Completed',
+            'shipping' => 'Sedang Dikirim',
+            'received_by_supplier' => 'Diterima Supplier',
+            'waiting_credit_note' => 'Menunggu Nota Kredit',
+            'credit_note_created' => 'Nota Kredit Terdaftar',
+            'completed' => 'Selesai',
             default => str($event)->replace('_', ' ')->title()->toString(),
         };
     }
@@ -2895,6 +2897,7 @@ class ReturnOrderService
             'picker',
             'supplierReceiver',
             'creditNoteCreator',
+            'creditNote:id,return_order_id,credit_note_number,status',
             'items.medicine',
             'items.stock',
             'items.dispositionWarehouse',
@@ -2910,30 +2913,30 @@ class ReturnOrderService
         $returnOrder->loadMissing(['creator:id,name', 'submitter:id,name', 'approver:id,name', 'pharmacistApprover:id,name', 'ownerApprover:id,name', 'inspector:id,name', 'inventoryPoster:id,name', 'sender:id,name', 'supplierReceiver:id,name', 'creditNoteCreator:id,name', 'completer:id,name']);
 
         $events = [
-            ['event' => 'created', 'label' => 'Return Created', 'at' => $returnOrder->created_at, 'user' => $returnOrder->creator?->name, 'status' => ReturnOrderStatus::Draft->value],
-            ['event' => 'waiting_approval', 'label' => 'Waiting Approval', 'at' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->submitted_at : null, 'user' => $returnOrder->submitter?->name, 'status' => ReturnOrderStatus::WaitingApproval->value],
-            ['event' => 'waiting_pharmacist_approval', 'label' => 'Waiting Pharmacist Approval', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->submitted_at : null, 'user' => $returnOrder->submitter?->name, 'status' => ReturnOrderStatus::WaitingPharmacistApproval->value],
-            ['event' => 'pharmacist_approved', 'label' => 'Pharmacist Approved', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->pharmacist_approved_at : null, 'user' => $returnOrder->pharmacistApprover?->name, 'status' => ReturnOrderStatus::WaitingOwnerApproval->value],
-            ['event' => 'owner_approved', 'label' => 'Owner Approved', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->owner_approved_at : null, 'user' => $returnOrder->ownerApprover?->name, 'status' => ReturnOrderStatus::Approved->value],
-            ['event' => 'customer_approved', 'label' => 'Customer Return Approved', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->approved_at : null, 'user' => $returnOrder->approver?->name, 'status' => ReturnOrderStatus::Approved->value],
-            ['event' => 'inspection_started', 'label' => 'Inspection Started', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inspection_started_at : null, 'user' => $returnOrder->inspector?->name, 'status' => $returnOrder->inspection_status ?? self::INSPECTION_IN_PROGRESS],
-            ['event' => 'inspection_completed', 'label' => 'Inspection Completed', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inspection_completed_at : null, 'user' => $returnOrder->inspector?->name, 'status' => self::INSPECTION_COMPLETED],
-            ['event' => 'inventory_posting', 'label' => 'Inventory Posting', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inventory_posted_at : null, 'user' => $returnOrder->inventoryPoster?->name, 'status' => ReturnOrderStatus::Completed->value],
-            ['event' => 'waiting_pickup', 'label' => 'Waiting Pickup', 'at' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->approved_at : null, 'user' => $returnOrder->approver?->name, 'status' => ReturnOrderStatus::WaitingPickup->value],
-            ['event' => 'shipping', 'label' => 'Shipping', 'at' => $returnOrder->sent_at, 'user' => $returnOrder->sender?->name, 'status' => ReturnOrderStatus::Shipping->value],
-            ['event' => 'supplier_receive', 'label' => 'Supplier Receive', 'at' => $returnOrder->supplier_received_at, 'user' => $returnOrder->supplierReceiver?->name, 'status' => ReturnOrderStatus::ReceivedBySupplier->value],
-            ['event' => 'waiting_credit_note', 'label' => 'Waiting Credit Note', 'at' => $returnOrder->waiting_credit_note_at, 'user' => $returnOrder->supplierReceiver?->name, 'status' => ReturnOrderStatus::WaitingCreditNote->value],
-            ['event' => 'credit_note_reference', 'label' => 'Credit Note Reference', 'at' => $returnOrder->credit_note_created_at, 'user' => $returnOrder->creditNoteCreator?->name, 'status' => ReturnOrderStatus::WaitingCreditNote->value],
-            ['event' => 'completed', 'label' => 'Completed', 'at' => $returnOrder->completed_at, 'user' => $returnOrder->completer?->name, 'status' => ReturnOrderStatus::Completed->value],
+            ['event' => 'created', 'label' => 'Retur Dibuat', 'at' => $returnOrder->created_at, 'user' => $returnOrder->creator?->name, 'status' => ReturnOrderStatus::Draft->value],
+            ['event' => 'waiting_approval', 'label' => 'Menunggu Persetujuan', 'at' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->submitted_at : null, 'user' => $returnOrder->submitter?->name, 'status' => ReturnOrderStatus::WaitingApproval->value],
+            ['event' => 'waiting_pharmacist_approval', 'label' => 'Menunggu Persetujuan Apoteker', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->submitted_at : null, 'user' => $returnOrder->submitter?->name, 'status' => ReturnOrderStatus::WaitingPharmacistApproval->value],
+            ['event' => 'pharmacist_approved', 'label' => 'Disetujui Apoteker', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->pharmacist_approved_at : null, 'user' => $returnOrder->pharmacistApprover?->name, 'status' => ReturnOrderStatus::WaitingOwnerApproval->value],
+            ['event' => 'owner_approved', 'label' => 'Disetujui Pemilik', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->owner_approved_at : null, 'user' => $returnOrder->ownerApprover?->name, 'status' => ReturnOrderStatus::Approved->value],
+            ['event' => 'customer_approved', 'label' => 'Retur Pelanggan Disetujui', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->approved_at : null, 'user' => $returnOrder->approver?->name, 'status' => ReturnOrderStatus::Approved->value],
+            ['event' => 'inspection_started', 'label' => 'Pemeriksaan Dimulai', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inspection_started_at : null, 'user' => $returnOrder->inspector?->name, 'status' => $returnOrder->inspection_status ?? self::INSPECTION_IN_PROGRESS],
+            ['event' => 'inspection_completed', 'label' => 'Pemeriksaan Selesai', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inspection_completed_at : null, 'user' => $returnOrder->inspector?->name, 'status' => self::INSPECTION_COMPLETED],
+            ['event' => 'inventory_posting', 'label' => 'Pencatatan Persediaan', 'at' => $returnOrder->type === ReturnOrderType::Sale ? $returnOrder->inventory_posted_at : null, 'user' => $returnOrder->inventoryPoster?->name, 'status' => ReturnOrderStatus::Completed->value],
+            ['event' => 'waiting_pickup', 'label' => 'Menunggu Penjemputan', 'at' => $returnOrder->type === ReturnOrderType::Purchase ? $returnOrder->approved_at : null, 'user' => $returnOrder->approver?->name, 'status' => ReturnOrderStatus::WaitingPickup->value],
+            ['event' => 'shipping', 'label' => 'Sedang Dikirim', 'at' => $returnOrder->sent_at, 'user' => $returnOrder->sender?->name, 'status' => ReturnOrderStatus::Shipping->value],
+            ['event' => 'supplier_receive', 'label' => 'Diterima Supplier', 'at' => $returnOrder->supplier_received_at, 'user' => $returnOrder->supplierReceiver?->name, 'status' => ReturnOrderStatus::ReceivedBySupplier->value],
+            ['event' => 'waiting_credit_note', 'label' => 'Menunggu Nota Kredit', 'at' => $returnOrder->waiting_credit_note_at, 'user' => $returnOrder->supplierReceiver?->name, 'status' => ReturnOrderStatus::WaitingCreditNote->value],
+            ['event' => 'credit_note_reference', 'label' => 'Nota Kredit Terdaftar', 'at' => $returnOrder->credit_note_created_at, 'user' => $returnOrder->creditNoteCreator?->name, 'status' => ReturnOrderStatus::CreditNoteRegistered->value],
+            ['event' => 'completed', 'label' => 'Selesai', 'at' => $returnOrder->completed_at, 'user' => $returnOrder->completer?->name, 'status' => ReturnOrderStatus::Completed->value],
         ];
         $governance = $this->governance($returnOrder);
 
         if (($governance['status'] ?? self::GOVERNANCE_VALID) === self::GOVERNANCE_WARNING) {
             $events[] = [
                 'event' => 'governance_warning',
-                'label' => 'Governance Warning',
+                'label' => 'Peringatan Tata Kelola',
                 'at' => $returnOrder->updated_at ?? now(),
-                'user' => 'System',
+                'user' => 'Sistem',
                 'status' => self::GOVERNANCE_WARNING,
                 'warning' => true,
                 'message' => collect($governance['warnings'] ?? [])->pluck('message')->implode(' '),
@@ -2983,6 +2986,7 @@ class ReturnOrderService
                 'waiting_pickup' => (clone $base)->whereIn('status', [ReturnOrderStatus::WaitingPickup->value, ReturnOrderStatus::Approved->value])->count(),
                 'shipping' => (clone $base)->whereIn('status', [ReturnOrderStatus::Shipping->value, ReturnOrderStatus::SentToSupplier->value])->count(),
                 'waiting_credit_note' => (clone $base)->whereIn('status', [ReturnOrderStatus::WaitingCreditNote->value, ReturnOrderStatus::ReceivedBySupplier->value])->count(),
+                'credit_note_registered' => (clone $base)->where('status', ReturnOrderStatus::CreditNoteRegistered->value)->count(),
                 'completed' => (clone $base)->where('status', ReturnOrderStatus::Completed->value)->count(),
                 'rejected' => (clone $base)->where('status', ReturnOrderStatus::Rejected->value)->count(),
                 'monthly_return_value' => round((float) (clone $base)->whereBetween('return_date', [$monthStart, $monthEnd])->sum('subtotal'), 2),

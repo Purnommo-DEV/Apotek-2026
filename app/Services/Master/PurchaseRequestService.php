@@ -7,7 +7,6 @@ use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
 use App\Models\ApprovalRequest;
 use App\Models\Medicine;
-use App\Models\MedicineStock;
 use App\Models\ProductSupplier;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -15,7 +14,6 @@ use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestAttachment;
 use App\Models\PurchaseRequestStatusHistory;
 use App\Models\SaleItem;
-use App\Models\StockReservation;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -24,6 +22,7 @@ use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\Foundation\CostReferenceEngine;
 use App\Services\Foundation\DocumentNumberService;
 use App\Services\Foundation\IdempotencyService;
+use App\Services\Foundation\InventoryEngine;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
@@ -43,7 +42,8 @@ class PurchaseRequestService
         private readonly ApprovalEngine $approvalEngine,
         private readonly AuditTrailService $auditTrailService,
         private readonly IdempotencyService $idempotencyService,
-        private readonly AttachmentLifecycleService $attachmentLifecycleService
+        private readonly AttachmentLifecycleService $attachmentLifecycleService,
+        private readonly InventoryEngine $inventoryEngine
     ) {}
 
     public function query(array $filters = []): Builder
@@ -433,20 +433,10 @@ class PurchaseRequestService
      */
     public function productInsight(Medicine $medicine, int $branchId, int $warehouseId): array
     {
-        $stockQuery = MedicineStock::query()
-            ->where('medicine_id', $medicine->id)
-            ->where('branch_id', $branchId)
-            ->where('warehouse_id', $warehouseId);
-        if ($medicine->uses_expiry) {
-            $stockQuery->whereDate('expired_at', '>=', now()->toDateString());
-        }
-        $currentStock = (float) $stockQuery->sum('quantity');
-        $reservedStock = (float) StockReservation::query()
-            ->where('medicine_id', $medicine->id)
-            ->where('branch_id', $branchId)
-            ->where('status', 'reserved')
-            ->sum('reserved_quantity');
-        $availableStock = max($currentStock - $reservedStock, 0);
+        $availability = $this->inventoryEngine->availability($branchId, $medicine, $warehouseId);
+        $currentStock = $availability['on_hand'];
+        $reservedStock = $availability['reserved'];
+        $availableStock = $availability['available'];
         $activePurchaseItems = PurchaseOrderItem::query()
             ->where('medicine_id', $medicine->id)
             ->whereHas('purchaseOrder', fn (Builder $query): Builder => $query

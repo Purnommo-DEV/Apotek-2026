@@ -5,6 +5,7 @@ namespace App\Services\Master;
 use App\Enums\CreditNoteStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\SupplierInvoiceStatus;
+use App\Enums\SupplierPaymentStatus;
 use App\Models\AuditLog;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
@@ -18,6 +19,7 @@ use App\Models\SupplierInvoice;
 use App\Models\SupplierInvoiceAttachment;
 use App\Models\SupplierInvoiceItem;
 use App\Models\SupplierInvoiceStatusHistory;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use App\Services\Foundation\AttachmentLifecycleService;
 use Illuminate\Database\Eloquent\Builder;
@@ -215,6 +217,7 @@ class SupplierInvoiceService
                 $before = $this->summary($invoice);
                 $receipt = GoodsReceipt::query()->lockForUpdate()->findOrFail($data['goods_receipt_id']);
                 $actor->authorizeBranch($receipt->branch_id);
+                $this->assertSettlementAllocationOrder($invoice);
                 $this->assertReceiptAvailable($receipt, $invoice->id);
                 $this->assertLegacyInvoiceNumber($receipt, $data['invoice_number']);
 
@@ -302,10 +305,32 @@ class SupplierInvoiceService
 
         return DB::transaction(function () use ($invoice, $actor, $notes): SupplierInvoice {
             $invoice = SupplierInvoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            if (! $invoice->canAwaitPayment()) {
+                throw ValidationException::withMessages(['status' => 'Invoice Supplier harus diverifikasi sebelum disiapkan untuk pembayaran.']);
+            }
+
             $before = $this->summary($invoice);
-            $this->transition($invoice, SupplierInvoiceStatus::AwaitingPayment, $actor, $notes ?: 'Invoice siap menjadi dasar pembayaran pada BA-PI-002.');
-            $invoice->forceFill(['awaiting_payment_at' => now()])->save();
-            $this->audit('supplier_invoice.awaiting_payment', 'awaiting_payment', $invoice, $actor, $before, $this->summary($invoice), 'Invoice Supplier '.$invoice->invoice_number.' siap untuk proses pembayaran berikutnya. Tidak ada pembayaran atau pencatatan keuangan dibuat.');
+            $isPrepaid = (float) $invoice->outstanding_amount <= 0;
+            $target = $isPrepaid ? SupplierInvoiceStatus::Paid : SupplierInvoiceStatus::AwaitingPayment;
+            $transitionNotes = $notes ?: ($isPrepaid
+                ? 'Invoice telah diselesaikan oleh pembayaran atau Credit Note pada Purchase Order sumber.'
+                : 'Invoice siap menjadi dasar pembayaran pada BA-PI-002.');
+            $this->transition($invoice, $target, $actor, $transitionNotes);
+            $invoice->forceFill([
+                'awaiting_payment_at' => now(),
+                'paid_at' => $isPrepaid ? now() : null,
+            ])->save();
+            $this->audit(
+                $isPrepaid ? 'supplier_invoice.prepaid' : 'supplier_invoice.awaiting_payment',
+                $isPrepaid ? 'paid' : 'awaiting_payment',
+                $invoice,
+                $actor,
+                $before,
+                $this->summary($invoice),
+                $isPrepaid
+                    ? 'Invoice Supplier '.$invoice->invoice_number.' berstatus lunas berdasarkan settlement Purchase Order sumber; tidak ada pembayaran ganda dibuat.'
+                    : 'Invoice Supplier '.$invoice->invoice_number.' siap untuk proses pembayaran berikutnya. Tidak ada pembayaran atau pencatatan keuangan dibuat.'
+            );
 
             return $this->load($invoice);
         });
@@ -321,6 +346,22 @@ class SupplierInvoiceService
 
         return DB::transaction(function () use ($invoice, $actor, $reason): SupplierInvoice {
             $invoice = SupplierInvoice::query()->lockForUpdate()->findOrFail($invoice->id);
+            if (! $invoice->canCancel()) {
+                throw ValidationException::withMessages(['status' => 'Invoice Supplier pada status ini tidak dapat dibatalkan.']);
+            }
+
+            $openPayment = SupplierPayment::query()
+                ->where('supplier_invoice_id', $invoice->id)
+                ->whereIn('status', [SupplierPaymentStatus::Draft->value, SupplierPaymentStatus::Verified->value])
+                ->lockForUpdate()
+                ->first(['id', 'payment_number']);
+
+            if ($openPayment instanceof SupplierPayment) {
+                throw ValidationException::withMessages([
+                    'status' => 'Invoice masih memiliki pembayaran aktif '.$openPayment->payment_number.'. Batalkan pembayaran tersebut terlebih dahulu.',
+                ]);
+            }
+
             $before = $this->summary($invoice);
             $this->transition($invoice, SupplierInvoiceStatus::Cancelled, $actor, $reason);
             $invoice->forceFill([
@@ -678,7 +719,13 @@ class SupplierInvoiceService
         $discount = round((float) $invoice->items->sum('discount_amount'), 2);
         $tax = round((float) $invoice->items->sum('tax_amount'), 2);
         $grandTotal = round($subtotal - $discount + $tax + (float) $invoice->other_cost, 2);
-        $outstanding = max(round($grandTotal - (float) $invoice->credit_note_amount - (float) $invoice->paid_amount, 2), 0);
+        $settlement = $this->purchaseSettlementAllocation($invoice, $grandTotal);
+        $creditNoteAmount = $settlement['credit_note_amount'];
+        $paidAmount = $settlement['paid_amount'];
+        $outstanding = max(round($grandTotal - $creditNoteAmount - $paidAmount, 2), 0);
+        $paymentStatus = $outstanding <= 0
+            ? 'paid'
+            : (($creditNoteAmount + $paidAmount) > 0 ? 'partial' : 'unpaid');
         $warnings = $invoice->items->flatMap(fn ($item): array => $item->matching_warnings ?? [])->unique()->values()->all();
 
         $invoice->forceFill([
@@ -686,10 +733,74 @@ class SupplierInvoiceService
             'discount_total' => $discount,
             'tax_total' => $tax,
             'grand_total' => $grandTotal,
+            'credit_note_amount' => $creditNoteAmount,
+            'paid_amount' => $paidAmount,
             'outstanding_amount' => $outstanding,
+            'payment_status' => $paymentStatus,
             'matching_status' => $warnings === [] ? 'matched' : 'mismatch',
             'matching_warnings' => $warnings,
         ])->save();
+    }
+
+    /** @return array{credit_note_amount: float, paid_amount: float} */
+    private function purchaseSettlementAllocation(SupplierInvoice $invoice, float $grandTotal): array
+    {
+        $purchase = PurchaseOrder::query()->lockForUpdate()->find($invoice->purchase_order_id);
+        if (! $purchase instanceof PurchaseOrder || $grandTotal <= 0) {
+            return ['credit_note_amount' => 0.0, 'paid_amount' => 0.0];
+        }
+
+        $purchaseTotal = round((float) $purchase->grand_total, 2);
+        $sourceCredit = min(round((float) $purchase->credit_note_amount, 2), $purchaseTotal);
+        $sourceDirect = min(
+            round((float) $purchase->cash_amount + (float) $purchase->bank_amount, 2),
+            max(round($purchaseTotal - $sourceCredit, 2), 0)
+        );
+        $priorInvoiceCapacity = round((float) SupplierInvoice::query()
+            ->where('purchase_order_id', $purchase->id)
+            ->where('id', '<', $invoice->id)
+            ->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)
+            ->sum('grand_total'), 2);
+
+        $creditConsumedBefore = min($sourceCredit, $priorInvoiceCapacity);
+        $remainingPriorCapacity = max(round($priorInvoiceCapacity - $creditConsumedBefore, 2), 0);
+        $directConsumedBefore = min($sourceDirect, $remainingPriorCapacity);
+        $creditAvailable = max(round($sourceCredit - $creditConsumedBefore, 2), 0);
+        $directAvailable = max(round($sourceDirect - $directConsumedBefore, 2), 0);
+        $creditForInvoice = min($creditAvailable, $grandTotal);
+        $directForInvoice = min($directAvailable, max(round($grandTotal - $creditForInvoice, 2), 0));
+
+        return [
+            'credit_note_amount' => round($creditForInvoice, 2),
+            'paid_amount' => round($directForInvoice, 2),
+        ];
+    }
+
+    private function assertSettlementAllocationOrder(SupplierInvoice $invoice): void
+    {
+        $hasLaterInvoice = SupplierInvoice::query()
+            ->where('purchase_order_id', $invoice->purchase_order_id)
+            ->where('id', '>', $invoice->id)
+            ->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)
+            ->exists();
+
+        if (! $hasLaterInvoice) {
+            return;
+        }
+
+        $purchase = PurchaseOrder::query()->lockForUpdate()->find($invoice->purchase_order_id);
+        $sourceSettlement = round(
+            (float) ($purchase?->cash_amount ?? 0)
+            + (float) ($purchase?->bank_amount ?? 0)
+            + (float) ($purchase?->credit_note_amount ?? 0),
+            2
+        );
+
+        if ($sourceSettlement > 0) {
+            throw ValidationException::withMessages([
+                'status' => 'Invoice Supplier yang lebih lama tidak dapat diubah setelah settlement Purchase Order dialokasikan ke invoice berikutnya.',
+            ]);
+        }
     }
 
     private function assertReceiptAvailable(GoodsReceipt $receipt, ?int $currentInvoiceId = null): void

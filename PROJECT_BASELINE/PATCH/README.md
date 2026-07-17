@@ -27,12 +27,15 @@ Jika patch mengubah business rule, buat BA terlebih dahulu.
 ## Current Official Patch Index
 
 Status pada tabel ini adalah status closure masing-masing patch, bukan persetujuan
-go-live. ERP-SEC-001 telah menutup blocker source dan ERP-CERT-001 V2 kemudian
-menyetujui Enterprise ERP v2.0.0 sebagai Production Baseline dengan Accepted
-Deviation untuk post-deployment environment validation.
+go-live. ERP-STAB-001 menutup residual readiness, ERP-BIZ-001/002 menutup review
+business dan procurement-financial, lalu ERP-VAL-001 mengesahkan source baseline
+sebagai Production Ready dengan target-environment validation tetap wajib.
 
 | Patch | Status | Date |
 | --- | --- | --- |
+| `ERP-BIZ-002_ENTERPRISE_PROCUREMENT_FINANCIAL_CONSISTENCY_REVIEW.md` | CLOSED / PASS / PRODUCTION READY | 2026-07-16 |
+| `ERP-BIZ-001_ENTERPRISE_BUSINESS_CONSISTENCY_REVIEW.md` | CLOSED / PASS / PRODUCTION READY | 2026-07-15 |
+| `ERP-STAB-001_ENTERPRISE_ERP_PRODUCTION_READINESS_STABILIZATION.md` | CLOSED / PASS / PRODUCTION READY | 2026-07-15 |
 | `ERP-RI-PATCH-002_ENTERPRISE_ERP_RECOVERY_POINT_CONSISTENCY.md` | CLOSED / PASS / READY FOR ERP-REC-001 RECERTIFICATION | 2026-07-15 |
 | `ERP-REC-PATCH-001_ENTERPRISE_ERP_DISASTER_RECOVERY_HARDENING.md` | PASS / READY TO RE-RUN ERP-REC-001 | 2026-07-14 |
 | `ERP-CON-PATCH-001_ENTERPRISE_ERP_TRANSACTION_ATOMICITY_CONCURRENCY_HARDENING.md` | PASS / READY TO RE-RUN ERP-CON-001 | 2026-07-14 |

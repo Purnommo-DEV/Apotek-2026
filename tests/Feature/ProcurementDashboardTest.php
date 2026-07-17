@@ -89,6 +89,7 @@ class ProcurementDashboardTest extends TestCase
         $this->assertSame(1, $this->metric($data['executive'], 'supplier_payments'));
         $this->assertSame(1, $this->metric($data['executive'], 'supplier_returns'));
         $this->assertSame(1, $this->metric($data['executive'], 'credit_notes'));
+        $this->assertSame(10000, $this->metric($data['month'], 'month_returns'));
         $this->assertSame(1, $this->moduleMetric($data['modules'], 'pr_unprocessed'));
         $this->assertSame(1, $this->moduleMetric($data['modules'], 'return_waiting_cn'));
         $this->assertSame(1, $this->metric($data['outstanding'], 'invoice_due_7'));
@@ -324,7 +325,7 @@ class ProcurementDashboardTest extends TestCase
             'type' => ReturnOrderType::Purchase,
             'return_date' => now()->toDateString(),
             'subtotal' => 10000,
-            'return_amount' => 10000,
+            'return_amount' => 0,
             'status' => ReturnOrderStatus::WaitingCreditNote,
         ]);
         ReturnOrderItem::factory()->create([

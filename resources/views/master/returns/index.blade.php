@@ -1,17 +1,20 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Operasional / Retur')
-@section('page-title', 'Retur')
+@php($isSupplierWorkspace = request()->query('type') === App\Enums\ReturnOrderType::Purchase->value)
+
+@section('breadcrumb', $isSupplierWorkspace ? 'Pembelian / Retur Supplier' : 'Operasional / Retur')
+@section('page-title', $isSupplierWorkspace ? 'Retur Supplier' : 'Retur')
 
 @section('content')
     <script>
         window.ReturnModule = {
             datatableUrl: @json(route('returns.datatable')),
-            dashboardUrl: @json($dashboardUrl),
+            dashboardUrl: @json($isSupplierWorkspace ? null : $dashboardUrl),
             storeUrl: @json(route('returns.store')),
             baseUrl: @json(url('returns')),
             universalExportBaseUrl: @json(url('import-export/export')),
             supplierInvoiceLookupUrl: @json(route('supplier-invoices.lookup')),
+            creditNoteIndexUrl: @json(route('credit-notes.index')),
             canViewSupplierInvoices: @json(auth()->user()?->hasPermission('supplier-invoices.view') ?? false),
             customerReturnNotePrintUrl: @json(route('prints.preview', ['type' => App\Services\Printing\ReceiptService::CUSTOMER_RETURN_NOTE, 'id' => '__ID__'])),
             exchangeSettlementPrintUrl: @json(route('prints.preview', ['type' => App\Services\Printing\ReceiptService::EXCHANGE_SETTLEMENT_NOTE, 'id' => '__ID__'])),
@@ -19,14 +22,19 @@
             today: @json($today),
             customerReturnPolicy: @json($customerReturnPolicy),
             warehouses: @json($warehouses),
+            fixedType: @json($isSupplierWorkspace ? App\Enums\ReturnOrderType::Purchase->value : null),
         };
     </script>
 
     <section class="space-y-4">
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-base font-semibold text-gray-900">Retur</h2>
-                <p class="mt-1 text-sm text-gray-500">Retur penjualan, retur pembelian, approval, dan histori stok.</p>
+                <h2 class="text-base font-semibold text-gray-900">{{ $isSupplierWorkspace ? 'Supplier Return' : 'Retur' }}</h2>
+                <p class="mt-1 text-sm text-gray-500">
+                    {{ $isSupplierWorkspace
+                        ? 'Daftar kerja khusus Retur Pembelian, pengiriman ke supplier, dan penyelesaian Credit Note.'
+                        : 'Retur penjualan, retur pembelian, approval, dan histori stok.' }}
+                </p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @can('permission', 'import-export.export')
@@ -34,12 +42,13 @@
                     <a href="{{ route('import-export.export', ['supplier-returns', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Export PDF</a>
                 @endcan
                 @can('create', App\Models\ReturnOrder::class)
-                    <button type="button" data-return-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Buat Retur</button>
+                    <button type="button" data-return-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">{{ $isSupplierWorkspace ? 'Buat Supplier Return' : 'Buat Retur' }}</button>
                 @endcan
             </div>
         </div>
 
-        <div class="grid gap-3 md:grid-cols-4 xl:grid-cols-7" data-return-dashboard>
+        @unless ($isSupplierWorkspace)
+        <div class="grid gap-3 md:grid-cols-4 xl:grid-cols-8" data-return-dashboard>
             <div class="rounded border border-amber-200 bg-amber-50 p-3">
                 <p class="text-xs font-semibold uppercase text-amber-700">Menunggu Penjemputan</p>
                 <p class="mt-2 text-2xl font-semibold text-amber-900" data-return-card="waiting_pickup">0</p>
@@ -49,8 +58,12 @@
                 <p class="mt-2 text-2xl font-semibold text-sky-900" data-return-card="shipping">0</p>
             </div>
             <div class="rounded border border-blue-200 bg-blue-50 p-3">
-                <p class="text-xs font-semibold uppercase text-blue-700">Menunggu Credit Note</p>
+                <p class="text-xs font-semibold uppercase text-blue-700">Menunggu Nota Kredit</p>
                 <p class="mt-2 text-2xl font-semibold text-blue-900" data-return-card="waiting_credit_note">0</p>
+            </div>
+            <div class="rounded border border-violet-200 bg-violet-50 p-3">
+                <p class="text-xs font-semibold uppercase text-violet-700">Nota Kredit Terdaftar</p>
+                <p class="mt-2 text-2xl font-semibold text-violet-900" data-return-card="credit_note_registered">0</p>
             </div>
             <div class="rounded border border-emerald-200 bg-emerald-50 p-3">
                 <p class="text-xs font-semibold uppercase text-emerald-700">Selesai</p>
@@ -97,15 +110,16 @@
                 </div>
             </div>
         </div>
+        @endunless
 
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
             <div class="mb-4 grid gap-3 md:grid-cols-3">
                 <div>
-                    <label for="return-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Tipe</label>
-                    <select id="return-type-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua</option>
+                    <label for="return-type-filter" class="mb-1 block text-sm font-medium text-gray-700">{{ $isSupplierWorkspace ? 'Jenis Pekerjaan' : 'Tipe' }}</label>
+                    <select id="return-type-filter" @disabled($isSupplierWorkspace) class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600">
+                        @unless ($isSupplierWorkspace)<option value="">Semua</option>@endunless
                         @foreach ($types as $type)
-                            <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                            <option value="{{ $type->value }}" @selected($isSupplierWorkspace && $type === App\Enums\ReturnOrderType::Purchase)>{{ $type->label() }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -156,7 +170,7 @@
     <div data-return-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Buat Retur</h3>
+                <h3 class="text-base font-semibold text-gray-900">{{ $isSupplierWorkspace ? 'Buat Supplier Return' : 'Buat Retur' }}</h3>
                 <button type="button" data-return-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
             <form data-return-form enctype="multipart/form-data" class="space-y-5 p-5">
@@ -182,7 +196,7 @@
                         <label class="mb-1 block text-sm font-medium text-gray-700">Tipe</label>
                         <select name="type" data-return-type class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             @foreach ($types as $type)
-                                <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                                <option value="{{ $type->value }}" @selected($isSupplierWorkspace && $type === App\Enums\ReturnOrderType::Purchase) @disabled($isSupplierWorkspace && $type !== App\Enums\ReturnOrderType::Purchase)>{{ $type->label() }}</option>
                             @endforeach
                         </select>
                         <p class="mt-1 text-xs text-gray-500" data-return-type-helper>Supplier Return aktif. Field Customer otomatis dinonaktifkan.</p>
@@ -349,16 +363,16 @@
                             <div class="md:col-span-2">
                                 <div class="rounded border border-emerald-200 bg-white p-3" data-exchange-summary-card>
                                     <div class="mb-3 flex items-center justify-between gap-3">
-                                        <p class="text-sm font-semibold text-emerald-950">Exchange Summary</p>
+                                        <p class="text-sm font-semibold text-emerald-950">Ringkasan Exchange</p>
                                         <span class="rounded border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600" data-exchange-summary-status>Belum Dihitung</span>
                                     </div>
                                     <div class="grid gap-3 text-xs md:grid-cols-3">
-                                        <div><span class="font-semibold text-emerald-900">Return Total</span><br><span data-exchange-return-total>Rp0</span></div>
-                                        <div><span class="font-semibold text-emerald-900">Exchange Total</span><br><span data-exchange-total>Rp0</span></div>
-                                        <div><span class="font-semibold text-emerald-900">Difference</span><br><span data-exchange-difference>Rp0</span></div>
-                                        <div><span class="font-semibold text-emerald-900">Difference Type</span><br><span data-exchange-difference-type>-</span></div>
-                                        <div><span class="font-semibold text-emerald-900">Settlement Status</span><br><span data-exchange-settlement-status>-</span></div>
-                                        <div><span class="font-semibold text-emerald-900">Exchange Sale</span><br><span data-exchange-sale-number>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Total Retur</span><br><span data-exchange-return-total>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Total Pengganti</span><br><span data-exchange-total>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Selisih</span><br><span data-exchange-difference>Rp0</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Jenis Selisih</span><br><span data-exchange-difference-type>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Status Settlement</span><br><span data-exchange-settlement-status>-</span></div>
+                                        <div><span class="font-semibold text-emerald-900">Penjualan Pengganti</span><br><span data-exchange-sale-number>-</span></div>
                                     </div>
                                 </div>
                             </div>

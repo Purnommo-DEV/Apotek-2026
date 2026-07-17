@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\CashSessionStatus;
 use App\Enums\CreditNoteStatus;
+use App\Enums\MedicineStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
@@ -93,7 +94,9 @@ use App\Policies\UserPolicy;
 use App\Policies\WarehouseMappingPolicy;
 use App\Policies\WarehousePolicy;
 use App\Policies\WarehouseTransferPolicy;
+use App\Services\Foundation\InventoryEngine;
 use App\Services\Master\AuditTrailService;
+use App\Services\System\SystemSettingService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Database\Eloquent\Model;
@@ -259,21 +262,34 @@ class AppServiceProvider extends ServiceProvider
             };
 
             if ($user->hasPermission('stocks.view')) {
+                $nearExpiredDays = max(1, (int) (app(SystemSettingService::class)->values()['expired_warning_days'] ?? 90));
                 $stockBase = MedicineStock::query()->where('quantity', '>', 0);
                 $branchScope($stockBase);
                 $expired = (clone $stockBase)->whereNotNull('expired_at')->whereDate('expired_at', '<', now()->toDateString())->count();
                 $nearExpired = (clone $stockBase)->whereNotNull('expired_at')
                     ->whereDate('expired_at', '>=', now()->toDateString())
-                    ->whereDate('expired_at', '<=', now()->addDays(30)->toDateString())
+                    ->whereDate('expired_at', '<=', now()->addDays($nearExpiredDays)->toDateString())
                     ->count();
+                $quarantineWarehouseIds = app(InventoryEngine::class)->quarantineWarehouseIds();
                 $lowStock = MedicineStock::query()
                     ->join('medicines', 'medicines.id', '=', 'medicine_stocks.medicine_id')
                     ->when($branchId, fn ($query) => $query->where('medicine_stocks.branch_id', $branchId))
+                    ->where('medicines.status', MedicineStatus::Active->value)
+                    ->where(function ($query): void {
+                        $query->where('medicines.uses_expiry', false)
+                            ->orWhereDate('medicine_stocks.expired_at', '>=', now()->toDateString());
+                    })
+                    ->when($quarantineWarehouseIds !== [], function ($query) use ($quarantineWarehouseIds): void {
+                        $query->where(function ($scope) use ($quarantineWarehouseIds): void {
+                            $scope->whereNull('medicine_stocks.warehouse_id')
+                                ->orWhereNotIn('medicine_stocks.warehouse_id', $quarantineWarehouseIds);
+                        });
+                    })
                     ->whereColumn('medicine_stocks.quantity', '<=', 'medicines.minimum_stock')
                     ->count();
 
                 $add('stocks.view', 'expired-products.index', $expired, 'Produk sudah kedaluwarsa', "{$expired} batch perlu dipisahkan dari stok jual dan ditinjau.", 'error');
-                $add('stocks.view', 'expired-products.index', $nearExpired, 'Produk mendekati kedaluwarsa', "{$nearExpired} batch akan kedaluwarsa dalam 30 hari. Tinjau FEFO dan rencana retur.", 'warning');
+                $add('stocks.view', 'expired-products.index', $nearExpired, 'Produk mendekati kedaluwarsa', "{$nearExpired} batch akan kedaluwarsa dalam {$nearExpiredDays} hari. Tinjau FEFO dan rencana retur.", 'warning');
                 $add('stocks.view', 'stocks.index', $lowStock, 'Stok minimum tercapai', "{$lowStock} stok produk berada pada atau di bawah batas minimum. Tinjau kebutuhan pembelian.", 'warning');
             }
 

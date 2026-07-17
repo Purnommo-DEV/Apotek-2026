@@ -18,12 +18,12 @@ enum SupplierReturnReason: string
     {
         return match ($this) {
             self::Damaged => 'Barang Rusak',
-            self::Expired => 'Barang Expired',
-            self::NearExpired => 'Near Expired',
+            self::Expired => 'Barang Kedaluwarsa',
+            self::NearExpired => 'Mendekati Kedaluwarsa',
             self::WrongProduct => 'Salah Produk',
-            self::WrongQuantity => 'Salah Qty',
+            self::WrongQuantity => 'Jumlah Tidak Sesuai',
             self::PackagingDamaged => 'Kemasan Rusak',
-            self::ManufacturerRecall => 'Recall Pabrik',
+            self::ManufacturerRecall => 'Penarikan Pabrik',
             self::ProductionDefect => 'Cacat Produksi',
             self::Other => 'Lainnya',
         };

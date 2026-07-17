@@ -19,7 +19,7 @@
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-base font-semibold text-gray-900">Manajemen Stok</h2>
-                <p class="mt-1 text-sm text-gray-500">Pantau stok multi cabang berdasarkan batch, expired date, strategi FEFO/FIFO, opname, dan riwayat mutasi.</p>
+                <p class="mt-1 text-sm text-gray-500">Pantau stok per cabang, gudang, batch, expired date, strategi FEFO/FIFO, opname, dan riwayat mutasi.</p>
             </div>
 
             @can('permission', 'stocks.edit')
@@ -42,7 +42,7 @@
             <div data-stock-panel="stocks" class="space-y-4 p-4">
                 <div class="rounded border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
                     <p class="font-semibold">Stok dipisahkan berdasarkan Batch dan Expired Date</p>
-                    <p class="mt-1 text-blue-800">Produk yang sama dapat muncul beberapa baris apabila batch atau expired berbeda. Pemisahan ini dipertahankan untuk FEFO, penelusuran histori, retur, dan kontrol produk expired.</p>
+                    <p class="mt-1 text-blue-800">Produk yang sama dapat muncul beberapa baris apabila gudang, batch, atau expired berbeda. Stok karantina/ditahan dan expired tetap terlihat untuk audit, tetapi tidak tersedia untuk penjualan.</p>
                 </div>
 
                 <div class="grid gap-3 md:grid-cols-5">
@@ -87,20 +87,22 @@
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table id="stocks-table" class="w-full min-w-[1280px] text-left text-sm">
+                    <table id="stocks-table" class="w-full min-w-[1540px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Cabang</th>
+                                <th class="px-3 py-3">Gudang / Lokasi</th>
                                 <th class="px-3 py-3">Barcode</th>
                                 <th class="px-3 py-3">Produk</th>
                                 <th class="px-3 py-3">Batch</th>
-                                <th class="px-3 py-3">Expired</th>
+                                <th class="px-3 py-3">Tanggal Expired</th>
                                 <th class="px-3 py-3">Tanggal Masuk</th>
                                 <th class="px-3 py-3">Qty</th>
                                 <th class="px-3 py-3">Min</th>
                                 <th class="px-3 py-3">Satuan</th>
-                                <th class="px-3 py-3">Stok</th>
-                                <th class="px-3 py-3">Expired</th>
+                                <th class="px-3 py-3">Status Stok</th>
+                                <th class="px-3 py-3">Status Expired</th>
+                                <th class="px-3 py-3">Ketersediaan</th>
                                 <th class="px-3 py-3">Aksi</th>
                             </tr>
                         </thead>
@@ -143,11 +145,12 @@
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table id="stock-movements-table" class="w-full min-w-[1360px] text-left text-sm">
+                    <table id="stock-movements-table" class="w-full min-w-[1500px] text-left text-sm">
                         <thead>
                             <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                                 <th class="px-3 py-3">Waktu</th>
                                 <th class="px-3 py-3">Cabang</th>
+                                <th class="px-3 py-3">Gudang / Lokasi</th>
                                 <th class="px-3 py-3">Barcode</th>
                                 <th class="px-3 py-3">Produk</th>
                                 <th class="px-3 py-3">Batch</th>
@@ -242,15 +245,17 @@
                     </div>
 
                     <div>
-                        <label for="adjustment-reference-number" class="mb-1 block text-sm font-medium text-gray-700">Ref</label>
-                        <input id="adjustment-reference-number" name="reference_number" type="text" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <label for="adjustment-reference-number" class="mb-1 block text-sm font-medium text-gray-700">Nomor Referensi <span class="text-red-600">*</span></label>
+                        <input id="adjustment-reference-number" name="reference_number" type="text" required aria-describedby="adjustment-reference-help" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p id="adjustment-reference-help" class="ui-helper-text mt-1 text-xs text-gray-500">Nomor berita acara, tiket, atau dokumen pemeriksaan.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="reference_number"></p>
                     </div>
                 </div>
 
                 <div>
-                    <label for="adjustment-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
-                    <textarea id="adjustment-notes" name="notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <label for="adjustment-notes" class="mb-1 block text-sm font-medium text-gray-700">Alasan Penyesuaian <span class="text-red-600">*</span></label>
+                    <textarea id="adjustment-notes" name="notes" rows="3" required aria-describedby="adjustment-notes-help" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p id="adjustment-notes-help" class="ui-helper-text mt-1 text-xs text-gray-500">Jelaskan hasil pemeriksaan dan alasan saldo harus ditambah, dikurangi, atau dikoreksi.</p>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
                 </div>
 
@@ -269,7 +274,7 @@
     <div data-stock-opname-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="w-full max-w-2xl rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Stock Opname</h3>
+                <h3 class="text-base font-semibold text-gray-900">Stok Opname</h3>
                 <button type="button" data-stock-opname-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
 
@@ -285,8 +290,8 @@
                 <div class="grid gap-4 md:grid-cols-3">
                     <div>
                         <label for="opname-date" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Opname</label>
-                        <input id="opname-date" name="opname_date" type="date" value="{{ now()->toDateString() }}" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <p class="mt-1 text-xs text-gray-500">Tanggal saat stok fisik dihitung.</p>
+                        <input id="opname-date" name="opname_date" type="date" value="{{ now()->toDateString() }}" aria-describedby="opname-date-help" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                        <p id="opname-date-help" class="ui-helper-text mt-1 text-xs text-gray-500">Tanggal saat stok fisik dihitung.</p>
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="opname_date"></p>
                     </div>
 
@@ -318,8 +323,9 @@
                 </div>
 
                 <div>
-                    <label for="opname-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan</label>
-                    <textarea id="opname-notes" name="notes" rows="3" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <label for="opname-notes" class="mb-1 block text-sm font-medium text-gray-700">Hasil Pemeriksaan <span class="text-red-600">*</span></label>
+                    <textarea id="opname-notes" name="notes" rows="3" required aria-describedby="opname-notes-help" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <p id="opname-notes-help" class="ui-helper-text mt-1 text-xs text-gray-500">Catat lokasi hitung, kondisi fisik, dan penyebab selisih bila ada.</p>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
                 </div>
 
@@ -343,10 +349,14 @@
             </div>
 
             <div class="space-y-5 p-5">
-                <div class="grid gap-4 md:grid-cols-4">
+                <div class="grid gap-4 md:grid-cols-5">
                     <div>
                         <p class="text-sm text-gray-500">Cabang</p>
                         <p class="mt-1 font-semibold text-gray-900" data-stock-detail-branch>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Gudang / Lokasi</p>
+                        <p class="mt-1 font-semibold text-gray-900" data-stock-detail-warehouse>-</p>
                     </div>
                     <div>
                         <p class="text-sm text-gray-500">Produk</p>
@@ -381,7 +391,7 @@
                     </div>
                 </div>
 
-                <div class="grid gap-4 md:grid-cols-2">
+                <div class="grid gap-4 md:grid-cols-3">
                     <div>
                         <p class="text-sm text-gray-500">Status Stok</p>
                         <p class="mt-1 text-sm text-gray-800" data-stock-detail-stock-status>-</p>
@@ -389,6 +399,10 @@
                     <div>
                         <p class="text-sm text-gray-500">Status Expired</p>
                         <p class="mt-1 text-sm text-gray-800" data-stock-detail-expiry-status>-</p>
+                    </div>
+                    <div>
+                        <p class="text-sm text-gray-500">Ketersediaan Operasional</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900" data-stock-detail-availability>-</p>
                     </div>
                 </div>
             </div>

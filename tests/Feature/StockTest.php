@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\StockMovement;
 use App\Models\StockOpname;
 use App\Models\User;
+use App\Services\Foundation\InventoryEngine;
 use App\Support\ProductGenericSupport;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -70,6 +71,23 @@ class StockTest extends TestCase
             'quantity_change' => 100,
             'quantity_after' => 100,
         ]);
+    }
+
+    public function test_stock_adjustment_requires_reference_and_reason_without_creating_side_effects(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $payload = $this->adjustmentPayload($references);
+        unset($payload['reference_number'], $payload['notes']);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('stocks.adjustments.store'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reference_number', 'notes']);
+
+        $this->assertDatabaseCount('medicine_stocks', 0);
+        $this->assertDatabaseCount('stock_movements', 0);
     }
 
     public function test_stock_adjustment_non_batch_non_expiry_product_uses_internal_defaults(): void
@@ -267,6 +285,105 @@ class StockTest extends TestCase
             'id' => $approval->approvable_id,
             'status' => StockOpnameStatus::Completed->value,
         ]);
+    }
+
+    public function test_stock_opname_rejects_stale_approval_after_ledger_changes(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $stock = MedicineStock::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'medicine_id' => $references['medicine']->id,
+            'batch_number' => 'BATCH-STALE',
+            'expired_at' => now()->addYear()->toDateString(),
+            'quantity' => 50,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('stocks.opnames.store'), [
+                'medicine_stock_id' => $stock->id,
+                'opname_date' => now()->toDateString(),
+                'counted_quantity' => 45,
+                'notes' => 'Hitung fisik sebelum barang masuk susulan.',
+            ])
+            ->assertCreated();
+
+        $approval = ApprovalRequest::query()
+            ->where('module', 'inventory')
+            ->where('action', 'stock-adjustment')
+            ->firstOrFail();
+
+        app(InventoryEngine::class)->applyToStock(
+            $stock,
+            StockMovementType::AdjustmentIn,
+            5,
+            $actor,
+            [
+                'reference_number' => 'ADJ-AFTER-COUNT',
+                'notes' => 'Barang ditemukan setelah penghitungan fisik.',
+            ]
+        );
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('stocks.adjustments.approve', ['approvalRequest' => $approval]), [
+                'approval_notes' => 'Coba setujui snapshot lama.',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('approval_request');
+
+        $this->assertSame('55.00', $stock->refresh()->quantity);
+        $this->assertSame('pending', $approval->refresh()->status);
+        $this->assertSame(StockOpnameStatus::PendingApproval, $approval->approvable->refresh()->status);
+        $this->assertDatabaseMissing('stock_movements', [
+            'medicine_stock_id' => $stock->id,
+            'movement_type' => StockMovementType::Correction->value,
+            'reference_number' => $approval->approvable->opname_number,
+        ]);
+    }
+
+    public function test_inventory_snapshot_reconciles_with_continuous_movement_ledger(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        foreach ([
+            [StockMovementType::AdjustmentIn, 100, 'INV-REC-001'],
+            [StockMovementType::AdjustmentOut, 15, 'INV-REC-002'],
+            [StockMovementType::Correction, 80, 'INV-REC-003'],
+        ] as [$movementType, $quantity, $reference]) {
+            $this->actingAs($actor)
+                ->withSession(['auth_last_activity' => now()->timestamp])
+                ->postJson(route('stocks.adjustments.store'), $this->adjustmentPayload($references, [
+                    'movement_type' => $movementType->value,
+                    'quantity' => $quantity,
+                    'reference_number' => $reference,
+                ]))
+                ->assertCreated();
+        }
+
+        $stock = MedicineStock::query()->where('medicine_id', $references['medicine']->id)->firstOrFail();
+        $movements = StockMovement::query()
+            ->where('medicine_stock_id', $stock->id)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(3, $movements);
+        $expectedBefore = 0.0;
+        foreach ($movements as $movement) {
+            $this->assertEqualsWithDelta($expectedBefore, (float) $movement->quantity_before, 0.000001);
+            $this->assertEqualsWithDelta(
+                (float) $movement->quantity_before + (float) $movement->quantity_change,
+                (float) $movement->quantity_after,
+                0.000001
+            );
+            $expectedBefore = (float) $movement->quantity_after;
+        }
+
+        $this->assertSame('80.00', $stock->refresh()->quantity);
+        $this->assertEqualsWithDelta(80, (float) $movements->sum('quantity_change'), 0.000001);
+        $this->assertEqualsWithDelta(80, (float) $movements->last()->quantity_after, 0.000001);
     }
 
     public function test_stock_datatables_return_json(): void

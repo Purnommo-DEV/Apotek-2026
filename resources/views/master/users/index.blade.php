@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Master / User')
-@section('page-title', 'User')
+@section('breadcrumb', 'Master / Pengguna')
+@section('page-title', 'Pengguna')
 
 @section('content')
     <script>

@@ -4,6 +4,8 @@ namespace App\Services\Master;
 
 use App\Enums\FinancialRecordType;
 use App\Enums\PatientReceivableStatus;
+use App\Enums\SalePaymentMethod;
+use App\Enums\SaleStatus;
 use App\Models\PatientReceivable;
 use App\Models\PatientReceivablePayment;
 use App\Models\Sale;
@@ -57,6 +59,7 @@ class PatientReceivableService
         $amount = round((float) $data['amount'], 2);
 
         return DB::transaction(function () use ($data, $actor, $amount): PatientReceivable {
+            $this->assertSaleSource($data, null, $amount);
             $receivable = PatientReceivable::query()->create(array_merge($this->attributes($data), [
                 'created_by' => $actor->id,
                 'paid_amount' => 0,
@@ -111,6 +114,7 @@ class PatientReceivableService
             $wasManual = $receivable->sale_id === null;
             $paid = (float) $receivable->payments()->sum('amount');
             $amount = round((float) $data['amount'], 2);
+            $this->assertSaleSource($data, $receivable, $amount);
 
             if ($paid > $amount) {
                 throw ValidationException::withMessages([
@@ -147,14 +151,24 @@ class PatientReceivableService
         DB::transaction(function () use ($receivable, $actor): void {
             $receivable = PatientReceivable::query()->lockForUpdate()->findOrFail($receivable->id);
 
-            if ($receivable->sale_id === null) {
-                $this->financialRecordingService->voidReference(
-                    $receivable,
-                    FinancialRecordType::PatientReceivableCreated,
-                    $actor,
-                    'Piutang pasien manual dihapus, record receivable dibatalkan.'
-                );
+            if ($receivable->payments()->exists()) {
+                throw ValidationException::withMessages([
+                    'invoice_number' => 'Piutang yang sudah memiliki pembayaran tidak dapat dihapus karena riwayat settlement harus tetap utuh.',
+                ]);
             }
+
+            if ($receivable->sale_id !== null) {
+                throw ValidationException::withMessages([
+                    'invoice_number' => 'Piutang dari penjualan hanya dapat ditutup melalui lifecycle penjualan sumber.',
+                ]);
+            }
+
+            $this->financialRecordingService->voidReference(
+                $receivable,
+                FinancialRecordType::PatientReceivableCreated,
+                $actor,
+                'Piutang pasien manual dihapus, record receivable dibatalkan.'
+            );
 
             $receivable->delete();
         });
@@ -170,6 +184,15 @@ class PatientReceivableService
         return DB::transaction(function () use ($receivable, $data, $actor): PatientReceivablePayment {
             $receivable = PatientReceivable::query()->lockForUpdate()->findOrFail($receivable->id);
             $amount = round((float) $data['amount'], 2);
+            $referenceNumber = trim((string) ($data['reference_number'] ?? ''));
+
+            if ($referenceNumber !== '' && $receivable->payments()
+                ->where('reference_number', $referenceNumber)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'reference_number' => 'Nomor referensi pembayaran sudah digunakan untuk piutang ini.',
+                ]);
+            }
 
             if ($amount > (float) $receivable->remaining_amount) {
                 throw ValidationException::withMessages([
@@ -182,7 +205,7 @@ class PatientReceivableService
                 'payment_date' => $data['payment_date'],
                 'amount' => $amount,
                 'payment_method' => $data['payment_method'],
-                'reference_number' => $data['reference_number'] ?? null,
+                'reference_number' => $referenceNumber !== '' ? $referenceNumber : null,
                 'notes' => $data['notes'] ?? null,
             ]);
 
@@ -210,7 +233,7 @@ class PatientReceivableService
         return [
             'branch_id' => $data['branch_id'] ?? null,
             'patient_id' => $data['patient_id'],
-            'sale_id' => $data['sale_id'] ?? null,
+            'sale_id' => $data['sale_id'] ?? $receivable?->sale_id,
             'invoice_number' => $this->documentNumberService->resolve(
                 'patient-receivable',
                 $data['invoice_number'] ?? null,
@@ -246,5 +269,52 @@ class PatientReceivableService
         }
 
         return $paid > 0 ? PatientReceivableStatus::Installment : PatientReceivableStatus::Unpaid;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertSaleSource(array $data, ?PatientReceivable $current, float $amount): void
+    {
+        $saleId = array_key_exists('sale_id', $data) ? $data['sale_id'] : $current?->sale_id;
+
+        if ($current?->sale_id !== null && (string) $saleId !== (string) $current->sale_id) {
+            throw ValidationException::withMessages([
+                'sale_id' => 'Sumber penjualan piutang tidak dapat diubah atau dilepas.',
+            ]);
+        }
+
+        if ($saleId === null || $saleId === '') {
+            return;
+        }
+
+        $sale = Sale::query()->lockForUpdate()->find($saleId);
+        if (! $sale instanceof Sale) {
+            throw ValidationException::withMessages(['sale_id' => 'Penjualan sumber tidak ditemukan.']);
+        }
+
+        if ($sale->status !== SaleStatus::Paid || $sale->payment_method !== SalePaymentMethod::Credit) {
+            throw ValidationException::withMessages(['sale_id' => 'Piutang hanya dapat dihubungkan ke penjualan kredit yang aktif.']);
+        }
+
+        if ((int) $sale->branch_id !== (int) ($data['branch_id'] ?? $current?->branch_id)
+            || (int) $sale->patient_id !== (int) ($data['patient_id'] ?? $current?->patient_id)) {
+            throw ValidationException::withMessages(['sale_id' => 'Cabang atau pasien piutang tidak sesuai dengan penjualan sumber.']);
+        }
+
+        $expected = max(round((float) $sale->grand_total - (float) $sale->paid_amount, 2), 0);
+        if (abs($amount - $expected) > 0.000001) {
+            throw ValidationException::withMessages([
+                'amount' => 'Nominal piutang harus sama dengan sisa penjualan kredit sebesar '.currency($expected).'.',
+            ]);
+        }
+
+        $duplicate = PatientReceivable::query()
+            ->where('sale_id', $sale->id)
+            ->when($current !== null, fn (Builder $query): Builder => $query->whereKeyNot($current->id))
+            ->lockForUpdate()
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages(['sale_id' => 'Penjualan ini sudah memiliki piutang aktif.']);
+        }
     }
 }

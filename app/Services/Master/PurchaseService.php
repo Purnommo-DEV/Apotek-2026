@@ -59,6 +59,9 @@ class PurchaseService
         return PurchaseOrder::query()
             ->with(['branch:id,code,name', 'supplier:id,code,name', 'procurementLetter:id,code,name', 'creator:id,name,email', 'receiver:id,name,email'])
             ->withCount('items')
+            ->withExists([
+                'items as has_outstanding_items' => fn (Builder $query) => $query->whereColumn('received_quantity', '<', 'quantity'),
+            ])
             ->when($status !== null && $status !== '', fn (Builder $query) => $status === PurchaseStatus::FullyReceived->value
                 ? $query->whereIn('status', [PurchaseStatus::FullyReceived->value, PurchaseStatus::Received->value])
                 : $query->where('status', $status))
@@ -163,6 +166,7 @@ class PurchaseService
             $payment = $this->paymentAllocation($data, $totals['grand_total']);
             $preserveExistingPayment = $this->shouldPreserveExistingPayment($purchase, $payment);
             if ($preserveExistingPayment) {
+                $this->assertPurchasePaymentTraceable($purchase);
                 $payment = $this->existingPaymentAllocation($purchase);
             }
             $purchaseNumber = $this->documentNumberService->resolve(
@@ -291,10 +295,13 @@ class PurchaseService
                         ]);
                     }
 
+                    $this->assertPurchasePaymentTraceable($purchase);
+
                     $purchase->load(['items.medicine', 'items.unit', 'supplier']);
                     $receiptDate = Carbon::parse($data['receipt_date'] ?? $purchase->received_date ?? now())->toDateString();
                     $receiptItems = $this->receiptItems($purchase, $data['items'] ?? null, $receiptDate);
                     $this->ensureReceiptHasQuantity($receiptItems);
+                    $this->assertRequiredReceivingChecklist($data);
                     $this->advanceToOrderedForReceive($purchase, $actor, $data['notes'] ?? null);
 
                     $receiptNumber = $this->documentNumberService->resolve(
@@ -1070,10 +1077,10 @@ class PurchaseService
     private function deliveryExceptionStatusLabel(string $status): string
     {
         return match ($status) {
-            'over_received' => 'Over Received',
-            'partial_receive' => 'Partial Receive',
-            'completed' => 'Completed',
-            default => 'Pending',
+            'over_received' => 'Diterima Lebih',
+            'partial_receive' => 'Diterima Sebagian',
+            'completed' => 'Diterima Penuh',
+            default => 'Menunggu Penerimaan',
         };
     }
 
@@ -1086,6 +1093,33 @@ class PurchaseService
             throw ValidationException::withMessages([
                 'items' => 'Minimal satu item harus memiliki qty receive lebih dari 0.',
             ]);
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertRequiredReceivingChecklist(array $data): void
+    {
+        if (! array_key_exists('items', $data)) {
+            return;
+        }
+
+        $required = [
+            'check_product_match' => 'Kesesuaian produk wajib dikonfirmasi sebelum penerimaan diposting.',
+            'check_batch_match' => 'Kesesuaian batch wajib dikonfirmasi sebelum penerimaan diposting.',
+            'check_expired_match' => 'Kesesuaian tanggal kedaluwarsa wajib dikonfirmasi sebelum penerimaan diposting.',
+            'check_packaging_good' => 'Kondisi kemasan wajib dinyatakan baik sebelum penerimaan diposting.',
+            'check_not_damaged' => 'Barang wajib dinyatakan tidak rusak sebelum penerimaan diposting.',
+        ];
+        $errors = [];
+
+        foreach ($required as $field => $message) {
+            if (! filter_var($data[$field] ?? false, FILTER_VALIDATE_BOOL)) {
+                $errors[$field] = $message;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
     }
 
@@ -1104,7 +1138,7 @@ class PurchaseService
             'packaging_good' => $legacyCompatibility || filter_var($data['check_packaging_good'] ?? false, FILTER_VALIDATE_BOOL),
             'not_damaged' => $legacyCompatibility || filter_var($data['check_not_damaged'] ?? false, FILTER_VALIDATE_BOOL),
             'delivery_exception_status' => $deliveryException['status'] ?? 'pending',
-            'delivery_exception_label' => $deliveryException['status_label'] ?? 'Pending',
+            'delivery_exception_label' => $deliveryException['status_label'] ?? 'Menunggu Penerimaan',
             'ordered_quantity' => $deliveryException['ordered_quantity'] ?? 0.0,
             'previous_received_quantity' => $deliveryException['previous_received_quantity'] ?? 0.0,
             'current_received_quantity' => $deliveryException['current_received_quantity'] ?? 0.0,
@@ -1601,10 +1635,10 @@ class PurchaseService
     private function reconciliationStatusLabel(string $status): string
     {
         return match ($status) {
-            'matched' => 'Matched',
-            'partial_match' => 'Partial Match',
-            'mismatch' => 'Mismatch',
-            default => 'Pending',
+            'matched' => 'Sesuai',
+            'partial_match' => 'Sesuai Sebagian',
+            'mismatch' => 'Tidak Sesuai',
+            default => 'Menunggu Invoice',
         };
     }
 
@@ -1760,6 +1794,9 @@ class PurchaseService
         $paidAmount = round((float) ($data['paid_amount'] ?? 0), 2);
         $cashAmount = round((float) ($data['cash_amount'] ?? 0), 2);
         $bankAmount = round((float) ($data['bank_amount'] ?? 0), 2);
+        $requestedCreditNoteAmount = in_array((string) ($data['credit_note_usage_mode'] ?? 'none'), ['partial', 'all'], true)
+            ? round((float) ($data['credit_note_usage_amount'] ?? 0), 2)
+            : 0.0;
 
         if ($cashAmount + $bankAmount > 0) {
             $paidAmount = round($cashAmount + $bankAmount, 2);
@@ -1769,6 +1806,12 @@ class PurchaseService
             } elseif ($this->isBankMethod($method)) {
                 $bankAmount = $paidAmount;
             }
+        }
+
+        if ($method === 'credit' && $paidAmount > round($cashAmount + $bankAmount + $requestedCreditNoteAmount, 2) + 0.000001) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'Nominal pembayaran tempo wajib memiliki alokasi Kas, Bank, atau Credit Note yang dapat ditelusuri.',
+            ]);
         }
 
         if ($paidAmount > $grandTotal) {
@@ -1824,6 +1867,26 @@ class PurchaseService
             'cash_amount' => round((float) $purchase->cash_amount, 2),
             'bank_amount' => round((float) $purchase->bank_amount, 2),
         ];
+    }
+
+    private function assertPurchasePaymentTraceable(PurchaseOrder $purchase): void
+    {
+        if ((string) $purchase->payment_method !== 'credit') {
+            return;
+        }
+
+        $traceableAmount = round(
+            (float) $purchase->cash_amount
+            + (float) $purchase->bank_amount
+            + (float) $purchase->credit_note_amount,
+            2
+        );
+
+        if ((float) $purchase->paid_amount > $traceableAmount + 0.000001) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'Pembayaran tempo tidak dapat diproses karena nominal dibayar tidak memiliki alokasi Kas, Bank, atau Credit Note yang sesuai.',
+            ]);
+        }
     }
 
     private function stockReceivedDate(PurchaseOrder $purchase): string

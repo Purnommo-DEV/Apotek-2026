@@ -284,11 +284,15 @@
             setSummaryField('supplier', '-');
             setSummaryField('purchase_number', '-');
             setSummaryField('goods_receipt_number', '-');
+            $('[data-credit-note-summary-field="return_date"]').text('-');
+            $('[data-credit-note-summary-field="invoice_reference"]').text('-');
+            $('[data-credit-note-summary-field="total_quantity"]').text('0');
+            $('[data-credit-note-summary-field="tax_total"]').text(money(0));
             $('[data-credit-note-summary-field="return_number"]').text('-');
             $('[data-credit-note-summary-field="return_value_label"]').text(money(0));
             $('[data-credit-note-summary-field="outstanding_credit_label"]').text(money(0));
             $('[data-credit-note-summary-field="status"]').text('-');
-            $('[data-credit-note-summary-items]').html('<tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>');
+            $('[data-credit-note-summary-items]').html('<tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>');
             $('[data-credit-note-number-preview]').text(config.creditNoteNumberPreview || '-');
             renderAmountWarning();
             return;
@@ -298,6 +302,10 @@
         setSummaryField('supplier', data.supplier_name);
         setSummaryField('purchase_number', data.purchase_number);
         setSummaryField('goods_receipt_number', data.goods_receipt_number);
+        $('[data-credit-note-summary-field="return_date"]').text(data.return_date_label || data.return_date || '-');
+        $('[data-credit-note-summary-field="invoice_reference"]').text(data.invoice_reference || '-');
+        $('[data-credit-note-summary-field="total_quantity"]').text(data.total_quantity_label || data.total_quantity || '0');
+        $('[data-credit-note-summary-field="tax_total"]').text(data.tax_total_label || money(data.tax_total));
         $('[data-credit-note-summary-field="return_number"]').text(data.return_number || '-');
         $('[data-credit-note-summary-field="return_value_label"]').text(data.return_value_label || money(data.return_value));
         $('[data-credit-note-summary-field="outstanding_credit_label"]').text(data.outstanding_credit_label || money(data.outstanding_credit));
@@ -309,18 +317,21 @@
                 '<td class="px-2 py-2 font-medium text-slate-800">' + escapeHtml(item.medicine_name || '-') + '</td>' +
                 '<td class="px-2 py-2 text-slate-600">' + escapeHtml(item.quantity_label || item.quantity || '-') + '</td>' +
                 '<td class="px-2 py-2 text-slate-600">' + escapeHtml(item.reason || '-') + '</td>' +
+                '<td class="px-2 py-2 text-right text-slate-600">' + escapeHtml(item.tax_amount_label || money(item.tax_amount)) + '</td>' +
                 '<td class="px-2 py-2 text-right text-slate-800">' + escapeHtml(item.line_total_label || money(item.line_total)) + '</td>' +
                 '</tr>';
         }).join('');
-        $('[data-credit-note-summary-items]').html(rows || '<tr><td colspan="4" class="px-2 py-3 text-center text-slate-500">Tidak ada detail item retur.</td></tr>');
+        $('[data-credit-note-summary-items]').html(rows || '<tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Tidak ada detail item retur.</td></tr>');
 
         if (window.App?.numeric) {
-            window.App.numeric.set($form.find('[name="credit_note_amount"]'), data.return_value || '');
+            window.App.numeric.set($form.find('[name="credit_note_amount"]'), data.suggested_credit_note_amount || data.return_value || '');
         } else {
-            $form.find('[name="credit_note_amount"]').val(data.return_value || '');
+            $form.find('[name="credit_note_amount"]').val(data.suggested_credit_note_amount || data.return_value || '');
         }
         $form.find('[name="credit_note_amount"]').attr('max', Number(data.return_value || 0).toFixed(2));
         $form.find('[name="credit_note_number"]').val(data.credit_note_number || '');
+        $form.find('[name="invoice_reference"]').val(data.invoice_reference || '');
+        $form.find('[name="notes"]').val(data.notes || '');
         $('[data-credit-note-number-preview]').text(data.credit_note_number || config.creditNoteNumberPreview || '-');
         if (data.credit_note_date) {
             $form.find('[name="issued_date"], [name="effective_date"]').val(data.credit_note_date);
@@ -328,14 +339,35 @@
         renderAmountWarning();
     }
 
-    function openModal() {
+    function openModal(returnOrderId) {
         clearErrors();
         $form[0].reset();
-        $form.find('[name="issued_date"], [name="effective_date"]').val(new Date().toISOString().slice(0, 10));
-        renderReturnSummary(null);
-        $modal.removeClass('hidden').addClass('flex');
         if (window.App?.numeric) {
             window.App.numeric.init($form[0]);
+            window.App.numeric.set($form.find('[name="credit_note_amount"]'), '');
+        }
+        $form.find('[name="issued_date"], [name="effective_date"]').val(new Date().toISOString().slice(0, 10));
+        renderReturnSummary(null);
+
+        if (returnOrderId) {
+            const value = String(returnOrderId);
+            const $option = $form.find('[name="return_order_id"] option').filter(function () {
+                return String($(this).val()) === value;
+            }).first();
+
+            if (!$option.length) {
+                notifyError('Supplier Return tidak tersedia untuk registrasi atau sudah memiliki Credit Note.');
+                return;
+            }
+
+            $form.find('[name="return_order_id"]').val(value);
+        }
+
+        $modal.removeClass('hidden').addClass('flex');
+        if (returnOrderId) {
+            window.setTimeout(function () {
+                renderReturnSummary(selectedReturnPayload());
+            }, 0);
         }
     }
 
@@ -343,14 +375,7 @@
         $modal.addClass('hidden').removeClass('flex');
     }
 
-    function submitForm(event) {
-        event.preventDefault();
-        clearErrors();
-        if (renderAmountWarning()) {
-            showErrors({ credit_note_amount: ['Nilai Credit Note tidak boleh melebihi nilai Supplier Return.'] });
-            return;
-        }
-
+    function persistCreditNote() {
         setLoading(true);
 
         $.ajax({
@@ -375,6 +400,40 @@
                 setLoading(false);
                 renderAmountWarning();
             });
+    }
+
+    function submitForm(event) {
+        event.preventDefault();
+        clearErrors();
+        if (renderAmountWarning()) {
+            showErrors({ credit_note_amount: ['Nilai Credit Note tidak boleh melebihi nilai Supplier Return.'] });
+            return;
+        }
+
+        const selected = selectedReturnPayload();
+        if (!selected) {
+            showErrors({ return_order_id: ['Pilih Supplier Return yang akan diregistrasikan.'] });
+            return;
+        }
+
+        const amount = numericValue($form.find('[name="credit_note_amount"]'));
+        const confirmation = window.Swal
+            ? window.Swal.fire({
+                title: 'Registrasikan Credit Note Supplier?',
+                html: '<div class="space-y-2 text-left text-sm"><p>Credit Note untuk <strong>' + escapeHtml(selected.return_number || '-') + '</strong> akan diregistrasikan sebesar <strong>' + escapeHtml(money(amount)) + '</strong>.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status Supplier Return berubah menjadi Credit Note Terdaftar.</li><li>Ledger Credit Note dan Financial Recording hak kredit dibuat satu kali.</li><li>Stok, kas/bank, dan Supplier Payment tidak berubah pada tahap ini.</li><li>Registrasi ulang untuk Supplier Return yang sama akan ditolak.</li></ul><p>Pastikan nomor, tanggal, nilai, pajak, dan referensi sudah sesuai dokumen supplier.</p></div>',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Registrasikan',
+                cancelButtonText: 'Periksa Lagi',
+                confirmButtonColor: '#059669',
+            })
+            : Promise.resolve({ isConfirmed: window.confirm('Registrasikan Credit Note Supplier ini?') });
+
+        confirmation.then(function (result) {
+            if (result.isConfirmed) {
+                persistCreditNote();
+            }
+        });
     }
 
     function renderCreditNoteDetail(data) {
@@ -421,7 +480,9 @@
 
         window.Swal.fire({
             title: 'Batalkan credit note?',
+            html: '<div class="space-y-2 text-left text-sm"><p>Credit Note supplier akan ditutup dan tidak dapat digunakan untuk settlement berikutnya.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Sisa saldo ditutup pada ledger Credit Note.</li><li>Financial Recording sumber dibalik oleh service existing.</li><li>Histori Credit Note tetap tersedia dan alasan pembatalan dicatat.</li></ul><p>Pastikan Credit Note yang dipilih memang tidak akan digunakan lagi.</p></div>',
             input: 'text',
+            inputLabel: 'Alasan pembatalan',
             inputPlaceholder: 'Alasan pembatalan',
             showCancelButton: true,
             confirmButtonText: 'Batalkan',
@@ -460,7 +521,7 @@
     }
 
     function bindEvents() {
-        $('[data-credit-note-open]').on('click', openModal);
+        $('[data-credit-note-open]').on('click', function () { openModal(); });
         $('[data-credit-note-close]').on('click', closeModal);
         $('[data-credit-note-expire]').on('click', expireCredits);
         $form.on('submit', submitForm);
@@ -489,6 +550,11 @@
         initTables();
         bindEvents();
         loadDashboard();
+        if (config.autoOpenRegistration && config.focusedReturnOrderId) {
+            window.setTimeout(function () {
+                openModal(config.focusedReturnOrderId);
+            }, 0);
+        }
         if (params.get('search')) {
             table.search(params.get('search')).draw();
             ledgerTable.search(params.get('search')).draw();

@@ -16,6 +16,7 @@ enum ReturnOrderStatus: string
     case SentToSupplier = 'sent_to_supplier';
     case ReceivedBySupplier = 'received_by_supplier';
     case WaitingCreditNote = 'waiting_credit_note';
+    case CreditNoteRegistered = 'credit_note_registered';
     case Completed = 'completed';
     case Rejected = 'rejected';
     case Cancelled = 'cancelled';
@@ -23,18 +24,19 @@ enum ReturnOrderStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Draft => 'Draft',
+            self::Draft => 'Draf',
             self::WaitingApproval => 'Menunggu Persetujuan',
             self::Submitted => 'Diajukan',
             self::WaitingPharmacistApproval => 'Menunggu Persetujuan Apoteker',
-            self::WaitingOwnerApproval => 'Menunggu Persetujuan Owner',
+            self::WaitingOwnerApproval => 'Menunggu Persetujuan Pemilik',
             self::Pending => 'Menunggu',
             self::Approved => 'Disetujui',
             self::WaitingPickup => 'Menunggu Penjemputan',
             self::Shipping => 'Sedang Dikirim',
             self::SentToSupplier => 'Dikirim ke Supplier',
             self::ReceivedBySupplier => 'Diterima Supplier',
-            self::WaitingCreditNote => 'Menunggu Credit Note',
+            self::WaitingCreditNote => 'Menunggu Nota Kredit',
+            self::CreditNoteRegistered => 'Nota Kredit Terdaftar',
             self::Completed => 'Selesai',
             self::Rejected => 'Ditolak',
             self::Cancelled => 'Dibatalkan',
@@ -56,6 +58,7 @@ enum ReturnOrderStatus: string
             self::SentToSupplier,
             self::ReceivedBySupplier,
             self::WaitingCreditNote,
+            self::CreditNoteRegistered,
         ], true);
     }
 }

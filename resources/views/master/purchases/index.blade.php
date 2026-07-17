@@ -1,7 +1,9 @@
 @extends('layouts.app')
 
-@section('breadcrumb', 'Persediaan / Pembelian')
-@section('page-title', 'Pembelian')
+@php($isReceivingWorkspace = request()->query('workspace') === 'receiving')
+
+@section('breadcrumb', $isReceivingWorkspace ? 'Pembelian / Penerimaan Barang' : 'Persediaan / Pembelian')
+@section('page-title', $isReceivingWorkspace ? 'Penerimaan Barang' : 'Pembelian')
 
 @section('content')
     <script>
@@ -28,28 +30,40 @@
             workflowTimeline: @json($workflowTimelineOptions),
             purchaseRequests: @json($purchaseRequestOptions),
             supplierSnapshots: @json($supplierSnapshots),
+            receivingReady: @json($isReceivingWorkspace),
+            receivingUrl: @json(route('purchases.index', ['workspace' => 'receiving'])),
+            focusedPurchaseId: @json($isReceivingWorkspace ? request()->integer('purchase_id') : null),
+            autoOpenReceiving: @json($isReceivingWorkspace && request()->query('open') === 'receive'),
         };
     </script>
 
     <section class="space-y-4">
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-base font-semibold text-gray-900">Purchase Order</h2>
-                <p class="mt-1 text-sm text-gray-500">Buat Purchase Order manual atau lanjutkan kebutuhan dari Purchase Request yang telah disetujui.</p>
+                <h2 class="text-base font-semibold text-gray-900">{{ $isReceivingWorkspace ? 'Goods Receiving' : 'Purchase Order' }}</h2>
+                <p class="mt-1 text-sm text-gray-500">
+                    {{ $isReceivingWorkspace
+                        ? 'Daftar kerja otomatis untuk Purchase Order berstatus Dipesan atau Diterima Sebagian yang masih memiliki outstanding.'
+                        : 'Buat Purchase Order manual atau lanjutkan kebutuhan dari Purchase Request yang telah disetujui.' }}
+                </p>
             </div>
 
             <div class="flex flex-wrap gap-2">
                 @can('permission', 'import-export.export')
-                    <a href="{{ route('import-export.export', ['purchases', 'excel']) }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Purchase Excel</a>
-                    <a href="{{ route('import-export.export', ['purchases', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Purchase PDF</a>
+                    @unless ($isReceivingWorkspace)
+                        <a href="{{ route('import-export.export', ['purchases', 'excel']) }}" class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">Purchase Excel</a>
+                        <a href="{{ route('import-export.export', ['purchases', 'pdf']) }}" class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Purchase PDF</a>
+                    @endunless
                     <a href="{{ route('import-export.export', ['receives', 'excel']) }}" class="rounded border border-sky-200 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50">Receive Excel</a>
                     <a href="{{ route('import-export.export', ['receives', 'pdf']) }}" class="rounded border border-amber-200 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">Receive PDF</a>
                 @endcan
-                @can('create', App\Models\PurchaseOrder::class)
-                    <button type="button" data-purchase-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-                        Buat Purchase Order
-                    </button>
-                @endcan
+                @unless ($isReceivingWorkspace)
+                    @can('create', App\Models\PurchaseOrder::class)
+                        <button type="button" data-purchase-create class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                            Buat Purchase Order
+                        </button>
+                    @endcan
+                @endunless
             </div>
         </div>
 
@@ -76,12 +90,16 @@
                 </div>
 
                 <div>
-                    <label for="purchase-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status</label>
-                    <select id="purchase-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <option value="">Semua</option>
-                        @foreach ($statuses as $status)
-                            <option value="{{ $status->value }}">{{ $status->label() }}</option>
-                        @endforeach
+                    <label for="purchase-status-filter" class="mb-1 block text-sm font-medium text-gray-700">{{ $isReceivingWorkspace ? 'Kesiapan' : 'Status' }}</label>
+                    <select id="purchase-status-filter" @disabled($isReceivingWorkspace) class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600">
+                        @if ($isReceivingWorkspace)
+                            <option value="">Dipesan / Diterima Sebagian, outstanding &gt; 0</option>
+                        @else
+                            <option value="">Semua</option>
+                            @foreach ($statuses as $status)
+                                <option value="{{ $status->value }}">{{ $status->label() }}</option>
+                            @endforeach
+                        @endif
                     </select>
                 </div>
             </div>
@@ -518,7 +536,7 @@
                         Batal
                     </button>
                     <button type="submit" data-loading-text="Menyimpan..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">
-                        Simpan Draft
+                        Simpan Draf
                     </button>
                 </div>
             </form>
@@ -862,9 +880,9 @@
                             <p class="mt-1 text-xs text-gray-500">Three-way matching antara Purchase Order, Goods Receive, dan Supplier Invoice.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="rounded border px-2 py-1 text-xs font-semibold" data-purchase-reconciliation-status>Pending</span>
+                            <span class="rounded border px-2 py-1 text-xs font-semibold" data-purchase-reconciliation-status>Menunggu Invoice</span>
                             <button type="button" data-purchase-supplier-return-shortcut class="hidden rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">Buat Supplier Return dari Selisih</button>
-                            <button type="button" data-purchase-reconciliation-verify class="rounded bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Verifikasi</button>
+                            <button type="button" data-purchase-reconciliation-verify class="rounded bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Catat Hasil Review</button>
                         </div>
                     </div>
 
@@ -1036,7 +1054,7 @@
     <div data-purchase-receive-modal class="fixed inset-0 z-40 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded border border-gray-200 bg-white shadow-xl">
             <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                <h3 class="text-base font-semibold text-gray-900">Receive Pembelian</h3>
+                <h3 class="text-base font-semibold text-gray-900">Penerimaan Barang (Goods Receiving)</h3>
                 <button type="button" data-purchase-receive-close class="rounded px-2 py-1 text-sm text-gray-500 hover:bg-gray-100">Tutup</button>
             </div>
             <form method="POST" enctype="multipart/form-data" data-purchase-receive-form class="space-y-5 p-5">
@@ -1049,13 +1067,13 @@
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Nomor Faktur</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-invoice>-</p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Nomor Purchase</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-number>-</p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Tanggal Faktur</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-invoice-date>-</p></div>
-                        <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Tanggal Receive</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-date>-</p></div>
+                        <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Tanggal Penerimaan</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-date>-</p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Status Pembayaran</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-payment-status>-</p></div>
-                        <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Status Receive</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-status>-</p></div>
+                        <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Status Penerimaan</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-status>-</p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Grand Total</p><p class="mt-1 font-semibold text-gray-900" data-purchase-receive-total>-</p></div>
                     </div>
                     <p class="mt-3 rounded border border-emerald-100 bg-white px-3 py-2 text-xs font-semibold text-emerald-800" data-purchase-receive-payment-note>
-                        Receive boleh dilakukan sebelum lunas agar stok fisik segera tercatat. Sisa pembayaran tetap dikontrol sebagai hutang supplier pada pencatatan keuangan.
+                        Penerimaan penuh mengakui persediaan dan utang supplier (payable) sesuai baseline akuntansi existing. Proses ini tidak mengeluarkan kas/bank; pembayaran tetap hanya terjadi melalui Pembayaran Supplier.
                     </p>
                 </section>
 
@@ -1066,12 +1084,12 @@
                     </div>
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                         <div>
-                            <label for="purchase-receive-number" class="mb-1 block text-sm font-medium text-gray-700">No. Receive</label>
+                            <label for="purchase-receive-number" class="mb-1 block text-sm font-medium text-gray-700">No. Penerimaan</label>
                             <input id="purchase-receive-number" name="receipt_number" type="text" placeholder="Auto" class="w-full rounded border border-gray-300 px-3 py-2 text-sm uppercase outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <p class="mt-1 hidden text-sm text-red-600" data-error-for="receipt_number"></p>
                         </div>
                         <div>
-                            <label for="purchase-receive-date-input" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Receive</label>
+                            <label for="purchase-receive-date-input" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Penerimaan</label>
                             <input id="purchase-receive-date-input" name="receipt_date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                             <p class="mt-1 hidden text-sm text-red-600" data-error-for="receipt_date"></p>
                         </div>
@@ -1107,11 +1125,11 @@
                         <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-received-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Qty Returned</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Qty Dikembalikan</p>
                         <p class="mt-1 text-lg font-bold text-amber-700" data-purchase-receive-returned-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Net Receive</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Net Diterima</p>
                         <p class="mt-1 text-lg font-bold text-emerald-700" data-purchase-receive-net-qty>0</p>
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
@@ -1124,7 +1142,7 @@
                     </div>
                     <div class="rounded border border-gray-200 bg-gray-50 p-3">
                         <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Status</p>
-                        <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-status-summary>Pending</p>
+                        <p class="mt-1 text-lg font-bold text-gray-900" data-purchase-receive-status-summary>Menunggu Penerimaan</p>
                     </div>
                 </section>
 
@@ -1132,8 +1150,8 @@
 
                 <section class="rounded border border-gray-200 bg-white">
                     <div class="border-b border-gray-200 px-4 py-3">
-                        <p class="text-sm font-semibold text-gray-900">Detail Produk Receive</p>
-                        <p class="mt-1 text-xs text-gray-500">Isi qty yang benar-benar diterima. Stok hanya bertambah sebesar qty receive pada baris ini.</p>
+                        <p class="text-sm font-semibold text-gray-900">Detail Produk Diterima</p>
+                        <p class="mt-1 text-xs text-gray-500">Isi hanya qty berkondisi baik yang diterima ke stok. Barang rusak, hold, quarantine, kedaluwarsa, atau ditolak tidak boleh dimasukkan; catat jumlah dan tindak lanjutnya.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[1320px] text-left text-sm">
@@ -1143,9 +1161,9 @@
                                     <th class="px-3 py-3">Qty Dipesan</th>
                                     <th class="px-3 py-3">Sudah</th>
                                     <th class="px-3 py-3">Sisa</th>
-                                    <th class="px-3 py-3">Qty Receive</th>
-                                    <th class="px-3 py-3">Batch Receive</th>
-                                    <th class="px-3 py-3">Expired Receive</th>
+                                    <th class="px-3 py-3">Qty Diterima</th>
+                                    <th class="px-3 py-3">Batch Diterima</th>
+                                    <th class="px-3 py-3">Kedaluwarsa</th>
                                     <th class="px-3 py-3">Satuan</th>
                                     <th class="px-3 py-3">Kondisi</th>
                                     <th class="px-3 py-3">Harga Beli</th>
@@ -1176,17 +1194,17 @@
                     <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_expired_match"></p>
                     <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_packaging_good"></p>
                     <p class="mt-2 hidden text-sm text-red-600" data-error-for="check_not_damaged"></p>
-                    <p class="mt-3 text-xs text-amber-800">Jika ada barang kurang, lebih, rusak, batch berbeda, expired berbeda, atau kemasan rusak, catat detailnya sebelum menekan Receive.</p>
+                    <p class="mt-3 text-xs text-amber-800">Untuk barang kurang atau lebih, isi qty aktual barang baik. Barang rusak, hold, quarantine, kedaluwarsa, atau ditolak tidak diposting ke stok dan wajib dicatat pada catatan penerimaan.</p>
                 </section>
 
                 <div>
-                    <label for="purchase-receive-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan Receive</label>
-                    <textarea id="purchase-receive-notes" name="notes" rows="3" placeholder="Contoh: barang kurang 2 strip, batch berbeda, expired tidak sesuai, kemasan rusak" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+                    <label for="purchase-receive-notes" class="mb-1 block text-sm font-medium text-gray-700">Catatan Penerimaan</label>
+                    <textarea id="purchase-receive-notes" name="notes" rows="3" placeholder="Contoh: diterima baik 8 strip; 2 strip rusak ditolak dan dikembalikan ke supplier" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
                     <p class="mt-1 hidden text-sm text-red-600" data-error-for="notes"></p>
                 </div>
                 <div class="flex justify-end gap-2 border-t border-gray-200 pt-4">
                     <button type="button" data-purchase-receive-close class="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Batal</button>
-                    <button type="submit" data-loading-text="Memproses..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">Receive</button>
+                    <button type="submit" data-loading-text="Memproses..." class="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70">Simpan Penerimaan</button>
                 </div>
             </form>
         </div>

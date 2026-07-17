@@ -12,6 +12,7 @@ use App\Models\Patient;
 use App\Models\PatientReceivable;
 use App\Models\PatientReceivablePayment;
 use App\Models\Role;
+use App\Models\Sale;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -42,7 +43,7 @@ class PatientReceivableTest extends TestCase
             ->assertOk();
     }
 
-    public function test_patient_receivable_can_be_created_updated_paid_and_deleted(): void
+    public function test_patient_receivable_can_be_created_updated_paid_and_preserves_settlement_history(): void
     {
         $this->travelTo('2026-07-01 12:00:00');
 
@@ -93,6 +94,17 @@ class PatientReceivableTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->postJson(route('patient-receivables.payments.store', $receivable), [
                 'payment_date' => '2026-07-02',
+                'amount' => 100000,
+                'payment_method' => 'cash',
+                'reference_number' => 'PAY-PAS-001',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reference_number');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('patient-receivables.payments.store', $receivable), [
+                'payment_date' => '2026-07-02',
                 'amount' => 350000,
                 'payment_method' => 'transfer',
                 'reference_number' => 'PAY-PAS-002',
@@ -106,9 +118,27 @@ class PatientReceivableTest extends TestCase
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->deleteJson(route('patient-receivables.destroy', $receivable))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('invoice_number');
+
+        $this->assertDatabaseHas('patient_receivables', ['id' => $receivable->id, 'deleted_at' => null]);
+        $this->assertSame(2, $receivable->payments()->count());
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('patient-receivables.store'), $this->receivablePayload($branch, $patient, [
+                'invoice_number' => 'INV-PAS-UNPAID',
+                'amount' => 100000,
+            ]))
+            ->assertCreated();
+
+        $unpaidReceivable = PatientReceivable::query()->where('invoice_number', 'INV-PAS-UNPAID')->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('patient-receivables.destroy', $unpaidReceivable))
             ->assertOk();
 
-        $this->assertSoftDeleted('patient_receivables', ['id' => $receivable->id]);
+        $this->assertSoftDeleted('patient_receivables', ['id' => $unpaidReceivable->id]);
     }
 
     public function test_credit_sale_creates_patient_receivable_for_remaining_amount(): void
@@ -164,6 +194,16 @@ class PatientReceivableTest extends TestCase
             'term_days' => 10,
             'due_date' => $dueDate->toDateTimeString(),
         ]);
+
+        $sale = Sale::query()->where('sale_number', 'SL-CREDIT-001')->firstOrFail();
+        $receivable = PatientReceivable::query()->where('sale_id', $sale->id)->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->deleteJson(route('patient-receivables.destroy', $receivable))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('invoice_number');
+
+        $this->assertDatabaseHas('patient_receivables', ['id' => $receivable->id, 'deleted_at' => null]);
     }
 
     public function test_credit_sale_requires_patient(): void
