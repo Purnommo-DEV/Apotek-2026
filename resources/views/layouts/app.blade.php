@@ -214,15 +214,15 @@
                 ],
             ],
             'procurement-dashboard.index' => [
-                'description' => 'Pantau kondisi procurement dari Purchase Request sampai Credit Note dalam satu command center readonly.',
+                'description' => 'Pantau kondisi pengadaan dari Permintaan Pembelian sampai Nota Kredit dalam satu pusat kendali hanya baca.',
                 'purpose' => 'Gunakan indikator periode, status, aging, supplier, produk, dan stok untuk menentukan prioritas operasional.',
-                'steps' => ['Pilih cabang dan periode.', 'Tinjau KPI, pipeline, serta tren.', 'Buka modul terkait melalui Quick Access untuk tindak lanjut.'],
-                'tip' => 'Prioritaskan invoice overdue, Purchase Request approved, retur menunggu Credit Note, dan produk yang habis.',
-                'note' => 'Dashboard hanya membaca data transaksi existing dan tidak mengubah workflow atau pencatatan keuangan.',
-                'information' => 'Smart Information dan Rekomendasi Sistem memakai aturan deterministik dari data existing, tanpa AI.',
+                'steps' => ['Pilih cabang dan periode.', 'Tinjau KPI, alur proses, serta tren.', 'Buka modul terkait melalui Akses Cepat untuk tindak lanjut.'],
+                'tip' => 'Prioritaskan faktur lewat jatuh tempo, Permintaan Pembelian yang disetujui, retur menunggu Nota Kredit, dan produk yang habis.',
+                'note' => 'Dashboard hanya membaca data transaksi yang ada dan tidak mengubah alur kerja atau pencatatan keuangan.',
+                'information' => 'Informasi Cerdas dan Rekomendasi Sistem memakai aturan deterministik dari data yang ada, tanpa AI.',
                 'links' => [
                     ['label' => 'Buka Laporan Pembelian', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'file-text'],
-                    ['label' => 'Buka Procurement Reconciliation', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'activity'],
+                    ['label' => 'Buka Rekonsiliasi Pengadaan', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'activity'],
                 ],
             ],
             'purchase-requests.index' => [
@@ -246,7 +246,7 @@
                 'information' => 'Goods Receive mencatat barang yang benar-benar diterima. Outstanding Receive menunjukkan jumlah pesanan yang masih belum diterima dari supplier.',
                 'links' => [
                     ['label' => 'Buka Master Supplier', 'route' => 'suppliers.index', 'permission' => 'suppliers.view', 'icon' => 'truck'],
-                    ['label' => 'Buka Procurement Letter', 'route' => 'procurement-letters.index', 'permission' => 'procurement-letters.view', 'icon' => 'file-text'],
+                    ['label' => 'Buka Surat Pengadaan', 'route' => 'procurement-letters.index', 'permission' => 'procurement-letters.view', 'icon' => 'file-text'],
                 ],
             ],
             'supplier-invoices.index' => [
@@ -283,12 +283,12 @@
                 ],
             ],
             'returns.index' => [
-                'description' => 'Kelola retur supplier dan Customer Return sesuai tahapan proses yang berlaku.',
-                'purpose' => 'Pantau status retur, approval, inspection, settlement, dan dokumen.',
+                'description' => 'Kelola retur supplier dan retur pelanggan sesuai tahapan proses yang berlaku.',
+                'purpose' => 'Pantau status retur, persetujuan, pemeriksaan, penyelesaian, dan dokumen.',
                 'steps' => ['Pilih jenis retur dan lengkapi data sumber.', 'Ikuti tahapan proses sesuai status.', 'Gunakan Detail untuk melihat riwayat dan dokumen.'],
                 'tip' => 'Alasan Retur dikelola melalui Master > Alasan Retur.',
-                'note' => 'Customer Return mengikuti Syarat Retur, persetujuan, pemeriksaan kondisi barang, dan keputusan kondisi barang.',
-                'information' => 'Supplier Return belum mengurangi hutang sebelum Credit Note diterima. Customer Return belum menambah stok sebelum pemeriksaan dan disposisi selesai.',
+                'note' => 'Retur pelanggan mengikuti Syarat Retur, persetujuan, pemeriksaan kondisi barang, dan keputusan disposisi barang.',
+                'information' => 'Retur supplier belum mengurangi hutang sebelum Nota Kredit diterima. Retur pelanggan belum menambah stok sebelum pemeriksaan dan disposisi selesai.',
                 'links' => [
                     ['label' => 'Buka Master Alasan Retur', 'route' => 'return-reasons.index', 'permission' => 'return-reasons.view', 'icon' => 'repeat'],
                     ['label' => 'Buka Penjualan', 'route' => 'sales.index', 'permission' => 'sales.view', 'icon' => 'receipt'],
@@ -307,10 +307,10 @@
                 ],
             ],
             'reports.index' => [
-                'description' => 'Baca laporan operasional, keuangan, persediaan, dan Customer Return secara read-only.',
+                'description' => 'Baca laporan operasional, keuangan, persediaan, dan retur pelanggan dalam mode hanya baca.',
                 'purpose' => 'Gunakan filter dan tab laporan untuk meninjau kondisi bisnis.',
-                'steps' => ['Pilih rentang tanggal dan cabang.', 'Pilih jenis laporan.', 'Preview atau export hasil yang sudah ditinjau.'],
-                'tip' => 'Gunakan Preview sebelum mencetak atau mengekspor laporan.',
+                'steps' => ['Pilih rentang tanggal dan cabang.', 'Pilih jenis laporan.', 'Pratinjau atau ekspor hasil yang sudah ditinjau.'],
+                'tip' => 'Gunakan Pratinjau sebelum mencetak atau mengekspor laporan.',
                 'note' => 'Laporan tidak mengubah transaksi sumber.',
                 'links' => [
                     ['label' => 'Buka Analitik', 'route' => 'analytics.index', 'permission' => 'analytics.view', 'icon' => 'analytics'],
@@ -384,11 +384,11 @@
         }
         if ($currentRouteName === 'returns.index' && request()->query('type') === 'purchase') {
             $pageMeta = array_replace($pageMeta, [
-                'description' => 'Kelola Supplier Return tanpa mencampurkannya dengan Customer Return.',
-                'purpose' => 'Pantau retur pembelian, pengiriman ke supplier, penerimaan supplier, dan Credit Note.',
-                'steps' => ['Pilih Supplier Return.', 'Lengkapi referensi Purchase Order atau Goods Receiving.', 'Ikuti lifecycle sampai Credit Note diterima.'],
+                'description' => 'Kelola retur supplier tanpa mencampurkannya dengan retur pelanggan.',
+                'purpose' => 'Pantau retur pembelian, pengiriman ke supplier, penerimaan supplier, dan Nota Kredit.',
+                'steps' => ['Pilih Retur Supplier.', 'Lengkapi referensi Pesanan Pembelian atau Penerimaan Barang.', 'Ikuti tahapan proses sampai Nota Kredit diterima.'],
                 'tip' => 'Tipe retur dikunci ke Retur Pembelian pada workspace ini.',
-                'note' => 'Supplier Return tetap menggunakan service, inventory batch, dan credit ledger existing.',
+                'note' => 'Retur supplier tetap menggunakan layanan, persediaan batch, dan buku Nota Kredit yang ada.',
             ]);
         }
         $pageMeta['key'] = $currentRouteName;
@@ -722,7 +722,7 @@
             </div>
             @if (count($pageMeta['links']))
                 <div class="app-help-section">
-                    <p class="app-help-label">Quick Link</p>
+                    <p class="app-help-label">Tautan Cepat</p>
                     <div class="grid gap-2">
                         @foreach ($pageMeta['links'] as $link)
                             <a href="{{ $link['url'] }}" class="app-help-link">

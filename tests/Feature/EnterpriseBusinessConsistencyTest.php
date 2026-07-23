@@ -200,10 +200,10 @@ class EnterpriseBusinessConsistencyTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('returns.index', ['type' => 'purchase']))
             ->assertOk()
-            ->assertSee('Daftar kerja khusus Retur Pembelian')
+            ->assertSee('Daftar kerja khusus retur pembelian')
             ->assertSee('fixedType: "purchase"', false)
             ->assertSee(route('returns.index', ['type' => 'purchase']), false)
-            ->assertDontSee('Supplier Return Ranking');
+            ->assertDontSee('Peringkat Retur Supplier');
     }
 
     public function test_purchase_list_uses_official_supplier_invoice_as_payment_status_source(): void

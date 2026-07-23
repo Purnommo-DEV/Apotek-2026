@@ -1,0 +1,295 @@
+{
+    "status": "PASS",
+    "executed_at": "2026-07-19T02:37:29+00:00",
+    "duration_seconds": 5.245,
+    "scenarios": [
+        {
+            "id": "SIM004-PR-APPROVED-CREATE",
+            "description": "Membuat Purchase Request khusus yang akan dipertahankan pada status Disetujui",
+            "actor": "purchasing@apotek.local",
+            "method": "POST",
+            "route": "purchase-requests.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 604.33
+        },
+        {
+            "id": "SIM004-PR-APPROVED-SUBMIT",
+            "description": "Mengajukan Purchase Request khusus untuk approval",
+            "actor": "purchasing@apotek.local",
+            "method": "POST",
+            "route": "purchase-requests.submit",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 128.88
+        },
+        {
+            "id": "SIM004-PR-APPROVED-DECISION",
+            "description": "Supervisor menyetujui Purchase Request dan membiarkannya siap dibuatkan PO",
+            "actor": "supervisor@apotek.local",
+            "method": "POST",
+            "route": "approvals.approve",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 110.47
+        },
+        {
+            "id": "SIM004-FEFO-PRODUCT",
+            "description": "Membuat produk khusus validasi FEFO melalui MedicineController",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "medicines.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 326.62
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-EXP",
+            "description": "Mencatat batch SIM004-FEFO-EXP melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 196.37
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D007",
+            "description": "Mencatat batch SIM004-FEFO-D007 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 188.9
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D015",
+            "description": "Mencatat batch SIM004-FEFO-D015 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 170.85
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D030",
+            "description": "Mencatat batch SIM004-FEFO-D030 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 169.73
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D060",
+            "description": "Mencatat batch SIM004-FEFO-D060 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 210.02
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D090",
+            "description": "Mencatat batch SIM004-FEFO-D090 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 177.42
+        },
+        {
+            "id": "SIM004-STOCK-SIM004-FEFO-D180",
+            "description": "Mencatat batch SIM004-FEFO-D180 melalui workflow stock adjustment",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 200.45
+        },
+        {
+            "id": "SIM004-EXPIRY-SUMMARY-BEFORE",
+            "description": "Membaca ringkasan monitoring kedaluwarsa sebelum penjualan FEFO",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "GET",
+            "route": "expired-products.summary",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 319.9
+        },
+        {
+            "id": "SIM004-FEFO-TAX-PREVIEW",
+            "description": "Menghitung total POS untuk penjualan lintas lima batch",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "sales.tax-preview",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 216.96
+        },
+        {
+            "id": "SIM004-FEFO-SALE",
+            "description": "Menjual 15 unit dalam satu transaksi agar aplikasi mengalokasikan lima batch secara FEFO",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "sales.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 916.21
+        },
+        {
+            "id": "SIM004-STOCK-REMAINING-NEAR-EXPIRY",
+            "description": "Menyisakan satu batch near-expiry agar dashboard dan laporan tetap dapat dipantau",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "stocks.adjustments.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 245.97
+        },
+        {
+            "id": "SIM004-EXPIRY-SUMMARY-AFTER",
+            "description": "Membaca ulang ringkasan monitoring kedaluwarsa setelah penjualan FEFO",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "GET",
+            "route": "expired-products.summary",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 283.28
+        },
+        {
+            "id": "SIM004-EXPIRY-DATATABLE",
+            "description": "Memastikan batch near-expiry tersedia pada laporan operasional",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "GET",
+            "route": "expired-products.datatable",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 559.99
+        }
+    ],
+    "purchase_request": {
+        "number": "PR-SIM004-APPROVED-001",
+        "status": "approved"
+    },
+    "policy": {
+        "default_fefo": true,
+        "block_expired_medicine": true,
+        "expired_warning_days": 90,
+        "require_batch": true,
+        "require_expiry": true,
+        "automatic_expiry_discount_tiers": false
+    },
+    "fefo": {
+        "product_code": "PRD-SIM004-FEFO",
+        "sale_number": "SL-SIM004-FEFO-001",
+        "expected_batch_order": [
+            "SIM004-FEFO-D007",
+            "SIM004-FEFO-D015",
+            "SIM004-FEFO-D030",
+            "SIM004-FEFO-D060",
+            "SIM004-FEFO-D090"
+        ],
+        "actual_batch_order": [
+            "SIM004-FEFO-D007",
+            "SIM004-FEFO-D015",
+            "SIM004-FEFO-D030",
+            "SIM004-FEFO-D060",
+            "SIM004-FEFO-D090"
+        ],
+        "expired_batch_remaining": 2,
+        "normal_batch_remaining": 3,
+        "discount_percentages": [
+            0,
+            0,
+            0,
+            0,
+            0
+        ]
+    },
+    "monitoring": {
+        "before_sale": {
+            "threshold_days": 90,
+            "normal_count": 485,
+            "near_expired_count": 20,
+            "expired_count": 1,
+            "near_expired_value": 1706800,
+            "near_expired_value_label": "Rp 1.706.800",
+            "expired_value": 0,
+            "expired_value_label": "Rp 0"
+        },
+        "after_sale": {
+            "threshold_days": 90,
+            "normal_count": 485,
+            "near_expired_count": 16,
+            "expired_count": 1,
+            "near_expired_value": 1706800,
+            "near_expired_value_label": "Rp 1.706.800",
+            "expired_value": 0,
+            "expired_value_label": "Rp 0"
+        },
+        "near_expiry_product_visible": true
+    },
+    "audit": {
+        "sale_audit_count": 3,
+        "purchase_request_audit_count": 10,
+        "stock_movement_count": 13
+    }
+}

@@ -25,6 +25,8 @@
     let table = null;
     let itemIndex = 0;
     let filterTimer = null;
+    let sourceLoadSequence = 0;
+    const sourceItemCache = new Map();
 
     function newCommandKey() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -150,6 +152,133 @@
         return total;
     }
 
+    function sourceItemsKey(type, referenceId, goodsReceiptId) {
+        return [type, referenceId, goodsReceiptId || 'all'].join(':');
+    }
+
+    function sourceItemPlaceholder(type, loading) {
+        if (loading) {
+            return 'Memuat item yang dapat diretur...';
+        }
+
+        return type === 'sale'
+            ? 'Pilih transaksi penjualan terlebih dahulu'
+            : 'Pilih pembelian atau penerimaan barang terlebih dahulu';
+    }
+
+    function sourceItemOption(item, type) {
+        const option = document.createElement('option');
+        option.value = String(item.id || '');
+        option.textContent = [
+            type === 'sale' ? item.reference_number : item.goods_receipt_number,
+            item.medicine_name,
+            'Maks ' + (item.max_return_quantity_label || '0') + ' ' + (item.unit_symbol || ''),
+        ].filter(Boolean).join(' - ');
+
+        const data = {
+            reference: item.reference_id,
+            goodsReceipt: item.goods_receipt_id,
+            receipt: item.goods_receipt_number,
+            invoice: item.reference_number,
+            date: item.reference_date_label || item.receipt_date_label,
+            product: item.medicine_name,
+            quantity: item.quantity_label,
+            returned: item.returned_quantity_label,
+            max: item.max_return_quantity,
+            maxLabel: item.max_return_quantity_label,
+            unit: item.unit_symbol,
+            unitPrice: item.unit_price,
+            price: item.unit_price_label,
+            lineTotal: item.line_total,
+            batch: item.batch_number || '-',
+            expired: item.expired_at_label || '-',
+        };
+        Object.keys(data).forEach(function (key) {
+            if (data[key] !== null && typeof data[key] !== 'undefined') {
+                option.dataset[key] = String(data[key]);
+            }
+        });
+
+        return option;
+    }
+
+    function populateSourceItemSelects(type, items, loading) {
+        $items.find('[data-return-item-row]').each(function () {
+            const $row = $(this);
+            const $active = type === 'sale'
+                ? $row.find('[data-sale-item-select]')
+                : $row.find('[data-purchase-item-select]');
+            const previousValue = String($active.val() || '');
+            const select = $active.get(0);
+
+            if (!select) {
+                return;
+            }
+
+            select.replaceChildren(new Option(sourceItemPlaceholder(type, loading), ''));
+            if (!loading) {
+                (items || []).forEach(function (item) {
+                    select.appendChild(sourceItemOption(item, type));
+                });
+            }
+            $active.attr('aria-busy', loading ? 'true' : 'false');
+            if (!loading && previousValue) {
+                select.value = previousValue;
+            }
+        });
+    }
+
+    function loadReturnItemOptions() {
+        const type = $('[data-return-type]').val();
+        const referenceId = selectedReferenceId();
+        const goodsReceiptId = selectedGoodsReceiptId();
+        const deferred = $.Deferred();
+
+        if (!referenceId || (type !== 'sale' && type !== 'purchase')) {
+            sourceLoadSequence += 1;
+            populateSourceItemSelects(type || 'sale', [], false);
+            filterReturnItemOptions();
+            return deferred.resolve([]).promise();
+        }
+
+        const key = sourceItemsKey(type, referenceId, goodsReceiptId);
+        if (sourceItemCache.has(key)) {
+            const cached = sourceItemCache.get(key);
+            populateSourceItemSelects(type, cached, false);
+            filterReturnItemOptions();
+            return deferred.resolve(cached).promise();
+        }
+
+        const sequence = ++sourceLoadSequence;
+        populateSourceItemSelects(type, [], true);
+
+        return $.ajax({
+            url: config.sourceItemsUrl,
+            method: 'GET',
+            data: {
+                type: type,
+                reference_id: referenceId,
+                goods_receipt_id: goodsReceiptId || null,
+            },
+            headers: { Accept: 'application/json' },
+        }).then(function (response) {
+            const items = response?.data?.items || [];
+            sourceItemCache.set(key, items);
+            if (sequence === sourceLoadSequence && key === sourceItemsKey($('[data-return-type]').val(), selectedReferenceId(), selectedGoodsReceiptId())) {
+                populateSourceItemSelects(type, items, false);
+                filterReturnItemOptions();
+            }
+            return items;
+        }, function (xhr) {
+            if (sequence === sourceLoadSequence) {
+                populateSourceItemSelects(type, [], false);
+                filterReturnItemOptions();
+                notifyError(xhr.responseJSON?.message || 'Item transaksi belum dapat dimuat. Periksa koneksi lalu coba lagi.');
+            }
+            return $.Deferred().reject(xhr).promise();
+        });
+    }
+
     function selectedReturnTotal() {
         if ($('[data-return-type]').val() !== 'sale') {
             return 0;
@@ -258,7 +387,7 @@
         const returnableQty = returnableQtyForSelectedSale(saleId);
 
         $('[data-eligibility-invoice-status]').text(hasInvoice ? ($sale.data('status-label') || '-') : '-');
-        $('[data-eligibility-paid-status]').text(hasInvoice ? (paid ? 'Paid' : 'Belum Paid / Void') : '-');
+        $('[data-eligibility-paid-status]').text(hasInvoice ? (paid ? 'Lunas' : 'Belum Lunas / Dibatalkan') : '-');
         $('[data-eligibility-same-day-status]').text(hasInvoice && elapsedDays !== null
             ? (sameDay ? 'Hari yang sama' : (withinWindow ? 'Dalam window ' + windowDays + ' hari' : 'Melewati batas'))
             : '-');
@@ -270,7 +399,7 @@
         $status
             .removeClass('border-slate-200 text-slate-600 border-emerald-200 text-emerald-700 border-red-200 text-red-700')
             .addClass(eligible ? 'border-emerald-200 text-emerald-700' : (type === 'sale' ? 'border-red-200 text-red-700' : 'border-slate-200 text-slate-600'))
-            .text(type !== 'sale' ? 'Tidak Aktif' : (eligible ? 'Eligible' : 'Belum Eligible'));
+            .text(type !== 'sale' ? 'Tidak Aktif' : (eligible ? 'Memenuhi Syarat' : 'Belum Memenuhi Syarat'));
     }
 
     function clearErrors() {
@@ -318,7 +447,7 @@
 
     function governanceBadge(_value, _type, row) {
         const status = row.governance_status || 'valid';
-        const label = row.governance_label || 'Lifecycle Valid';
+        const label = row.governance_label || 'Siklus Valid';
         const count = Number(row.governance_warning_count || 0);
         const classes = {
             valid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -377,19 +506,19 @@
             buttons.push('<a href="' + universalExportUrl('supplier-returns', row.id, 'pdf') + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">PDF</a>');
         }
         if (row.type === 'sale' && row.can_generate_customer_document && config.customerReturnNotePrintUrl) {
-            buttons.push('<a href="' + printUrl(config.customerReturnNotePrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">CR Note</a>');
+            buttons.push('<a href="' + printUrl(config.customerReturnNotePrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Nota Retur</a>');
         }
         if (row.type === 'sale' && row.can_generate_customer_document && row.exchange_sale_number && config.exchangeSettlementPrintUrl) {
-            buttons.push('<a href="' + printUrl(config.exchangeSettlementPrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-2 py-1 text-xs font-medium text-cyan-700 hover:bg-cyan-50">Settlement</a>');
+            buttons.push('<a href="' + printUrl(config.exchangeSettlementPrintUrl, row.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-2 py-1 text-xs font-medium text-cyan-700 hover:bg-cyan-50">Penyelesaian</a>');
         }
         if (row.can_submit) {
-            buttons.push('<button type="button" data-return-submit="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Submit</button>');
+            buttons.push('<button type="button" data-return-submit="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Ajukan</button>');
         }
         if (row.can_approve) {
-            buttons.push('<button type="button" data-return-approve="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Approve</button>');
+            buttons.push('<button type="button" data-return-approve="' + row.id + '" class="rounded border border-green-200 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50">Setujui</button>');
         }
         if (row.can_reject) {
-            buttons.push('<button type="button" data-return-reject="' + row.id + '" class="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50">Reject</button>');
+            buttons.push('<button type="button" data-return-reject="' + row.id + '" class="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50">Tolak</button>');
         }
         if (row.can_send) {
             buttons.push('<button type="button" data-return-send="' + row.id + '" class="rounded border border-sky-200 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50">Kirim</button>');
@@ -398,16 +527,16 @@
             buttons.push('<button type="button" data-return-receive="' + row.id + '" class="rounded border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Diterima Supplier</button>');
         }
         if (row.can_credit_note) {
-            buttons.push('<button type="button" data-return-credit-note="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Credit Note</button>');
+            buttons.push('<button type="button" data-return-credit-note="' + row.id + '" class="rounded border border-blue-200 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">Nota Kredit</button>');
         }
         if (row.can_complete) {
-            buttons.push('<button type="button" data-return-complete="' + row.id + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Complete</button>');
+            buttons.push('<button type="button" data-return-complete="' + row.id + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Selesaikan</button>');
         }
         if (row.can_start_inspection) {
-            buttons.push('<button type="button" data-return-inspection-start="' + row.id + '" class="rounded border border-violet-200 px-2 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50">Start Inspection</button>');
+            buttons.push('<button type="button" data-return-inspection-start="' + row.id + '" class="rounded border border-violet-200 px-2 py-1 text-xs font-medium text-violet-700 hover:bg-violet-50">Mulai Pemeriksaan</button>');
         }
         if (row.can_complete_inspection) {
-            buttons.push('<button type="button" data-return-inspection-complete="' + row.id + '" class="rounded border border-teal-200 px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">Complete Inspection</button>');
+            buttons.push('<button type="button" data-return-inspection-complete="' + row.id + '" class="rounded border border-teal-200 px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">Selesaikan Pemeriksaan</button>');
         }
         if (row.can_delete) {
             buttons.push('<button type="button" data-return-delete="' + row.id + '" class="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50">Batal</button>');
@@ -453,8 +582,8 @@
             .toggleClass('border-emerald-200 text-emerald-700', !isSupplierReturn)
             .toggleClass('border-slate-200 text-slate-500', isSupplierReturn);
         $('[data-return-type-helper]').text(isSupplierReturn
-            ? 'Supplier Return aktif. Field Customer otomatis dinonaktifkan.'
-            : 'Customer Return aktif. Eligibility, same-day policy, checklist, dan qty returnable akan divalidasi.');
+            ? 'Retur supplier aktif. Bagian retur pelanggan otomatis dinonaktifkan.'
+            : 'Retur pelanggan aktif. Syarat, batas hari, checklist, dan jumlah yang dapat diretur akan divalidasi.');
     }
 
     function updateReferenceSummary() {
@@ -477,8 +606,9 @@
         $('[data-sale-item-select]').prop('disabled', type !== 'sale');
         $('[data-purchase-item-select]').prop('disabled', type !== 'purchase');
         $('[name$="[reason_code]"]').prop('disabled', false);
-        $('[data-return-reason-label]').text(type === 'sale' ? 'Alasan Customer Return' : 'Alasan Supplier Return');
+        $('[data-return-reason-label]').text(type === 'sale' ? 'Alasan Retur Pelanggan' : 'Alasan Retur Supplier');
         filterReturnItemOptions();
+        loadReturnItemOptions();
         updateSupplierIndicator();
         updateReferenceSummary();
         updateCustomerEligibility();
@@ -583,7 +713,7 @@
             $indicator
                 .removeClass('border-amber-200 bg-amber-50 text-amber-900 border-emerald-200 bg-emerald-50 text-emerald-900')
                 .addClass('border-blue-100 bg-white/80 text-blue-900')
-                .text('Supplier return tidak aktif untuk tipe customer return.');
+                .text('Retur supplier tidak aktif untuk tipe retur pelanggan.');
             return;
         }
 
@@ -596,7 +726,7 @@
             $indicator
                 .removeClass('border-amber-200 bg-amber-50 text-amber-900 border-emerald-200 bg-emerald-50 text-emerald-900')
                 .addClass('border-blue-100 bg-white/80 text-blue-900')
-                .text('Pilih pembelian atau goods receipt untuk melihat policy retur supplier.');
+                .text('Pilih pembelian atau penerimaan barang untuk melihat kebijakan retur supplier.');
             return;
         }
 
@@ -605,8 +735,8 @@
             .toggleClass('border-amber-200 bg-amber-50 text-amber-900', !supportsExpiredReturn)
             .toggleClass('border-emerald-200 bg-emerald-50 text-emerald-900', supportsExpiredReturn)
             .text(supportsExpiredReturn
-                ? 'Supplier mendukung retur expired date.'
-                : 'Supplier belum ditandai mendukung retur expired date. Lanjutkan hanya untuk alasan retur yang sesuai kebijakan supplier.');
+                ? 'Supplier mendukung retur barang kedaluwarsa atau mendekati kedaluwarsa.'
+                : 'Supplier belum ditandai mendukung retur barang kedaluwarsa. Lanjutkan hanya untuk alasan yang sesuai kebijakan supplier.');
 
         updateReferenceSummary();
         updateExchangeSummary();
@@ -637,21 +767,23 @@
         $('[name="notes"]').val(prefill.notes || '');
         $items.empty();
         itemIndex = 0;
-
-        (prefill.items?.length ? prefill.items : [{}]).forEach(function (item) {
-            addItem();
-            const $row = $items.find('[data-return-item-row]').last();
-            $row.find('[data-purchase-item-select]').val(item.goods_receipt_item_id || '').trigger('change');
-            $row.find('[name$="[quantity]"]').val(item.quantity || '');
-            $row.find('[name$="[reason_code]"]').val(prefill.reason_code || '');
-            $row.find('[name$="[reason]"]').val(prefill.reason || '');
-            $row.find('[name$="[notes]"]').val(item.medicine_name ? 'Over delivery ' + item.medicine_name : 'Over delivery');
-            updateItemInfo($row);
-        });
-
-        updateSupplierIndicator();
-        updateReferenceSummary();
         $modal.removeClass('hidden').addClass('flex');
+
+        loadReturnItemOptions().done(function () {
+            (prefill.items?.length ? prefill.items : [{}]).forEach(function (item) {
+                addItem();
+                const $row = $items.find('[data-return-item-row]').last();
+                $row.find('[data-purchase-item-select]').val(item.goods_receipt_item_id || '').trigger('change');
+                $row.find('[name$="[quantity]"]').val(item.quantity || '');
+                $row.find('[name$="[reason_code]"]').val(prefill.reason_code || '');
+                $row.find('[name$="[reason]"]').val(prefill.reason || '');
+                $row.find('[name$="[notes]"]').val(item.medicine_name ? 'Kelebihan pengiriman ' + item.medicine_name : 'Kelebihan pengiriman');
+                updateItemInfo($row);
+            });
+
+            updateSupplierIndicator();
+            updateReferenceSummary();
+        });
     }
 
     function supplierReturnPrefillFromQuery() {
@@ -697,7 +829,7 @@
         const isApprove = action === 'approve';
         window.Swal.fire({
             title: isApprove ? 'Setujui Retur?' : 'Tolak Retur?',
-            html: '<div class="space-y-2 text-left text-sm"><p>' + (isApprove ? 'Retur akan dilanjutkan ke tahap operasional berikutnya sesuai jenis dan lifecycle.' : 'Retur akan dihentikan dan tidak dapat dilanjutkan ke proses operasional berikutnya.') + '</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status dan riwayat approval diperbarui.</li><li>Stok dan settlement hanya berubah pada tahap lifecycle yang memang mempostingnya.</li><li>Keputusan serta catatan disimpan pada Audit Trail.</li></ul></div>',
+            html: '<div class="space-y-2 text-left text-sm"><p>' + (isApprove ? 'Retur akan dilanjutkan ke tahap operasional berikutnya sesuai jenis dan siklusnya.' : 'Retur akan dihentikan dan tidak dapat dilanjutkan ke proses operasional berikutnya.') + '</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status dan riwayat persetujuan diperbarui.</li><li>Stok dan penyelesaian hanya berubah pada tahap yang memang mencatatnya.</li><li>Keputusan serta catatan disimpan pada jejak audit.</li></ul></div>',
             input: 'textarea',
             inputLabel: 'Catatan keputusan',
             icon: 'question',
@@ -714,11 +846,11 @@
 
     function processAction(id, action) {
         const actions = {
-            submit: { title: 'Ajukan Retur?', description: 'Retur akan diajukan ke tahap approval atau operasional berikutnya.', impacts: ['Status lifecycle diperbarui.', 'Stok dan settlement belum berubah pada tahap pengajuan.', 'Audit Trail mencatat pengajuan.'], confirm: 'Ajukan' },
-            send: { title: 'Kirim Retur ke Supplier?', description: 'Retur supplier akan masuk ke tahap pengiriman.', impacts: ['Status pengiriman diperbarui.', 'Referensi stok dan batch asal tetap dipertahankan.', 'Credit Note belum dianggap diterima.'], confirm: 'Kirim' },
-            complete: { title: 'Selesaikan Retur?', description: 'Retur akan diselesaikan sesuai hasil lifecycle dan data yang sudah dicatat.', impacts: ['Status berubah menjadi Selesai.', 'Posting inventory atau settlement hanya mengikuti keputusan service existing.', 'Audit Trail mencatat penyelesaian.'], confirm: 'Selesaikan' },
+            submit: { title: 'Ajukan Retur?', description: 'Retur akan diajukan ke tahap persetujuan atau operasional berikutnya.', impacts: ['Status tahapan proses diperbarui.', 'Stok dan penyelesaian belum berubah pada tahap pengajuan.', 'Jejak Audit mencatat pengajuan.'], confirm: 'Ajukan' },
+            send: { title: 'Kirim Retur ke Supplier?', description: 'Retur supplier akan masuk ke tahap pengiriman.', impacts: ['Status pengiriman diperbarui.', 'Referensi stok dan batch asal tetap dipertahankan.', 'Nota kredit belum dianggap diterima.'], confirm: 'Kirim' },
+            complete: { title: 'Selesaikan Retur?', description: 'Retur akan diselesaikan sesuai hasil tahapan proses dan data yang sudah dicatat.', impacts: ['Status berubah menjadi Selesai.', 'Pencatatan persediaan atau penyelesaian hanya mengikuti keputusan layanan yang ada.', 'Jejak Audit mencatat penyelesaian.'], confirm: 'Selesaikan' },
         };
-        const copy = actions[action] || { title: 'Proses Retur?', description: 'Aksi lifecycle retur akan diproses.', impacts: ['Audit Trail akan dicatat.'], confirm: 'Proses' };
+        const copy = actions[action] || { title: 'Proses Retur?', description: 'Aksi tahapan retur akan diproses.', impacts: ['Jejak Audit akan dicatat.'], confirm: 'Proses' };
         const needsNotes = action === 'complete';
 
         window.Swal.fire({
@@ -743,11 +875,11 @@
             title: 'Kirim retur ke supplier?',
             html:
                 '<div class="space-y-3 text-left">' +
-                '<p class="text-sm">Data pengiriman akan dicatat dan status Supplier Return diperbarui. Credit Note belum dianggap diterima pada tahap ini.</p>' +
-                '<ul class="list-disc space-y-1 pl-5 text-sm"><li>Batch asal dan nilai retur tetap.</li><li>Tracking disimpan untuk audit operasional.</li><li>Stok tidak dikembalikan oleh aksi pengiriman ini.</li></ul>' +
-                '<select id="return-pickup-method" class="w-full rounded border border-gray-300 px-3 py-2 text-sm"><option value="self_delivery">Self Delivery</option><option value="pickup_sales">Pickup Sales</option><option value="courier">Courier</option></select>' +
-                '<input id="return-courier-name" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Courier name / pickup PIC">' +
-                '<input id="return-tracking-number" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Tracking number">' +
+                '<p class="text-sm">Data pengiriman akan dicatat dan status retur supplier diperbarui. Nota kredit belum dianggap diterima pada tahap ini.</p>' +
+                '<ul class="list-disc space-y-1 pl-5 text-sm"><li>Batch asal dan nilai retur tetap.</li><li>Nomor pelacakan disimpan untuk audit operasional.</li><li>Stok tidak dikembalikan oleh aksi pengiriman ini.</li></ul>' +
+                '<select id="return-pickup-method" class="w-full rounded border border-gray-300 px-3 py-2 text-sm"><option value="self_delivery">Diantar Sendiri</option><option value="pickup_sales">Dijemput Sales</option><option value="courier">Kurir</option></select>' +
+                '<input id="return-courier-name" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Nama kurir atau PIC penjemputan">' +
+                '<input id="return-tracking-number" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" placeholder="Nomor pelacakan">' +
                 '<input id="return-pickup-date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
                 '<input id="return-shipping-date" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
                 '</div>',
@@ -775,7 +907,7 @@
     function receiveAction(id) {
         window.Swal.fire({
             title: 'Supplier menerima retur?',
-            html: '<div class="space-y-2 text-left text-sm"><p>Konfirmasi bahwa barang retur sudah diterima supplier.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status lifecycle diperbarui.</li><li>Retur siap menunggu Credit Note supplier.</li><li>Hutang dan pembayaran belum berubah sampai Credit Note dicatat.</li></ul></div>',
+            html: '<div class="space-y-2 text-left text-sm"><p>Konfirmasi bahwa barang retur sudah diterima supplier.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status siklus retur diperbarui.</li><li>Retur siap menunggu nota kredit supplier.</li><li>Hutang dan pembayaran belum berubah sampai nota kredit dicatat.</li></ul></div>',
             input: 'date',
             inputLabel: 'Tanggal diterima supplier',
             icon: 'question',
@@ -792,7 +924,7 @@
 
     function creditNoteAction(id) {
         if (!config.creditNoteIndexUrl) {
-            notifyError('Workspace Credit Note tidak tersedia.');
+            notifyError('Workspace nota kredit tidak tersedia.');
             return;
         }
 
@@ -833,10 +965,10 @@
 
     function startInspectionAction(id) {
         window.Swal.fire({
-            title: 'Mulai inspection?',
+            title: 'Mulai pemeriksaan?',
             html:
                 '<div class="space-y-3 text-left">' +
-                '<textarea id="return-inspection-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="4" placeholder="Catatan inspection wajib"></textarea>' +
+                '<textarea id="return-inspection-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="4" placeholder="Catatan pemeriksaan wajib"></textarea>' +
                 '<input id="return-inspection-attachments" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4,.mov,.webm" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
                 '</div>',
             icon: 'question',
@@ -847,7 +979,7 @@
             preConfirm: function () {
                 const notes = $('#return-inspection-notes').val();
                 if (!notes) {
-                    window.Swal.showValidationMessage('Catatan inspection wajib diisi.');
+                    window.Swal.showValidationMessage('Catatan pemeriksaan wajib diisi.');
                     return false;
                 }
                 return true;
@@ -885,7 +1017,7 @@
                     '</td>' +
                     '<td class="px-2 py-2 align-top">' +
                         '<select id="inspection-warehouse-' + index + '" class="w-full rounded border border-gray-300 px-2 py-1 text-xs" data-inspection-warehouse>' +
-                            '<option value="">Warehouse karantina</option>' +
+                            '<option value="">Gudang karantina</option>' +
                             inspectionWarehouseOptions(data.branch_id, item.disposition_warehouse_id) +
                         '</select>' +
                     '</td>' +
@@ -896,13 +1028,13 @@
             }).join('');
 
             window.Swal.fire({
-                title: 'Selesaikan inspection',
+                title: 'Selesaikan pemeriksaan',
                 width: 980,
                 html:
                     '<div class="space-y-3 text-left">' +
-                    '<textarea id="return-inspection-complete-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="3" placeholder="Catatan inspection wajib"></textarea>' +
+                    '<textarea id="return-inspection-complete-notes" class="w-full rounded border border-gray-300 px-3 py-2 text-sm" rows="3" placeholder="Catatan pemeriksaan wajib"></textarea>' +
                     '<div class="overflow-x-auto rounded border border-gray-200">' +
-                    '<table class="w-full min-w-[780px] text-left text-xs"><thead><tr class="border-b border-gray-100 text-gray-500"><th class="px-2 py-2">Item</th><th class="px-2 py-2">Result</th><th class="px-2 py-2">Karantina</th><th class="px-2 py-2">Note</th></tr></thead><tbody>' +
+                    '<table class="w-full min-w-[780px] text-left text-xs"><thead><tr class="border-b border-gray-100 text-gray-500"><th class="px-2 py-2">Item</th><th class="px-2 py-2">Hasil</th><th class="px-2 py-2">Karantina</th><th class="px-2 py-2">Catatan</th></tr></thead><tbody>' +
                     (rows || '<tr><td colspan="4" class="px-2 py-3 text-gray-500">Tidak ada item.</td></tr>') +
                     '</tbody></table></div>' +
                     '<input id="return-inspection-complete-attachments" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.mp4,.mov,.webm" class="w-full rounded border border-gray-300 px-3 py-2 text-sm">' +
@@ -914,7 +1046,7 @@
                 confirmButtonColor: '#0f766e',
                 preConfirm: function () {
                     if (!$('#return-inspection-complete-notes').val()) {
-                        window.Swal.showValidationMessage('Catatan inspection wajib diisi.');
+                        window.Swal.showValidationMessage('Catatan pemeriksaan wajib diisi.');
                         return false;
                     }
 
@@ -965,7 +1097,7 @@
         const checklist = data.customer_return_checklist || {};
         const checklistRows = ['invoice', 'receipt', 'packaging', 'seal', 'box', 'accessories'].map(function (key) {
             const labels = {
-                invoice: 'Invoice',
+                invoice: 'Faktur',
                 receipt: 'Struk',
                 packaging: 'Kemasan',
                 seal: 'Segel',
@@ -977,14 +1109,14 @@
         }).join('');
 
         return '<div class="rounded border border-emerald-200 bg-emerald-50 p-3">' +
-            '<div class="mb-2 font-semibold text-emerald-950">Customer Return Eligibility</div>' +
+            '<div class="mb-2 font-semibold text-emerald-950">Kelayakan Retur Pelanggan</div>' +
             '<div class="grid gap-2 text-xs md:grid-cols-3">' +
-                '<div>Invoice: <strong>' + escapeHtml(eligibility.invoice_status || '-') + '</strong></div>' +
-                '<div>Paid: <strong>' + (eligibility.paid_status ? 'Paid' : '-') + '</strong></div>' +
-                '<div>Same Day: <strong>' + (eligibility.same_day_status ? 'Ya' : 'Dalam policy') + '</strong></div>' +
-                '<div>Window: <strong>' + escapeHtml(eligibility.window_days || '-') + ' hari</strong></div>' +
-                '<div>Returnable Qty: <strong>' + escapeHtml(eligibility.returnable_quantity || '-') + '</strong></div>' +
-                '<div>Checked: <strong>' + escapeHtml(data.eligibility_checked_at || '-') + '</strong></div>' +
+                '<div>Faktur: <strong>' + escapeHtml(eligibility.invoice_status || '-') + '</strong></div>' +
+                '<div>Pembayaran: <strong>' + (eligibility.paid_status ? 'Lunas' : '-') + '</strong></div>' +
+                '<div>Hari yang Sama: <strong>' + (eligibility.same_day_status ? 'Ya' : 'Sesuai kebijakan') + '</strong></div>' +
+                '<div>Batas Waktu: <strong>' + escapeHtml(eligibility.window_days || '-') + ' hari</strong></div>' +
+                '<div>Qty Dapat Diretur: <strong>' + escapeHtml(eligibility.returnable_quantity || '-') + '</strong></div>' +
+                '<div>Diperiksa: <strong>' + escapeHtml(data.eligibility_checked_at || '-') + '</strong></div>' +
                 checklistRows +
             '</div>' +
         '</div>';
@@ -1015,11 +1147,11 @@
                 '<div>Pemberi Persetujuan Saat Ini<br><strong>' + escapeHtml(data.current_approver || '-') + '</strong></div>' +
                 '<div>Progres<br><strong>' + escapeHtml(data.approval_progress || '-') + '</strong></div>' +
                 '<div>Apoteker<br><strong>' + escapeHtml(data.pharmacist_approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.pharmacist_approved_at || '-') + '</span></div>' +
-                '<div>Owner<br><strong>' + escapeHtml(data.owner_approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.owner_approved_at || '-') + '</span></div>' +
+                '<div>Pemilik<br><strong>' + escapeHtml(data.owner_approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.owner_approved_at || '-') + '</span></div>' +
                 '<div>Persetujuan Akhir<br><strong>' + escapeHtml(data.approved_by_name || '-') + '</strong><br><span class="text-gray-500">' + escapeHtml(data.approved_at || '-') + '</span></div>' +
-                '<div>Read Only<br><strong>' + (data.approval_locked ? 'Ya' : 'Belum') + '</strong></div>' +
+                '<div>Hanya Baca<br><strong>' + (data.approval_locked ? 'Ya' : 'Belum') + '</strong></div>' +
             '</div>' +
-            '<div class="mt-3 grid gap-2 md:grid-cols-2">' + (history || '<div class="text-gray-500">Belum ada history approval.</div>') + '</div>' +
+            '<div class="mt-3 grid gap-2 md:grid-cols-2">' + (history || '<div class="text-gray-500">Belum ada riwayat persetujuan.</div>') + '</div>' +
         '</div>';
     }
 
@@ -1044,23 +1176,23 @@
 
         return '<div class="rounded border border-violet-200 bg-violet-50 p-3">' +
             '<div class="mb-2 flex items-center justify-between gap-2">' +
-                '<div class="font-semibold text-violet-950">Inspection</div>' +
+                '<div class="font-semibold text-violet-950">Pemeriksaan</div>' +
                 '<span class="rounded border border-violet-200 bg-white px-2 py-1 text-xs font-semibold text-violet-700">' + escapeHtml(data.inspection_status_label || '-') + '</span>' +
             '</div>' +
             '<div class="grid gap-2 text-xs md:grid-cols-4">' +
-                '<div>Inspector<br><strong>' + escapeHtml(data.inspected_by_name || '-') + '</strong></div>' +
-                '<div>Started<br><strong>' + escapeHtml(data.inspection_started_at || '-') + '</strong></div>' +
+                '<div>Pemeriksa<br><strong>' + escapeHtml(data.inspected_by_name || '-') + '</strong></div>' +
+                '<div>Dimulai<br><strong>' + escapeHtml(data.inspection_started_at || '-') + '</strong></div>' +
                 '<div>Selesai<br><strong>' + escapeHtml(data.inspection_completed_at || '-') + '</strong></div>' +
-                '<div>Inventory Posting<br><strong>' + escapeHtml(data.inventory_posted_at || '-') + '</strong></div>' +
+                '<div>Pencatatan Persediaan<br><strong>' + escapeHtml(data.inventory_posted_at || '-') + '</strong></div>' +
                 '<div>Layak Jual<br><strong>' + escapeHtml(summary.layak_jual || '0.00') + '</strong></div>' +
                 '<div>Karantina<br><strong>' + escapeHtml(summary.karantina || '0.00') + '</strong></div>' +
                 '<div>Musnah<br><strong>' + escapeHtml(summary.musnah || '0.00') + '</strong></div>' +
-                '<div>Document<br><strong>' + escapeHtml((data.inspection_snapshot || {}).document_registry_id || '-') + '</strong></div>' +
+                '<div>Dokumen<br><strong>' + escapeHtml((data.inspection_snapshot || {}).document_registry_id || '-') + '</strong></div>' +
             '</div>' +
-            '<div class="mt-2 text-xs text-violet-900">Note: <strong>' + escapeHtml(data.inspection_notes || '-') + '</strong></div>' +
+            '<div class="mt-2 text-xs text-violet-900">Catatan: <strong>' + escapeHtml(data.inspection_notes || '-') + '</strong></div>' +
             '<div class="mt-3 overflow-hidden rounded border border-violet-100 bg-white">' +
-                '<table class="w-full text-xs"><thead><tr class="border-b border-violet-100 text-violet-800"><th class="px-2 py-2 text-left">Produk</th><th class="px-2 py-2 text-left">Qty</th><th class="px-2 py-2 text-left">Result</th><th class="px-2 py-2 text-left">Disposition</th><th class="px-2 py-2 text-left">Note</th></tr></thead><tbody>' +
-                    (rows || '<tr><td colspan="5" class="px-2 py-3 text-gray-500">Inspection item belum tersedia.</td></tr>') +
+                '<table class="w-full text-xs"><thead><tr class="border-b border-violet-100 text-violet-800"><th class="px-2 py-2 text-left">Produk</th><th class="px-2 py-2 text-left">Qty</th><th class="px-2 py-2 text-left">Hasil</th><th class="px-2 py-2 text-left">Disposisi</th><th class="px-2 py-2 text-left">Catatan</th></tr></thead><tbody>' +
+                    (rows || '<tr><td colspan="5" class="px-2 py-3 text-gray-500">Item pemeriksaan belum tersedia.</td></tr>') +
                 '</tbody></table>' +
             '</div>' +
             '<div class="mt-2"><span class="text-xs font-semibold text-violet-900">Lampiran</span><ul class="mt-1 list-disc pl-5 text-xs">' + (attachments || '<li>-</li>') + '</ul></div>' +
@@ -1081,13 +1213,13 @@
         }).join('');
 
         return '<div class="rounded border border-emerald-200 bg-emerald-50 p-3">' +
-            '<div class="mb-2 font-semibold text-emerald-950">Settlement Exchange</div>' +
+            '<div class="mb-2 font-semibold text-emerald-950">Penyelesaian Penukaran</div>' +
             '<div class="grid gap-2 text-xs md:grid-cols-3">' +
                 '<div>Total Retur: <strong>' + escapeHtml(data.return_amount_label || '-') + '</strong></div>' +
                 '<div>Total Pengganti: <strong>' + escapeHtml(data.exchange_amount_label || '-') + '</strong></div>' +
                 '<div>Selisih: <strong>' + escapeHtml(data.difference_amount_label || '-') + '</strong></div>' +
                 '<div>Jenis Selisih: <strong>' + escapeHtml(data.difference_type_label || '-') + '</strong></div>' +
-                '<div>Status Settlement: <strong>' + escapeHtml(data.settlement_status_label || '-') + '</strong></div>' +
+                '<div>Status Penyelesaian: <strong>' + escapeHtml(data.settlement_status_label || '-') + '</strong></div>' +
                 '<div>Tanggal Perhitungan: <strong>' + escapeHtml(data.settlement_calculated_at || '-') + '</strong></div>' +
                 '<div class="md:col-span-3">Penjualan Pengganti: <strong>' + escapeHtml(data.exchange_sale_number || '-') + '</strong></div>' +
             '</div>' +
@@ -1133,18 +1265,18 @@
             renderInspectionCard(data) +
             renderExchangeSettlement(data) +
             (data.type === 'sale' && data.can_generate_customer_document && config.customerReturnNotePrintUrl ? '<div class="flex flex-wrap gap-2">' +
-                '<a href="' + printUrl(config.customerReturnNotePrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Customer Return Note</a>' +
-                (data.exchange_sale_number && config.exchangeSettlementPrintUrl ? '<a href="' + printUrl(config.exchangeSettlementPrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-3 py-2 text-xs font-semibold text-cyan-700 hover:bg-cyan-50">Exchange Settlement Note</a>' : '') +
+                '<a href="' + printUrl(config.customerReturnNotePrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">Nota Retur Pelanggan</a>' +
+                (data.exchange_sale_number && config.exchangeSettlementPrintUrl ? '<a href="' + printUrl(config.exchangeSettlementPrintUrl, data.id) + '" target="_blank" rel="noopener" class="rounded border border-cyan-200 px-3 py-2 text-xs font-semibold text-cyan-700 hover:bg-cyan-50">Nota Penyelesaian Penukaran</a>' : '') +
             '</div>' : '') +
             '<div class="grid gap-2 md:grid-cols-2">' +
                 '<div><span class="text-gray-500">Status</span><br><strong>' + escapeHtml(data.status_label || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Governance</span><br><span class="mt-1 inline-flex rounded border px-2 py-1 text-xs font-semibold ' + governanceClass + '">' + escapeHtml(data.governance_label || '-') + '</span></div>' +
+                '<div><span class="text-gray-500">Tata Kelola</span><br><span class="mt-1 inline-flex rounded border px-2 py-1 text-xs font-semibold ' + governanceClass + '">' + escapeHtml(data.governance_label || '-') + '</span></div>' +
                 '<div><span class="text-gray-500">Referensi</span><br><strong>' + escapeHtml(data.reference_number || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Goods Receipt</span><br><strong>' + escapeHtml(data.goods_receipt_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Penerimaan Barang</span><br><strong>' + escapeHtml(data.goods_receipt_number || '-') + '</strong></div>' +
                 '<div><span class="text-gray-500">Pihak</span><br><strong>' + escapeHtml(data.party_name || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Return Note</span><br><strong>' + escapeHtml(data.return_note_number || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Customer Return Note</span><br><strong>' + escapeHtml(data.customer_return_note_number || '-') + '</strong></div>' +
-                '<div><span class="text-gray-500">Exchange Settlement Note</span><br><strong>' + escapeHtml(data.exchange_settlement_note_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Nota Retur</span><br><strong>' + escapeHtml(data.return_note_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Nota Retur Pelanggan</span><br><strong>' + escapeHtml(data.customer_return_note_number || '-') + '</strong></div>' +
+                '<div><span class="text-gray-500">Nota Penyelesaian Penukaran</span><br><strong>' + escapeHtml(data.exchange_settlement_note_number || '-') + '</strong></div>' +
                 renderSupplierInvoiceReference(data) +
             '</div>' +
             '<div class="rounded border border-gray-200">' +
@@ -1152,18 +1284,18 @@
                     (rows || '<tr><td colspan="4" class="px-2 py-3 text-gray-500">Tidak ada item.</td></tr>') +
                 '</tbody></table>' +
             '</div>' +
-            '<div><span class="text-gray-500">Workflow</span><br>' +
-                'Diajukan: ' + escapeHtml(data.submitted_at || '-') + ' | Disetujui: ' + escapeHtml(data.approved_at || '-') + ' | Dikirim: ' + escapeHtml(data.sent_at || '-') + ' | Diterima Supplier: ' + escapeHtml(data.supplier_received_at || '-') + ' | Credit Note: ' + escapeHtml(data.credit_note_created_at || '-') + ' | Selesai: ' + escapeHtml(data.completed_at || '-') +
+            '<div><span class="text-gray-500">Alur Kerja</span><br>' +
+                'Diajukan: ' + escapeHtml(data.submitted_at || '-') + ' | Disetujui: ' + escapeHtml(data.approved_at || '-') + ' | Dikirim: ' + escapeHtml(data.sent_at || '-') + ' | Diterima Supplier: ' + escapeHtml(data.supplier_received_at || '-') + ' | Nota Kredit: ' + escapeHtml(data.credit_note_created_at || '-') + ' | Selesai: ' + escapeHtml(data.completed_at || '-') +
             '</div>' +
-            '<div><span class="text-gray-500">Shipment</span><br>' +
-                escapeHtml(data.pickup_method_label || '-') + ' | Courier: ' + escapeHtml(data.courier_name || '-') + ' | Tracking: ' + escapeHtml(data.tracking_number || '-') +
+            '<div><span class="text-gray-500">Pengiriman</span><br>' +
+                escapeHtml(data.pickup_method_label || '-') + ' | Kurir: ' + escapeHtml(data.courier_name || '-') + ' | Pelacakan: ' + escapeHtml(data.tracking_number || '-') +
             '</div>' +
-            '<div><span class="text-gray-500">Credit Settlement</span><br>' +
-                'CN: ' + escapeHtml(data.credit_note_number || '-') + ' | Outstanding: ' + escapeHtml(data.outstanding_credit_amount_label || '-') + ' | Status: ' + escapeHtml(data.credit_settlement_status || '-') +
+            '<div><span class="text-gray-500">Penyelesaian Kredit</span><br>' +
+                'Nota Kredit: ' + escapeHtml(data.credit_note_number || '-') + ' | Sisa: ' + escapeHtml(data.outstanding_credit_amount_label || '-') + ' | Status: ' + escapeHtml(data.credit_settlement_status || '-') +
             '</div>' +
-            '<div><span class="text-gray-500">Timeline</span><div class="mt-1 grid gap-2 md:grid-cols-2">' + (timeline || '<div class="text-gray-500">-</div>') + '</div></div>' +
-            '<div><span class="text-gray-500">Governance Warning</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (governanceWarnings || '<li>-</li>') + '</ul></div>' +
-            '<div><span class="text-gray-500">Policy Warning</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (warnings || '<li>-</li>') + '</ul></div>' +
+            '<div><span class="text-gray-500">Linimasa</span><div class="mt-1 grid gap-2 md:grid-cols-2">' + (timeline || '<div class="text-gray-500">-</div>') + '</div></div>' +
+            '<div><span class="text-gray-500">Peringatan Tata Kelola</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (governanceWarnings || '<li>-</li>') + '</ul></div>' +
+            '<div><span class="text-gray-500">Peringatan Kebijakan</span><ul class="mt-1 list-disc pl-5 text-amber-700">' + (warnings || '<li>-</li>') + '</ul></div>' +
             '<div><span class="text-gray-500">Catatan</span><br>' + escapeHtml(data.notes || '-') + '</div>' +
             '<div><span class="text-gray-500">Catatan Dokumen</span><br>' + escapeHtml(data.document_notes || '-') + '</div>' +
             '<div><span class="text-gray-500">Lampiran</span><ul class="mt-1 list-disc pl-5">' + (attachments || '<li>-</li>') + '</ul></div>' +
@@ -1173,10 +1305,10 @@
     function renderSupplierInvoiceReference(data) {
         const invoice = data.supplier_invoice_official;
         if (!invoice) {
-            return '<div><span class="text-gray-500">Invoice Reference</span><br><strong>' + escapeHtml(data.supplier_invoice_number || '-') + '</strong></div>';
+            return '<div><span class="text-gray-500">Referensi Faktur</span><br><strong>' + escapeHtml(data.supplier_invoice_number || '-') + '</strong></div>';
         }
 
-        return '<div class="md:col-span-2 rounded-lg border border-teal-200 bg-teal-50 p-3"><span class="text-xs text-teal-700">Invoice Reference</span><div class="mt-1 flex flex-wrap items-center justify-between gap-2"><a href="' + escapeHtml(invoice.detail_url) + '" class="font-semibold text-teal-900 hover:underline">' + escapeHtml(invoice.invoice_number) + '</a><span class="text-xs font-semibold text-teal-800">' + escapeHtml(invoice.status_label) + '</span></div><p class="mt-2 text-xs text-teal-800">Outstanding: <strong>' + escapeHtml(invoice.outstanding_amount_label) + '</strong></p></div>';
+        return '<div class="md:col-span-2 rounded-lg border border-teal-200 bg-teal-50 p-3"><span class="text-xs text-teal-700">Referensi Faktur</span><div class="mt-1 flex flex-wrap items-center justify-between gap-2"><a href="' + escapeHtml(invoice.detail_url) + '" class="font-semibold text-teal-900 hover:underline">' + escapeHtml(invoice.invoice_number) + '</a><span class="text-xs font-semibold text-teal-800">' + escapeHtml(invoice.status_label) + '</span></div><p class="mt-2 text-xs text-teal-800">Sisa Tagihan: <strong>' + escapeHtml(invoice.outstanding_amount_label) + '</strong></p></div>';
     }
 
     function showReturnDetail(data) {
@@ -1249,7 +1381,11 @@
         });
         $('[data-return-close]').on('click', function () { $modal.addClass('hidden').removeClass('flex'); });
         $('[data-return-type]').on('change', toggleType);
-        $('[name="sale_id"], [name="purchase_order_id"], [name="goods_receipt_id"], [name="exchange_sale_id"]').on('change', filterReturnItemOptions);
+        $('[name="sale_id"], [name="purchase_order_id"], [name="goods_receipt_id"]').on('change', function () {
+            filterReturnItemOptions();
+            loadReturnItemOptions();
+        });
+        $('[name="exchange_sale_id"]').on('change', filterReturnItemOptions);
         $('[name="return_date"]').on('change input', updateCustomerEligibility);
         $form.on('change', '[data-customer-checklist]', updateCustomerEligibility);
         $('[data-return-add-item]').on('click', addItem);
@@ -1282,6 +1418,7 @@
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
                 success: function (response) {
                     notifySuccess(response.message);
+                    sourceItemCache.clear();
                     $modal.addClass('hidden').removeClass('flex');
                     table.ajax.reload(null, false);
                     loadDashboard();
@@ -1308,7 +1445,7 @@
         $('#returns-table').on('click', '[data-return-inspection-complete]', function () { completeInspectionAction($(this).data('return-inspection-complete')); });
         $('#returns-table').on('click', '[data-return-delete]', function () {
             const id = $(this).data('return-delete');
-            window.Swal.fire({ title: 'Batalkan Retur?', html: '<div class="space-y-2 text-left text-sm"><p>Draf retur akan dibatalkan dan tidak dapat dilanjutkan ke approval, pengiriman, inspection, atau settlement.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Dibatalkan.</li><li>Stok dan keuangan tidak berubah.</li><li>Audit Trail mencatat pembatalan.</li></ul></div>', icon: 'warning', showCancelButton: true, confirmButtonText: 'Batalkan', cancelButtonText: 'Tutup', confirmButtonColor: '#dc2626' }).then(function (result) {
+            window.Swal.fire({ title: 'Batalkan Retur?', html: '<div class="space-y-2 text-left text-sm"><p>Draf retur akan dibatalkan dan tidak dapat dilanjutkan ke persetujuan, pengiriman, pemeriksaan, atau penyelesaian.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status berubah menjadi Dibatalkan.</li><li>Stok dan keuangan tidak berubah.</li><li>Jejak Audit mencatat pembatalan.</li></ul></div>', icon: 'warning', showCancelButton: true, confirmButtonText: 'Batalkan', cancelButtonText: 'Tutup', confirmButtonColor: '#dc2626' }).then(function (result) {
                 if (result.isConfirmed) {
                     $.ajax({ url: config.baseUrl + '/' + id, method: 'DELETE', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken }, success: function (response) { notifySuccess(response.message); table.ajax.reload(null, false); }, error: function (xhr) { notifyError((xhr.responseJSON || {}).message); } });
                 }

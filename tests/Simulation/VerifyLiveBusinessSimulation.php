@@ -44,7 +44,11 @@ $assert('RECEIVABLE-PAID', 'Piutang dari penjualan kredit telah lunas', DB::tabl
 
 $assert('SHIFT-CLOSED', 'Minimal lima shift harian telah ditutup', DB::table('shift_sessions')->where('status', 'closed')->count() >= 5, DB::table('shift_sessions')->select('status', DB::raw('COUNT(*) total'))->groupBy('status')->pluck('total', 'status'));
 $assert('CASH-APPROVED', 'Minimal lima sesi kas telah disetujui', DB::table('cash_sessions')->where('status', 'approved')->count() >= 5, DB::table('cash_sessions')->select('status', DB::raw('COUNT(*) total'))->groupBy('status')->pluck('total', 'status'));
-$assert('CASH-VARIANCE', 'Selisih kas utama tercatat sebesar Rp500', (float) DB::table('cash_sessions')->where('cash_date', now()->toDateString())->value('variance') === -500.0, DB::table('cash_sessions')->where('cash_date', now()->toDateString())->value('variance'));
+$mainCashVariance = DB::table('cash_sessions')
+    ->where('opening_notes', 'Modal kas awal Rp500.000.')
+    ->orderBy('id')
+    ->value('variance');
+$assert('CASH-VARIANCE', 'Selisih kas utama tercatat sebesar Rp500', $mainCashVariance !== null && (float) $mainCashVariance === -500.0, $mainCashVariance);
 
 $assert('TRANSFER-RECEIVED', 'Transfer lintas cabang telah diterima', DB::table('warehouse_transfers')->where('transfer_number', 'TRF-SIM-001')->where('status', 'received')->exists(), DB::table('warehouse_transfers')->where('transfer_number', 'TRF-SIM-001')->value('status'));
 $transferNet = (float) DB::table('stock_movements')->where('reference_number', 'TRF-SIM-001')->sum('quantity_change');

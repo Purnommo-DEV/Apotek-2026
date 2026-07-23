@@ -961,7 +961,7 @@ class ReceiptService
         ];
 
         if ($returnOrder->owner_approved_by !== null || $returnOrder->owner_approved_at !== null) {
-            $rows[] = ['label' => 'Approved by Owner', 'value' => trim(($returnOrder->ownerApprover?->name ?? '-').' / '.($returnOrder->owner_approved_at ? datetime_id($returnOrder->owner_approved_at) : '-'))];
+            $rows[] = ['label' => 'Disetujui Pemilik', 'value' => trim(($returnOrder->ownerApprover?->name ?? '-').' / '.($returnOrder->owner_approved_at ? datetime_id($returnOrder->owner_approved_at) : '-'))];
         }
 
         $rows[] = ['label' => 'Final Approved By', 'value' => trim(($returnOrder->approver?->name ?? '-').' / '.($returnOrder->approved_at ? datetime_id($returnOrder->approved_at) : '-'))];
@@ -1031,7 +1031,7 @@ class ReceiptService
         }
 
         if ($returnOrder->ownerApprover instanceof User && $returnOrder->owner_approved_at !== null) {
-            $signatures[] = $this->signaturePayload($returnOrder->ownerApprover, 'Owner', $returnOrder->owner_approved_at);
+            $signatures[] = $this->signaturePayload($returnOrder->ownerApprover, 'Pemilik', $returnOrder->owner_approved_at);
         }
 
         return array_values(array_filter($signatures));
@@ -1802,9 +1802,9 @@ class ReceiptService
             $renderer = new SvgRenderer;
             $renderer->setSvgType(SvgRenderer::TYPE_SVG_INLINE);
 
-            return '<div role="img" aria-label="Barcode invoice">'.$renderer->render($barcode, 220, 40).'<div style="font-size:8px;text-align:center;margin-top:2px">'.e($value).'</div></div>';
+            return '<div role="img" aria-label="Barcode faktur">'.$renderer->render($barcode, 220, 40).'<div style="font-size:8px;text-align:center;margin-top:2px">'.e($value).'</div></div>';
         } catch (\Throwable) {
-            return '<svg viewBox="0 0 220 44" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Barcode invoice"><rect width="220" height="44" fill="#fff"/><text x="110" y="24" text-anchor="middle" font-size="9">'.e($value).'</text></svg>';
+            return '<svg viewBox="0 0 220 44" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Barcode faktur"><rect width="220" height="44" fill="#fff"/><text x="110" y="24" text-anchor="middle" font-size="9">'.e($value).'</text></svg>';
         }
     }
 
@@ -1893,7 +1893,9 @@ class ReceiptService
 
         $base *= max(1, (int) ($document['copy_count'] ?? 1));
 
-        return max($width <= 58 ? 128.0 : 148.0, min(6000.0, $base + 20.0));
+        // Dompdf keeps the QR footer intact, so account for section/divider spacing
+        // that is not represented by wrapped text lines on continuous paper.
+        return max($width <= 58 ? 128.0 : 148.0, min(6000.0, $base + 64.0));
     }
 
     private function pointsFromMm(float $millimeters): float

@@ -513,7 +513,7 @@ class AnalyticsService
             $reason = $topReasons[0];
             $insights[] = [
                 'title' => 'Alasan Retur Dominan',
-                'message' => 'Alasan '.$reason['reason'].' menjadi alasan Customer Return paling sering.',
+                'message' => 'Alasan '.$reason['reason'].' menjadi alasan Retur Pelanggan paling sering.',
                 'evidence' => $reason['count'].' transaksi atau '.$reason['percentage'].'%, trend '.$reason['trend'].'.',
                 'confidence' => $reason['percentage'] >= 50 ? 'High' : 'Medium',
             ];
@@ -533,7 +533,7 @@ class AnalyticsService
             $cashier = $topCashiers[0];
             $insights[] = [
                 'title' => 'Kasir Dengan Return Tertinggi',
-                'message' => $cashier['cashier_name'].' memiliki jumlah Customer Return tertinggi.',
+                'message' => $cashier['cashier_name'].' memiliki jumlah Retur Pelanggan tertinggi.',
                 'evidence' => $cashier['return_count'].' return dengan nilai '.currency($cashier['return_value']).'.',
                 'confidence' => $cashier['return_count'] >= 5 ? 'High' : 'Medium',
             ];
@@ -552,7 +552,7 @@ class AnalyticsService
         if (($comparison['return_count']['delta'] ?? 0) > 0) {
             $insights[] = [
                 'title' => 'Return Naik Dibanding Bulan Lalu',
-                'message' => 'Customer Return bulan ini meningkat dibanding bulan lalu.',
+                'message' => 'Retur Pelanggan bulan ini meningkat dibanding bulan lalu.',
                 'evidence' => 'Naik '.$comparison['return_count']['delta'].' transaksi.',
                 'confidence' => 'Medium',
             ];
@@ -560,8 +560,8 @@ class AnalyticsService
 
         if ($insights === [] && $orders->count() === 0) {
             $insights[] = [
-                'title' => 'Tidak Ada Customer Return',
-                'message' => 'Tidak ada Customer Return pada periode filter.',
+                'title' => 'Tidak Ada Retur Pelanggan',
+                'message' => 'Tidak ada Retur Pelanggan pada periode filter.',
                 'evidence' => 'Return count 0.',
                 'confidence' => 'Medium',
             ];
@@ -600,8 +600,8 @@ class AnalyticsService
         if (($operationalKpi['summary']['waiting_approval'] ?? 0) > 0 || ($operationalKpi['summary']['waiting_completion'] ?? 0) > 0) {
             $recommendations[] = [
                 'recommendation' => 'Prioritaskan transaksi yang melewati antrean operasional.',
-                'reason' => 'Masih ada Customer Return yang menunggu approval atau completion.',
-                'evidence' => ($operationalKpi['summary']['waiting_approval'] ?? 0).' waiting approval, '.($operationalKpi['summary']['waiting_completion'] ?? 0).' waiting completion.',
+                'reason' => 'Masih ada Retur Pelanggan yang menunggu persetujuan atau penyelesaian.',
+                'evidence' => ($operationalKpi['summary']['waiting_approval'] ?? 0).' menunggu persetujuan, '.($operationalKpi['summary']['waiting_completion'] ?? 0).' menunggu penyelesaian.',
                 'confidence' => 'High',
             ];
         }
@@ -611,7 +611,7 @@ class AnalyticsService
             $recommendations[] = [
                 'recommendation' => 'Review SOP penyerahan obat pada kasir dengan return tertinggi.',
                 'reason' => 'Konsentrasi return pada kasir tertentu dapat mengindikasikan kebutuhan coaching atau pengecekan ulang proses.',
-                'evidence' => $cashier['cashier_name'].' mencatat '.$cashier['return_count'].' Customer Return.',
+                'evidence' => $cashier['cashier_name'].' mencatat '.$cashier['return_count'].' Retur Pelanggan.',
                 'confidence' => $cashier['return_count'] >= 5 ? 'High' : 'Medium',
             ];
         }
@@ -619,7 +619,7 @@ class AnalyticsService
         if ($topBranches !== []) {
             $branch = $topBranches[0];
             $recommendations[] = [
-                'recommendation' => 'Evaluasi performa cabang dengan volume Customer Return tertinggi.',
+                'recommendation' => 'Evaluasi performa cabang dengan volume Retur Pelanggan tertinggi.',
                 'reason' => 'Cabang dengan volume retur tinggi perlu dilihat bersama volume transaksi dan completion rate.',
                 'evidence' => $branch['branch_name'].' mencatat '.$branch['return_count'].' return dengan completion rate '.$branch['completion_rate'].'%.',
                 'confidence' => 'Medium',
@@ -628,7 +628,7 @@ class AnalyticsService
 
         if (($comparison['return_count']['delta'] ?? 0) > 0) {
             $recommendations[] = [
-                'recommendation' => 'Bandingkan penyebab kenaikan Customer Return dengan bulan lalu.',
+                'recommendation' => 'Bandingkan penyebab kenaikan Retur Pelanggan dengan bulan lalu.',
                 'reason' => 'Return count meningkat dibanding bulan lalu.',
                 'evidence' => 'Delta return count '.$comparison['return_count']['delta'].' transaksi.',
                 'confidence' => 'Medium',
@@ -637,9 +637,9 @@ class AnalyticsService
 
         if ($recommendations === []) {
             $recommendations[] = [
-                'recommendation' => 'Lanjutkan monitoring Customer Return secara berkala.',
+                'recommendation' => 'Lanjutkan monitoring Retur Pelanggan secara berkala.',
                 'reason' => 'Tidak ada anomali dominan pada periode filter.',
-                'evidence' => $orders->count().' Customer Return pada periode filter.',
+                'evidence' => $orders->count().' Retur Pelanggan pada periode filter.',
                 'confidence' => 'Low',
             ];
         }

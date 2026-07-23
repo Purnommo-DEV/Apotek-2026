@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard Procurement</title>
+    <title>Dashboard Pengadaan</title>
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; background: #e2e8f0; color: #0f172a; font-family: Arial, sans-serif; font-size: 11px; }
@@ -49,9 +49,9 @@
 <main class="page">
     <header class="header">
         <div>
-            <div class="eyebrow">Enterprise Procurement Command Center</div>
-            <h1>Dashboard Procurement</h1>
-            <p class="muted">Executive Dashboard dan Business Intelligence readonly</p>
+            <div class="eyebrow">Pusat Kendali Pengadaan Enterprise</div>
+            <h1>Dashboard Pengadaan</h1>
+            <p class="muted">Dashboard Eksekutif dan Inteligensi Bisnis hanya baca</p>
         </div>
         <div class="meta">
             <strong>{{ $meta['branch_name'] ?? 'Semua Cabang' }}</strong><br>
@@ -62,7 +62,7 @@
     </header>
 
     <section class="section">
-        <h2>Executive Summary</h2>
+        <h2>Ringkasan Eksekutif</h2>
         <div class="grid grid-4">
             @foreach ($summary['executive'] ?? [] as $metric)
                 <div class="metric">
@@ -84,7 +84,7 @@
             <table><tbody>@foreach ($summary['month'] ?? [] as $metric)<tr><td>{{ $metric['label'] }}</td><td class="right"><strong>{{ $metricValue($metric) }}</strong></td></tr>@endforeach</tbody></table>
         </div>
         <div>
-            <h2>Outstanding dan Payment Health</h2>
+            <h2>Tagihan Belum Lunas dan Kesehatan Pembayaran</h2>
             <table><tbody>
                 @foreach (array_merge($summary['outstanding'] ?? [], $summary['payment_health'] ?? []) as $metric)
                     <tr><td>{{ $metric['label'] }}</td><td class="right"><strong>{{ $metricValue($metric) }}</strong></td></tr>
@@ -109,7 +109,7 @@
 
     <section class="section grid grid-3">
         <div>
-            <h2>Invoice Aging</h2>
+            <h2>Umur Faktur</h2>
             <table><thead><tr><th>Bucket</th><th class="right">Invoice</th><th class="right">Outstanding</th></tr></thead><tbody>
                 @foreach ($summary['invoice_aging'] ?? [] as $metric)
                     <tr><td>{{ $metric['label'] }}</td><td class="right">{{ number($metric['value'] ?? 0) }}</td><td class="right">{{ currency($metric['amount'] ?? 0) }}</td></tr>
@@ -117,7 +117,7 @@
             </tbody></table>
         </div>
         <div style="grid-column: span 2;">
-            <h2>Top Supplier</h2>
+            <h2>Supplier Teratas</h2>
             <table><thead><tr><th>Supplier</th><th class="right">Pembelian</th><th class="right">Lead Time</th><th class="right">On Time</th><th class="right">Return</th><th class="right">Rating</th></tr></thead><tbody>
                 @forelse ($summary['supplier_performance'] ?? [] as $supplier)
                     <tr><td>{{ $supplier['supplier_name'] }}</td><td class="right">{{ currency($supplier['purchase_total']) }}</td><td class="right">{{ $supplier['average_lead_time_label'] }}</td><td class="right">{{ $supplier['on_time_delivery_label'] }}</td><td class="right">{{ $supplier['return_rate_label'] }}</td><td class="right">{{ $supplier['rating_label'] }}</td></tr>
@@ -162,7 +162,7 @@
         </div>
     </section>
 
-    <footer class="footer"><span>{{ config('app.name') }} | Readonly Procurement Dashboard</span><span>{{ $registry->document_number }} v{{ $registry->version }}</span></footer>
+    <footer class="footer"><span>{{ config('app.name') }} | Dashboard Pengadaan Hanya Baca</span><span>{{ $registry->document_number }} v{{ $registry->version }}</span></footer>
 </main>
 @if ($autoPrint)
     <script>window.addEventListener('load', function () { window.print(); });</script>

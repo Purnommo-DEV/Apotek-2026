@@ -45,25 +45,57 @@ class ReceiptPrintTest extends TestCase
         $sale = Sale::factory()->create([
             'sale_number' => 'SL-PRINT-001',
             'payment_method' => SalePaymentMethod::Mixed,
-            'paid_amount' => 25000,
+            'subtotal' => 75000,
+            'discount_total' => 7500,
+            'grand_total' => 67500,
+            'paid_amount' => 67500,
         ]);
         $medicine = Medicine::factory()->create(['name' => 'Paracetamol 500 mg']);
+        $firstStock = MedicineStock::factory()->create([
+            'branch_id' => $sale->branch_id,
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'FEFO-007',
+            'expired_at' => now()->addDays(7)->toDateString(),
+        ]);
+        $secondStock = MedicineStock::factory()->create([
+            'branch_id' => $sale->branch_id,
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'FEFO-180',
+            'expired_at' => now()->addDays(180)->toDateString(),
+        ]);
         SaleItem::factory()->create([
             'sale_id' => $sale->id,
             'medicine_id' => $medicine->id,
-            'quantity' => 2,
-            'unit_price' => 12500,
-            'line_total' => 25000,
+            'medicine_stock_id' => $firstStock->id,
+            'batch_number' => $firstStock->batch_number,
+            'expired_at' => $firstStock->expired_at,
+            'quantity' => 10,
+            'unit_price' => 5000,
+            'discount_amount' => 5000,
+            'line_total' => 45000,
+            'notes' => 'Item cerita operasional REAL-UAT.',
+        ]);
+        SaleItem::factory()->create([
+            'sale_id' => $sale->id,
+            'medicine_id' => $medicine->id,
+            'medicine_stock_id' => $secondStock->id,
+            'batch_number' => $secondStock->batch_number,
+            'expired_at' => $secondStock->expired_at,
+            'quantity' => 5,
+            'unit_price' => 5000,
+            'discount_amount' => 2500,
+            'line_total' => 22500,
+            'notes' => 'Item cerita operasional REAL-UAT.',
         ]);
         SalePayment::query()->create([
             'sale_id' => $sale->id,
             'payment_method' => SalePaymentMethod::Cash,
-            'amount' => 15000,
+            'amount' => 50000,
         ]);
         SalePayment::query()->create([
             'sale_id' => $sale->id,
             'payment_method' => SalePaymentMethod::Qris,
-            'amount' => 10000,
+            'amount' => 17500,
             'reference_number' => 'QR-001',
         ]);
 
@@ -73,8 +105,8 @@ class ReceiptPrintTest extends TestCase
             ->assertOk()
             ->assertSee('SL-PRINT-001')
             ->assertSee('Paracetamol 500 mg')
-            ->assertSee('QR Invoice')
-            ->assertDontSee('Barcode Invoice')
+            ->assertSee('QR Faktur')
+            ->assertDontSee('Barcode Faktur')
             ->assertDontSee('receipt-barcode', false)
             ->assertSee('receipt-item-title', false)
             ->assertSee('receipt-qr-footer', false)
@@ -195,7 +227,7 @@ class ReceiptPrintTest extends TestCase
             ->assertSee('receipt-line-value', false)
             ->assertSee('overflow-wrap: anywhere', false)
             ->assertSee($longName.' 1')
-            ->assertDontSee('Barcode Invoice')
+            ->assertDontSee('Barcode Faktur')
             ->assertDontSee('receipt-barcode', false);
 
         $response = $this->actingAs($user)

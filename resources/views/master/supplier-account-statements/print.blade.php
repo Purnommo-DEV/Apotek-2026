@@ -208,7 +208,7 @@
                     </table>
                 </div>
                 <div class="cell">
-                    <h2>Supplier Return Summary</h2>
+                    <h2>Ringkasan Retur Supplier</h2>
                     <table>
                         @foreach ($statement['return_summary'] as $metric)
                             <tr>
@@ -300,7 +300,7 @@
         </section>
 
         <footer class="footer">
-            Statement ini bersifat read only dan dihasilkan dari Supplier Debt, Credit Note, Purchase, Supplier Return, dan Credit Note Ledger existing. Dokumen ini tidak mengubah transaksi maupun saldo.
+            Statement ini bersifat read only dan dihasilkan dari Supplier Debt, Credit Note, Purchase, Retur Supplier, dan Credit Note Ledger existing. Dokumen ini tidak mengubah transaksi maupun saldo.
         </footer>
     </main>
 

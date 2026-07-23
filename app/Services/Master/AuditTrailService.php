@@ -3,6 +3,8 @@
 namespace App\Services\Master;
 
 use App\Models\AuditLog;
+use App\Models\BatchLifecycleSnapshot;
+use App\Support\Audit\EnterpriseActorContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -10,6 +12,12 @@ use Illuminate\Support\Facades\Schema;
 
 class AuditTrailService
 {
+    public const ACTOR_METADATA_KEY = '_actor_context';
+
+    private bool $auditTableConfirmed = false;
+
+    public function __construct(private readonly EnterpriseActorContext $actorContext) {}
+
     /**
      * @return Builder<AuditLog>
      */
@@ -44,6 +52,14 @@ class AuditTrailService
             return null;
         }
 
+        $actor = $userId === null
+            ? $this->actorContext->current()
+            : $this->actorContext->forExplicitUserId($userId);
+        $userId ??= $actor->userId;
+        $after = array_replace($after ?? [], [
+            self::ACTOR_METADATA_KEY => $actor->auditMetadata($userId),
+        ]);
+
         return AuditLog::query()->create([
             'user_id' => $userId,
             'event' => $event,
@@ -62,12 +78,14 @@ class AuditTrailService
 
     public function recordModelEvent(string $eventName, Model $model): void
     {
-        if ($model instanceof AuditLog || ! str_starts_with($model::class, 'App\\Models\\')) {
+        if ($model instanceof AuditLog
+            || $model instanceof BatchLifecycleSnapshot
+            || ! str_starts_with($model::class, 'App\\Models\\')) {
             return;
         }
 
-        $user = auth()->user();
-        if ($user === null) {
+        $actor = $this->actorContext->resolve();
+        if ($actor === null) {
             return;
         }
 
@@ -78,7 +96,7 @@ class AuditTrailService
         $this->record(
             'model.'.$action,
             $action,
-            (int) $user->id,
+            $actor->userId,
             $this->moduleFromModel($model),
             $model,
             $action === 'created' ? null : $this->safeAttributes($model->getOriginal()),
@@ -107,8 +125,14 @@ class AuditTrailService
 
     private function tableReady(): bool
     {
+        if ($this->auditTableConfirmed) {
+            return true;
+        }
+
         try {
-            return Schema::hasTable('audit_logs');
+            $this->auditTableConfirmed = Schema::hasTable('audit_logs');
+
+            return $this->auditTableConfirmed;
         } catch (\Throwable) {
             return false;
         }

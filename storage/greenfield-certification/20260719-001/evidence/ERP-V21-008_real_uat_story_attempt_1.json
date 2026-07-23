@@ -1,0 +1,279 @@
+{
+    "status": "FAIL",
+    "php": "8.3.31",
+    "database": "apotek_v21_greenfield_cert_20260719_001",
+    "duration_seconds": 12.42,
+    "error": "UAT-SALE-FEFO-REPLAY gagal: HTTP 422, expected 201, body {\"message\":\"sale number sudah digunakan.\",\"errors\":{\"sale_number\":[\"sale number sudah digunakan.\"]}}",
+    "file": "D:\\Pur\\Product\\Apotek-2026\\tests\\Simulation\\RealOperationalUserAcceptanceTest.php",
+    "line": 124,
+    "scenarios": [
+        {
+            "id": "UAT-MASTER-PRD-UAT-FEFO",
+            "description": "Membuat produk Vitamin C FEFO UAT melalui master produk",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "medicines.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 2021.47,
+            "message": "Produk berhasil ditambahkan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-MASTER-PRD-UAT-EXP",
+            "description": "Membuat produk Vitamin C Monitoring ED UAT melalui master produk",
+            "actor": "admin.simulasi@apotek.local",
+            "method": "POST",
+            "route": "medicines.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 516.74,
+            "message": "Produk berhasil ditambahkan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-FEFO-007",
+            "description": "Mencatat batch UAT-FEFO-007 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 1348.83,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-FEFO-180",
+            "description": "Mencatat batch UAT-FEFO-180 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 632.76,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-090",
+            "description": "Mencatat batch UAT-EXP-090 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 611.81,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-060",
+            "description": "Mencatat batch UAT-EXP-060 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 642.15,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-030",
+            "description": "Mencatat batch UAT-EXP-030 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 694.19,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-015",
+            "description": "Mencatat batch UAT-EXP-015 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 607.4,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-007",
+            "description": "Mencatat batch UAT-EXP-007 pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 631.54,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-OPEN-UAT-EXP-OLD",
+            "description": "Mencatat batch UAT-EXP-OLD pada database live",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "opening-stocks.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 642.86,
+            "message": "Opening stock berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-SHIFT-OPEN",
+            "description": "Warehouse supervisor membuka shift operasional UAT",
+            "actor": "warehouse@apotek.local",
+            "method": "POST",
+            "route": "shifts.sessions.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 202.88,
+            "message": "Shift harian berhasil dibuka.",
+            "errors": null
+        },
+        {
+            "id": "UAT-CASH-OPEN",
+            "description": "Kasir membuka kas sebelum transaksi pertama",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "cash.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 145.05,
+            "message": "Kas berhasil dibuka.",
+            "errors": null
+        },
+        {
+            "id": "UAT-SALE-FEFO-PREVIEW",
+            "description": "Kasir menghitung total SL-UAT-FEFO-20260722",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "sales.tax-preview",
+            "status": 200,
+            "expected": [
+                200
+            ],
+            "passed": true,
+            "duration_ms": 690.64,
+            "message": null,
+            "errors": null
+        },
+        {
+            "id": "UAT-SALE-FEFO",
+            "description": "Rabu: customer membeli 15 tablet; batch terdekat harus habis lebih dahulu.",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "sales.store",
+            "status": 201,
+            "expected": [
+                201
+            ],
+            "passed": true,
+            "duration_ms": 1997.84,
+            "message": "Penjualan berhasil disimpan.",
+            "errors": null
+        },
+        {
+            "id": "UAT-SALE-FEFO-REPLAY",
+            "description": "Double click mengembalikan transaksi yang sama",
+            "actor": "cashier@apotek.local",
+            "method": "POST",
+            "route": "sales.store",
+            "status": 422,
+            "expected": [
+                201
+            ],
+            "passed": false,
+            "duration_ms": 75.42,
+            "message": "sale number sudah digunakan.",
+            "errors": {
+                "sale_number": [
+                    "sale number sudah digunakan."
+                ]
+            }
+        }
+    ],
+    "assertions": [
+        {
+            "id": "UAT-PERSONA-001",
+            "description": "Sembilan persona operasional dipetakan ke tujuh akun live tanpa membuat role baru.",
+            "passed": true,
+            "evidence": {
+                "Purchasing": "purchasing@apotek.local",
+                "Warehouse Staff": "warehouse@apotek.local",
+                "Warehouse Supervisor": "supervisor@apotek.local",
+                "Finance": "finance@apotek.local",
+                "Cashier": "cashier@apotek.local",
+                "Pharmacist": "pharmacist@apotek.local",
+                "Store Manager": "supervisor@apotek.local",
+                "Owner": "owner@apotek.local",
+                "Auditor": "owner@apotek.local"
+            }
+        },
+        {
+            "id": "UAT-ED-001",
+            "description": "Horizon ED 90/60/30/15/7 hari dan expired tersedia sebagai enam batch terpisah.",
+            "passed": true,
+            "evidence": {
+                "UAT-EXP-090": "2026-10-20",
+                "UAT-EXP-060": "2026-09-20",
+                "UAT-EXP-030": "2026-08-21",
+                "UAT-EXP-015": "2026-08-06",
+                "UAT-EXP-007": "2026-07-29",
+                "UAT-EXP-OLD": "2026-07-21"
+            }
+        },
+        {
+            "id": "UAT-ED-002",
+            "description": "Batch kedaluwarsa muncul pada monitoring tetapi tidak masuk stok layak jual.",
+            "passed": true,
+            "evidence": {
+                "expired_stock_id": 2131
+            }
+        }
+    ]
+}

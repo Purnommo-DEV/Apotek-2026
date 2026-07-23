@@ -30,6 +30,7 @@ use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\TaxEngine;
 use App\Services\Master\SaleService;
+use App\Services\Policy\Pricing\PricingConfiguration;
 use App\Services\Printing\ReceiptService;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
@@ -46,7 +47,12 @@ class SaleController extends Controller
         private readonly InventoryEngine $inventoryEngine
     ) {}
 
-    public function index(ReceiptService $receiptService, PricingEngine $pricingEngine, PolicyEngine $policyEngine): View
+    public function index(
+        ReceiptService $receiptService,
+        PricingEngine $pricingEngine,
+        PolicyEngine $policyEngine,
+        PricingConfiguration $pricingConfiguration
+    ): View
     {
         Gate::authorize('viewAny', Sale::class);
 
@@ -157,6 +163,12 @@ class SaleController extends Controller
             'stockMinusPolicy' => $policyEngine->stockMinusPolicy(),
             'prescriptionPolicy' => $policyEngine->prescriptionPolicy(),
             'salesDiscountEnabled' => $policyEngine->bool('enable_sales_discount', true),
+            'pricingPolicyStatus' => [
+                'enabled' => $pricingConfiguration->version(now()->toImmutable())->enabled,
+                'approval_thresholds_configured' => $pricingConfiguration->approvalThresholds() !== [],
+                'maximum_discount_percent' => $pricingConfiguration->maximumDiscountPercent(),
+                'near_expiry_tiers_configured' => $pricingConfiguration->nearExpiryTiers() !== [],
+            ],
         ]);
     }
 
@@ -581,6 +593,14 @@ class SaleController extends Controller
             $productType = $medicine->product_type ?? ProductType::Medicine;
             $prescriptionRequired = $productType === ProductType::Medicine
                 && ((bool) $medicine->group?->requires_prescription || (bool) $medicine->requires_prescription);
+            $customerPriceRules = $customerTypes
+                ->mapWithKeys(fn (CustomerType $type): array => [
+                    (string) $type->id => $this->customerPriceRule($medicine, $type, $pricingEngine),
+                ])
+                ->all();
+            $customerPrices = collect($customerPriceRules)
+                ->mapWithKeys(fn (array $rule, string|int $id): array => [(string) $id => $rule['final_price']])
+                ->all();
 
             return [
                 'id' => $medicine->id,
@@ -603,16 +623,8 @@ class SaleController extends Controller
                 'unit_name' => $medicine->sellingUnit?->name ?? $medicine->unit?->name,
                 'unit_symbol' => $medicine->sellingUnit?->symbol ?? $medicine->unit?->symbol,
                 'price' => (float) $medicine->selling_price,
-                'customer_prices' => $customerTypes
-                    ->mapWithKeys(fn (CustomerType $type): array => [
-                        (string) $type->id => $pricingEngine->sellingPriceFor($medicine, (int) $type->id),
-                    ])
-                    ->all(),
-                'customer_price_rules' => $customerTypes
-                    ->mapWithKeys(fn (CustomerType $type): array => [
-                        (string) $type->id => $this->customerPriceRule($medicine, $type, $pricingEngine),
-                    ])
-                    ->all(),
+                'customer_prices' => $customerPrices,
+                'customer_price_rules' => $customerPriceRules,
                 'tax_percent' => $this->taxEngine->salesTaxPercentFor($medicine),
                 'tax_mode' => $this->taxEngine->salesTaxModeFor($medicine),
                 'tax_class' => $medicine->tax_class?->value,
@@ -641,7 +653,7 @@ class SaleController extends Controller
     private function customerPriceRule(Medicine $medicine, CustomerType $customerType, PricingEngine $pricingEngine): array
     {
         $basePrice = (float) $medicine->selling_price;
-        $finalPrice = $pricingEngine->sellingPriceFor($medicine, (int) $customerType->id);
+        $finalPrice = $pricingEngine->sellingPriceFor($medicine, $customerType);
         $activePrice = $medicine->prices
             ->where('customer_type_id', $customerType->id)
             ->where('is_active', true)

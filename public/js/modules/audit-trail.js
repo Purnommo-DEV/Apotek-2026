@@ -52,8 +52,8 @@
             columns: [
                 { data: 'created_at_label', name: 'created_at' },
                 { data: 'user_name', name: 'user.name', orderable: false },
-                { data: 'event', name: 'event' },
-                { data: 'action', name: 'action' },
+                { data: 'event_label', name: 'event' },
+                { data: 'action_label', name: 'action' },
                 { data: 'module', name: 'module', defaultContent: '-' },
                 { data: 'auditable_label', name: 'auditable_label', orderable: false },
                 { data: 'changes_count', name: 'changes_count', orderable: false, searchable: false },

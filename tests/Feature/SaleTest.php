@@ -11,19 +11,23 @@ use App\Enums\TaxClass;
 use App\Models\ApprovalRequest;
 use App\Models\Branch;
 use App\Models\CashSession;
+use App\Models\CustomerType;
 use App\Models\Medicine;
 use App\Models\MedicineStock;
 use App\Models\MedicineUnit;
 use App\Models\MedicineUnitConversion;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\ProductPrice;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\Foundation\PricingEngine;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SaleTest extends TestCase
@@ -70,10 +74,46 @@ class SaleTest extends TestCase
             ->assertSee('Informasi Operasional')
             ->assertSee('Produk Hampir Habis')
             ->assertSee('Pantauan Kedaluwarsa')
+            ->assertSee('data-pricing-approval-warning', false)
+            ->assertSee('Ambang persetujuan diskon belum dikonfigurasi')
             ->assertSee('Jumlah / Total Qty')
             ->assertDontSee('id="pos-transaction-history" open', false)
             ->assertDontSee('data-page-intro', false)
             ->assertDontSee('data-sale-modal', false);
+    }
+
+    public function test_preloaded_customer_price_context_does_not_repeat_database_queries(): void
+    {
+        $customerType = CustomerType::query()->create([
+            'code' => 'UAT-PRELOADED',
+            'name' => 'UAT Preloaded',
+            'default_discount_percent' => 5,
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+        $medicine = Medicine::factory()->create(['selling_price' => 10000]);
+        ProductPrice::query()->create([
+            'medicine_id' => $medicine->id,
+            'customer_type_id' => $customerType->id,
+            'price' => 8000,
+            'discount_percent' => 0,
+            'is_active' => true,
+        ]);
+        $medicine->load('prices');
+        $pricingEngine = app(PricingEngine::class);
+
+        $this->assertSame(8000.0, $pricingEngine->sellingPriceFor($medicine, $customerType));
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $this->assertSame(8000.0, $pricingEngine->sellingPriceFor($medicine, $customerType));
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertCount(0, $queries);
     }
 
     public function test_sale_can_be_created_and_reduces_stock_with_stock_movement(): void

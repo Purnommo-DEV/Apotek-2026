@@ -55,26 +55,35 @@ class PricingEngine
         };
     }
 
-    public function sellingPriceFor(Medicine $medicine, ?int $customerTypeId = null): float
+    public function sellingPriceFor(Medicine $medicine, CustomerType|int|null $customerType = null): float
     {
         $basePrice = (float) $medicine->selling_price;
+        $customerTypeId = $customerType instanceof CustomerType
+            ? (int) $customerType->id
+            : $customerType;
 
         if ($customerTypeId === null || ! $this->policyEngine->bool('enable_customer_type', true)) {
             return $basePrice;
         }
 
-        $price = ProductPrice::query()
-            ->where('medicine_id', $medicine->id)
-            ->where('customer_type_id', $customerTypeId)
-            ->where('is_active', true)
-            ->first();
+        $price = $medicine->relationLoaded('prices')
+            ? $medicine->prices
+                ->first(fn (ProductPrice $candidate): bool => (int) $candidate->customer_type_id === $customerTypeId
+                    && (bool) $candidate->is_active)
+            : ProductPrice::query()
+                ->where('medicine_id', $medicine->id)
+                ->where('customer_type_id', $customerTypeId)
+                ->where('is_active', true)
+                ->first();
 
         if ($price?->price !== null) {
             return (float) $price->price;
         }
 
-        $customerType = CustomerType::query()->whereKey($customerTypeId)->where('is_active', true)->first();
-        $discount = (float) ($price?->discount_percent ?? $customerType?->default_discount_percent ?? 0);
+        $resolvedCustomerType = $customerType instanceof CustomerType
+            ? $customerType
+            : CustomerType::query()->whereKey($customerTypeId)->where('is_active', true)->first();
+        $discount = (float) ($price?->discount_percent ?? $resolvedCustomerType?->default_discount_percent ?? 0);
 
         return max(round($basePrice - ($basePrice * $discount / 100), 2), 0);
     }

@@ -54,6 +54,7 @@ $result = [
     'scenario' => $scenario,
     'success' => 0,
     'controlled' => 0,
+    'controlled_errors' => [],
     'unhandled' => [],
     'result_ids' => [],
     'numbers' => [],
@@ -163,6 +164,10 @@ for ($iteration = 0; $iteration < $iterations; $iteration++) {
         }
     } catch (ValidationException $exception) {
         $result['controlled']++;
+        $result['controlled_errors'][] = [
+            'iteration' => $iteration,
+            'errors' => $exception->errors(),
+        ];
     } catch (Throwable $exception) {
         $result['unhandled'][] = [
             'iteration' => $iteration,

@@ -167,6 +167,9 @@ function summarizePhase(string $name, array $workers, float $durationSeconds): a
     $latencies = collect($workers)->flatMap(fn (array $worker): array => $worker['latencies_ms'] ?? [])->sort()->values();
     $resultIds = collect($workers)->flatMap(fn (array $worker): array => $worker['result_ids'] ?? [])->filter(fn (mixed $id): bool => $id !== null)->values();
     $numbers = collect($workers)->flatMap(fn (array $worker): array => $worker['numbers'] ?? [])->values();
+    $controlledErrors = collect($workers)
+        ->flatMap(fn (array $worker): array => $worker['controlled_errors'] ?? [])
+        ->values();
     $unhandled = collect($workers)->flatMap(fn (array $worker): array => $worker['unhandled'] ?? [])->values();
     $percentile = static function (float $value) use ($latencies): float {
         if ($latencies->isEmpty()) {
@@ -183,6 +186,7 @@ function summarizePhase(string $name, array $workers, float $durationSeconds): a
         'attempts' => collect($workers)->sum(fn (array $worker): int => (int) ($worker['success'] ?? 0) + (int) ($worker['controlled'] ?? 0) + count($worker['unhandled'] ?? [])),
         'success' => collect($workers)->sum('success'),
         'controlled' => collect($workers)->sum('controlled'),
+        'controlled_errors' => $controlledErrors->all(),
         'unhandled_count' => $unhandled->count(),
         'unhandled' => $unhandled->all(),
         'unique_result_ids' => $resultIds->unique()->count(),

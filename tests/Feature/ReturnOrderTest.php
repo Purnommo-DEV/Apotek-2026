@@ -47,6 +47,63 @@ class ReturnOrderTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('returns.index'))
             ->assertForbidden();
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('returns.source-items', [
+                'type' => ReturnOrderType::Sale->value,
+                'reference_id' => 1,
+            ]))
+            ->assertForbidden();
+    }
+
+    public function test_return_source_items_are_loaded_on_demand_for_the_selected_sale(): void
+    {
+        $actor = $this->superAdmin();
+        $refs = $this->references();
+        $stock = MedicineStock::factory()->create([
+            'branch_id' => $refs['branch']->id,
+            'medicine_id' => $refs['medicine']->id,
+            'batch_number' => 'RET-LAZY-001',
+            'quantity' => 8,
+        ]);
+        $sale = Sale::factory()->create([
+            'branch_id' => $refs['branch']->id,
+            'patient_id' => $refs['patient']->id,
+            'sale_number' => 'SALE-RETURN-LAZY-001',
+            'status' => SaleStatus::Paid,
+        ]);
+        $item = SaleItem::factory()->create([
+            'sale_id' => $sale->id,
+            'medicine_id' => $refs['medicine']->id,
+            'medicine_stock_id' => $stock->id,
+            'batch_number' => 'RET-LAZY-001',
+            'quantity' => 3,
+            'unit_price' => 12500,
+            'line_total' => 37500,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('returns.index'))
+            ->assertOk()
+            ->assertViewHas('saleItems', fn ($items): bool => $items->isEmpty())
+            ->assertViewHas('purchaseItems', fn ($items): bool => $items->isEmpty())
+            ->assertSee('sourceItemsUrl', false)
+            ->assertDontSee('RET-LAZY-001');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->getJson(route('returns.source-items', [
+                'type' => ReturnOrderType::Sale->value,
+                'reference_id' => $sale->id,
+            ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.id', $item->id)
+            ->assertJsonPath('data.items.0.reference_id', $sale->id)
+            ->assertJsonPath('data.items.0.batch_number', 'RET-LAZY-001')
+            ->assertJsonPath('data.items.0.max_return_quantity', 3);
     }
 
     public function test_recently_recorded_historical_sales_remain_available_for_customer_return(): void
@@ -401,7 +458,7 @@ class ReturnOrderTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('data.status', ReturnOrderStatus::WaitingOwnerApproval->value)
-            ->assertJsonPath('data.current_approver', 'Owner');
+            ->assertJsonPath('data.current_approver', 'Pemilik');
 
         $this->assertDatabaseHas('approval_requests', [
             'approvable_type' => ReturnOrder::class,

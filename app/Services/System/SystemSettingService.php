@@ -87,6 +87,9 @@ class SystemSettingService
             'enable_reserved_stock' => ['group' => 'inventory', 'label' => 'Reserved Stock', 'type' => 'boolean', 'default' => true, 'sort' => 80],
             'expired_warning_days' => ['group' => 'inventory', 'label' => 'Peringatan Expired (hari)', 'type' => 'number', 'default' => '90', 'sort' => 90],
             'critical_stock_percent' => ['group' => 'inventory', 'label' => 'Critical Stock (%)', 'type' => 'number', 'default' => '25', 'sort' => 100],
+            'batch_lifecycle_enabled' => ['group' => 'inventory', 'label' => 'Enterprise Batch Lifecycle Aktif', 'type' => 'boolean', 'default' => true, 'sort' => 110],
+            'batch_lifecycle_version' => ['group' => 'inventory', 'label' => 'Versi Batch Lifecycle', 'type' => 'text', 'default' => '4.0.0', 'sort' => 120],
+            'batch_lifecycle_effective_from' => ['group' => 'inventory', 'label' => 'Batch Lifecycle Berlaku Mulai', 'type' => 'text', 'default' => '2026-07-17 00:00:00', 'sort' => 130],
 
             'auto_generate_product_code' => ['group' => 'product_policy', 'label' => 'Auto Generate Kode Produk', 'type' => 'boolean', 'default' => true, 'sort' => 10],
             'enable_internal_barcode' => ['group' => 'product_policy', 'label' => 'Barcode Internal', 'type' => 'boolean', 'default' => true, 'sort' => 20],
@@ -127,6 +130,24 @@ class SystemSettingService
             'default_margin_produk_lainnya' => ['group' => 'pricing_policy', 'label' => 'Margin Produk Lainnya (%)', 'type' => 'number', 'default' => '25', 'sort' => 43],
             'price_rounding_policy' => ['group' => 'pricing_policy', 'label' => 'Policy Pembulatan Harga', 'type' => 'select', 'default' => 'nearest_100', 'options' => ['none', 'nearest_50', 'nearest_100', 'nearest_500', 'nearest_1000'], 'sort' => 60],
             'price_rounding_method' => ['group' => 'pricing_policy', 'label' => 'Metode Pembulatan Harga', 'type' => 'select', 'default' => 'math', 'options' => ['up', 'down', 'math'], 'sort' => 70],
+            'dynamic_pricing_enabled' => ['group' => 'pricing_policy', 'label' => 'Dynamic Pricing Aktif', 'type' => 'boolean', 'default' => true, 'sort' => 100],
+            'dynamic_pricing_mode' => ['group' => 'pricing_policy', 'label' => 'Mode Dynamic Pricing', 'type' => 'select', 'default' => 'authority', 'options' => ['shadow', 'authority'], 'sort' => 110],
+            'dynamic_pricing_version' => ['group' => 'pricing_policy', 'label' => 'Versi Dynamic Pricing', 'type' => 'text', 'default' => '3.0.0', 'sort' => 120],
+            'dynamic_pricing_effective_from' => ['group' => 'pricing_policy', 'label' => 'Dynamic Pricing Berlaku Mulai', 'type' => 'text', 'default' => '2026-07-17 00:00:00', 'sort' => 130],
+            'dynamic_pricing_effective_to' => ['group' => 'pricing_policy', 'label' => 'Dynamic Pricing Berlaku Sampai', 'type' => 'text', 'default' => null, 'sort' => 140],
+            'dynamic_pricing_priority' => ['group' => 'pricing_policy', 'label' => 'Prioritas Strategi Dynamic Pricing (JSON)', 'type' => 'textarea', 'default' => '["standard","supplier_agreement","campaign","clearance","bundle","near_expired","member","manual_discount","promotion","future_extension"]', 'sort' => 150],
+            'dynamic_pricing_near_expiry_tiers' => ['group' => 'pricing_policy', 'label' => 'Tier Harga Near Expired (JSON)', 'type' => 'textarea', 'default' => '[]', 'sort' => 160],
+            'dynamic_pricing_batch_rules' => ['group' => 'pricing_policy', 'label' => 'Aturan Harga per Batch (JSON)', 'type' => 'textarea', 'default' => '[]', 'sort' => 170],
+            'dynamic_pricing_min_margin_percent' => ['group' => 'pricing_policy', 'label' => 'Margin Minimum Dynamic Pricing (%)', 'type' => 'number', 'default' => '0', 'sort' => 180],
+            'dynamic_pricing_minimum_unit_price' => ['group' => 'pricing_policy', 'label' => 'Harga Jual Minimum', 'type' => 'number', 'default' => '0', 'sort' => 190],
+            'dynamic_pricing_max_discount_percent' => ['group' => 'pricing_policy', 'label' => 'Diskon Maksimum Dynamic Pricing (%)', 'type' => 'number', 'default' => '100', 'sort' => 200],
+            'dynamic_pricing_guardrail_action' => ['group' => 'pricing_policy', 'label' => 'Aksi Pelanggaran Guardrail', 'type' => 'select', 'default' => 'approval', 'options' => ['approval', 'deny'], 'sort' => 210],
+            'dynamic_pricing_approval_thresholds' => ['group' => 'pricing_policy', 'label' => 'Threshold Approval Harga (JSON)', 'type' => 'textarea', 'default' => '[]', 'sort' => 220],
+            'dynamic_pricing_member_enabled' => ['group' => 'pricing_policy', 'label' => 'Strategi Harga Member', 'type' => 'boolean', 'default' => false, 'sort' => 230],
+            'dynamic_pricing_supplier_agreement_enabled' => ['group' => 'pricing_policy', 'label' => 'Strategi Supplier Agreement', 'type' => 'boolean', 'default' => false, 'sort' => 240],
+            'dynamic_pricing_campaign_enabled' => ['group' => 'pricing_policy', 'label' => 'Strategi Campaign', 'type' => 'boolean', 'default' => false, 'sort' => 250],
+            'dynamic_pricing_clearance_enabled' => ['group' => 'pricing_policy', 'label' => 'Strategi Clearance', 'type' => 'boolean', 'default' => false, 'sort' => 260],
+            'dynamic_pricing_bundle_enabled' => ['group' => 'pricing_policy', 'label' => 'Strategi Bundle', 'type' => 'boolean', 'default' => false, 'sort' => 270],
 
             'enable_multi_payment' => ['group' => 'sales_policy', 'label' => 'Multi Payment', 'type' => 'boolean', 'default' => true, 'sort' => 10],
             'enable_split_payment' => ['group' => 'sales_policy', 'label' => 'Split Payment', 'type' => 'boolean', 'default' => true, 'sort' => 20],
@@ -145,8 +166,8 @@ class SystemSettingService
             'customer_return_requires_box' => ['group' => 'customer_return_policy', 'label' => 'Wajib Kotak', 'type' => 'boolean', 'default' => true, 'sort' => 70],
             'customer_return_requires_accessories' => ['group' => 'customer_return_policy', 'label' => 'Wajib Seluruh Komponen', 'type' => 'boolean', 'default' => true, 'sort' => 80],
             'customer_return_requires_pharmacist' => ['group' => 'customer_return_policy', 'label' => 'Wajib Approval Apoteker', 'type' => 'boolean', 'default' => true, 'sort' => 90],
-            'customer_return_requires_owner' => ['group' => 'customer_return_policy', 'label' => 'Wajib Approval Owner', 'type' => 'boolean', 'default' => true, 'sort' => 100],
-            'customer_return_owner_threshold' => ['group' => 'customer_return_policy', 'label' => 'Threshold Approval Owner', 'type' => 'number', 'default' => '1000000', 'sort' => 110],
+            'customer_return_requires_owner' => ['group' => 'customer_return_policy', 'label' => 'Wajib Persetujuan Pemilik', 'type' => 'boolean', 'default' => true, 'sort' => 100],
+            'customer_return_owner_threshold' => ['group' => 'customer_return_policy', 'label' => 'Batas Persetujuan Pemilik', 'type' => 'number', 'default' => '1000000', 'sort' => 110],
 
             'dashboard_show_stock_alert' => ['group' => 'dashboard_policy', 'label' => 'Widget Stock Alert', 'type' => 'boolean', 'default' => true, 'sort' => 10],
             'dashboard_show_expired_alert' => ['group' => 'dashboard_policy', 'label' => 'Widget Expired', 'type' => 'boolean', 'default' => true, 'sort' => 20],
@@ -171,8 +192,8 @@ class SystemSettingService
             'print_preview_before_print' => ['group' => 'print', 'label' => 'Preview Sebelum Print', 'type' => 'boolean', 'default' => true, 'sort' => 50],
             'receipt_margin_mm' => ['group' => 'print', 'label' => 'Margin Print (mm)', 'type' => 'number', 'default' => '4', 'sort' => 55],
             'receipt_copy_count' => ['group' => 'print', 'label' => 'Jumlah Copy', 'type' => 'number', 'default' => '1', 'sort' => 60],
-            'receipt_show_qr' => ['group' => 'print', 'label' => 'Tampilkan QR Invoice', 'type' => 'boolean', 'default' => true, 'sort' => 65],
-            'receipt_show_barcode' => ['group' => 'print', 'label' => 'Tampilkan Barcode Invoice', 'type' => 'boolean', 'default' => true, 'sort' => 70],
+            'receipt_show_qr' => ['group' => 'print', 'label' => 'Tampilkan QR Faktur', 'type' => 'boolean', 'default' => true, 'sort' => 65],
+            'receipt_show_barcode' => ['group' => 'print', 'label' => 'Tampilkan Barcode Faktur', 'type' => 'boolean', 'default' => true, 'sort' => 70],
             'network_printer_host' => ['group' => 'print', 'label' => 'Host Printer Jaringan', 'type' => 'text', 'default' => null, 'sort' => 75],
             'label_width_mm' => ['group' => 'print', 'label' => 'Lebar Label Produk (mm)', 'type' => 'number', 'default' => '50', 'sort' => 80],
             'label_height_mm' => ['group' => 'print', 'label' => 'Tinggi Label Produk (mm)', 'type' => 'number', 'default' => '30', 'sort' => 85],
@@ -388,7 +409,17 @@ class SystemSettingService
 
     public function seedDefaults(): void
     {
-        foreach ($this->definitions() as $key => $definition) {
+        $definitions = $this->definitions();
+        $existingKeys = SystemSetting::query()
+            ->whereIn('key', array_keys($definitions))
+            ->pluck('key')
+            ->flip();
+
+        foreach ($definitions as $key => $definition) {
+            if ($existingKeys->has($key)) {
+                continue;
+            }
+
             SystemSetting::query()->firstOrCreate([
                 'key' => $key,
             ], [

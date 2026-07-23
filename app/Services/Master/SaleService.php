@@ -4,6 +4,9 @@ namespace App\Services\Master;
 
 use App\Enums\CashSessionStatus;
 use App\Enums\MedicineStatus;
+use App\Enums\PolicyDecisionState;
+use App\Enums\PolicyEvaluationMode;
+use App\Enums\PolicyEvaluationResult;
 use App\Enums\PrescriptionStatus;
 use App\Enums\ProductType;
 use App\Enums\ReturnOrderStatus;
@@ -25,9 +28,13 @@ use App\Services\Foundation\FinancialRecordingService;
 use App\Services\Foundation\IdempotencyService;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Foundation\PolicyEngine;
-use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\ProductUnitConversionService;
 use App\Services\Foundation\TaxEngine;
+use App\Services\Policy\Contracts\PolicyDecision;
+use App\Services\Policy\PolicyDecisionGateway;
+use App\Services\Policy\PolicyEvaluationRequestFactory;
+use App\Services\Policy\Pricing\PricingSnapshotStore;
+use App\Support\Audit\EnterpriseActorContext;
 use App\Support\TransactionRetry;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -41,14 +48,17 @@ class SaleService
     public function __construct(
         private readonly DocumentNumberService $documentNumberService,
         private readonly ProductUnitConversionService $unitConversionService,
-        private readonly PricingEngine $pricingEngine,
         private readonly InventoryEngine $inventoryEngine,
         private readonly PolicyEngine $policyEngine,
         private readonly TaxEngine $taxEngine,
         private readonly ApprovalEngine $approvalEngine,
         private readonly FinancialRecordingService $financialRecordingService,
         private readonly IdempotencyService $idempotencyService,
-        private readonly TransactionRetry $transactionRetry
+        private readonly TransactionRetry $transactionRetry,
+        private readonly PolicyEvaluationRequestFactory $policyRequestFactory,
+        private readonly PolicyDecisionGateway $policyDecisionGateway,
+        private readonly PricingSnapshotStore $pricingSnapshotStore,
+        private readonly EnterpriseActorContext $actorContext
     ) {}
 
     /**
@@ -101,6 +111,17 @@ class SaleService
      */
     public function create(array $data, User $actor): Sale
     {
+        return $this->actorContext->runAsUser(
+            $actor,
+            fn (): Sale => $this->createWithinActorContext($data, $actor)
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createWithinActorContext(array $data, User $actor): Sale
+    {
         $approvalContext = (bool) ($data['_approval_context'] ?? false);
         $this->authorizeSaleMutation($actor, $data['branch_id'] ?? null, $approvalContext);
 
@@ -119,6 +140,14 @@ class SaleService
                 $prescription = $this->prescription($data['prescription_id'] ?? null, $branchId, $data['patient_id'] ?? null);
                 $patientId = $data['patient_id'] ?? $prescription?->patient_id;
                 $customerTypeId = $data['customer_type_id'] ?? null;
+                $policyPayload = $data;
+                $policyPayload['patient_id'] = $patientId;
+                $policyDecision = $this->evaluateSalePolicy(
+                    $policyPayload,
+                    $actor,
+                    PolicyEvaluationMode::Commit
+                );
+                $this->assertPolicyDecisionExecutable($policyDecision);
 
                 $saleNumber = $this->documentNumberService->resolve(
                     'sale',
@@ -151,7 +180,14 @@ class SaleService
                     'notes' => $data['notes'] ?? null,
                 ]);
 
-                $totals = $this->createItems($sale, $branchId, $data['items'], $actor, $customerTypeId, $approvalContext);
+                $totals = $this->createItems(
+                    $sale,
+                    $branchId,
+                    $data['items'],
+                    $actor,
+                    $approvalContext,
+                    $policyDecision
+                );
                 $promotionResult = app(PromotionService::class)->discountForSaleItems(
                     $data['promotion_id'] ?? null,
                     $branchId,
@@ -159,6 +195,7 @@ class SaleService
                     $totals['grand_total']
                 );
                 $promoDiscount = $promotionResult['discount'];
+                $this->assertPromotionDecisionMatches($policyDecision, $promoDiscount);
                 $totals['discount_total'] = round($totals['discount_total'] + $promoDiscount, 2);
                 $rawGrandTotal = max(round($totals['grand_total'] - $promoDiscount, 2), 0);
                 $totals['grand_total'] = $this->roundTransactionTotal($rawGrandTotal);
@@ -218,6 +255,8 @@ class SaleService
                 $this->increaseExpectedCash($cashSession, $this->cashExpectedAmount($paymentMethod, $paymentRows, $totals['grand_total'], $paidAmount));
                 app(LoyaltyPointService::class)->earnFromSale($sale->refresh(), $actor);
                 $this->financialRecordingService->recordSalePaid($sale->refresh(), $actor);
+                $this->assertFinancialDecisionMatches($policyDecision, $sale->refresh());
+                $this->pricingSnapshotStore->commit($sale->refresh(), $policyDecision, $actor);
 
                 return $sale->load(['branch', 'patient', 'customerType', 'prescription', 'promotion', 'cashSession', 'cashier', 'voider', 'payments', 'items.medicine.unit', 'items.unit', 'items.stock']);
             },
@@ -231,6 +270,17 @@ class SaleService
      * @param  array<string, mixed>  $data
      */
     public function requestApprovalIfNeeded(array $data, User $actor): ?ApprovalRequest
+    {
+        return $this->actorContext->runAsUser(
+            $actor,
+            fn (): ?ApprovalRequest => $this->requestApprovalWithinActorContext($data, $actor)
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function requestApprovalWithinActorContext(array $data, User $actor): ?ApprovalRequest
     {
         $this->authorizeSaleMutation($actor, $data['branch_id'] ?? null);
         $this->validateTransactionType($data);
@@ -273,10 +323,38 @@ class SaleService
             }
         }
 
+        $decision = $this->evaluateSalePolicy($data, $actor, PolicyEvaluationMode::Preview);
+        if ($decision->outcome === PolicyEvaluationResult::Denied && $this->hasPricingDenial($decision)) {
+            $this->throwPricingDecisionFailure($decision);
+        }
+
+        if ($decision->outcome === PolicyEvaluationResult::RequiresApproval) {
+            $module = (string) ($decision->approvalDecision['module'] ?? 'sales');
+            $action = (string) ($decision->approvalDecision['action'] ?? 'large-discount');
+
+            return $this->approvalEngine->request(
+                $module,
+                $action,
+                $actor,
+                null,
+                $data,
+                'Transaksi membutuhkan approval Dynamic Pricing: '.
+                    implode(', ', $decision->explanation['reason_codes'] ?? [])
+            );
+        }
+
         return null;
     }
 
     public function approveSaleRequest(ApprovalRequest $approvalRequest, User $actor, ?string $notes = null): Sale
+    {
+        return $this->actorContext->runAsUser(
+            $actor,
+            fn (): Sale => $this->approveSaleRequestWithinActorContext($approvalRequest, $actor, $notes)
+        );
+    }
+
+    private function approveSaleRequestWithinActorContext(ApprovalRequest $approvalRequest, User $actor, ?string $notes): Sale
     {
         if (! $approvalRequest->isAccessibleTo($actor)) {
             throw new AuthorizationException('Approval penjualan berada di luar cabang yang dapat diakses.');
@@ -284,6 +362,7 @@ class SaleService
 
         if (! in_array([$approvalRequest->module, $approvalRequest->action], [
             ['sales', 'prescription-product'],
+            ['sales', 'large-discount'],
             ['inventory', 'stock-minus'],
         ], true)) {
             throw ValidationException::withMessages([
@@ -297,9 +376,11 @@ class SaleService
             ]);
         }
 
-        $canApprove = $approvalRequest->module === 'sales'
-            ? $this->canApprovePrescriptionProduct($actor)
-            : $this->canApproveStockMinus($actor);
+        $canApprove = match ([$approvalRequest->module, $approvalRequest->action]) {
+            ['sales', 'large-discount'] => $this->canApproveDynamicPricing($actor),
+            ['sales', 'prescription-product'] => $this->canApprovePrescriptionProduct($actor),
+            default => $this->canApproveStockMinus($actor),
+        };
 
         if (! $canApprove) {
             throw ValidationException::withMessages([
@@ -317,6 +398,8 @@ class SaleService
 
             $payload = (array) $approvalRequest->payload;
             $payload['_approval_context'] = true;
+            $payload['_approval_module'] = $approvalRequest->module;
+            $payload['_approval_action'] = $approvalRequest->action;
 
             $sale = $this->create($payload, $actor);
 
@@ -335,6 +418,17 @@ class SaleService
      * @param  array<string, mixed>  $data
      */
     public function void(Sale $sale, array $data, User $actor): Sale
+    {
+        return $this->actorContext->runAsUser(
+            $actor,
+            fn (): Sale => $this->voidWithinActorContext($sale, $data, $actor)
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function voidWithinActorContext(Sale $sale, array $data, User $actor): Sale
     {
         $actor->authorizeBranch($sale->branch_id);
 
@@ -497,14 +591,21 @@ class SaleService
      * @param  array<int, array<string, mixed>>  $items
      * @return array{subtotal: float, discount_total: float, tax_total: float, grand_total: float}
      */
-    private function createItems(Sale $sale, int $branchId, array $items, User $actor, mixed $customerTypeId = null, bool $approvalContext = false): array
-    {
+    private function createItems(
+        Sale $sale,
+        int $branchId,
+        array $items,
+        User $actor,
+        bool $approvalContext,
+        PolicyDecision $policyDecision
+    ): array {
         $totals = [
             'subtotal' => 0.0,
             'discount_total' => 0.0,
             'tax_total' => 0.0,
             'grand_total' => 0.0,
         ];
+        $pricingQueues = $this->pricingQueues($policyDecision);
 
         foreach ($items as $index => $item) {
             $medicine = Medicine::query()->findOrFail($item['medicine_id']);
@@ -519,9 +620,8 @@ class SaleService
 
             $unit = $this->unitConversionService->toBase($medicine, $requestedQuantity, $item['unit_id'] ?? null, 'sale');
             $remaining = $unit['base_quantity'];
-            $unitPrice = round((float) ($item['unit_price'] ?? $this->pricingEngine->sellingPriceFor($medicine, $customerTypeId ? (int) $customerTypeId : null)), 2);
-            $discountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
-            $this->validateManualDiscountPolicy($discountPercent, $index);
+            $requestedDiscountPercent = round((float) ($item['discount_percent'] ?? 0), 2);
+            $this->validateManualDiscountPolicy($requestedDiscountPercent, $index);
 
             $sellingUnitId = $medicine->selling_unit_id ?? $medicine->base_unit_id ?? $medicine->medicine_unit_id;
             if (! $medicine->allow_fraction_sale && (int) ($unit['unit_id'] ?? 0) !== (int) $sellingUnitId) {
@@ -550,7 +650,17 @@ class SaleService
                 $available = (float) $stock->quantity;
                 $taken = min($available, $remaining);
                 $takenUnitQuantity = round($taken / max($unit['conversion_factor'], 0.000001), 2);
+                $pricingLine = $this->takePricingLine(
+                    $pricingQueues,
+                    'sale-line-'.$index,
+                    (int) $stock->id,
+                    (string) $stock->batch_number,
+                    $taken
+                );
+                $unitPrice = round((float) $pricingLine['unit_price'], 2);
+                $discountPercent = round((float) $pricingLine['discount_percent'], 2);
                 $line = $this->lineTotals($medicine, $takenUnitQuantity, $unitPrice, $discountPercent);
+                $this->assertPricingLineMatches($pricingLine, $line);
                 $sale->items()->create([
                     'medicine_id' => $medicine->id,
                     'unit_id' => $unit['unit_id'],
@@ -593,6 +703,13 @@ class SaleService
                     $this->throwStockShortage($medicine, (float) $unit['base_quantity'], (float) $unit['conversion_factor'], $index);
                 }
 
+                $pricingLine = $this->takePricingLine(
+                    $pricingQueues,
+                    'sale-line-'.$index,
+                    null,
+                    $this->inventoryEngine->stockMinusBatchNumber(),
+                    (float) $remaining
+                );
                 $line = $this->consumeStockMinus(
                     $sale,
                     $branchId,
@@ -602,9 +719,10 @@ class SaleService
                     (float) $remaining,
                     (float) $unit['conversion_factor'],
                     $unit['unit_id'],
-                    $unitPrice,
-                    $discountPercent
+                    round((float) $pricingLine['unit_price'], 2),
+                    round((float) $pricingLine['discount_percent'], 2)
                 );
+                $this->assertPricingLineMatches($pricingLine, $line);
 
                 $totals['subtotal'] += $line['subtotal'];
                 $totals['discount_total'] += $line['discount_amount'];
@@ -613,12 +731,180 @@ class SaleService
             }
         }
 
+        if (collect($pricingQueues)->contains(fn (array $queue): bool => $queue !== [])) {
+            throw ValidationException::withMessages([
+                'items' => 'Keputusan harga tidak lagi sesuai dengan alokasi stok. Silakan ulangi transaksi.',
+            ]);
+        }
+
         return [
             'subtotal' => round($totals['subtotal'], 2),
             'discount_total' => round($totals['discount_total'], 2),
             'tax_total' => round($totals['tax_total'], 2),
             'grand_total' => round($totals['grand_total'], 2),
         ];
+    }
+
+    /**
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function pricingQueues(PolicyDecision $decision): array
+    {
+        $queues = [];
+
+        foreach ($decision->pricingDecision['lines'] ?? [] as $line) {
+            $key = $this->pricingQueueKey(
+                (string) ($line['line_id'] ?? ''),
+                isset($line['medicine_stock_id']) ? (int) $line['medicine_stock_id'] : null,
+                isset($line['batch_number']) ? (string) $line['batch_number'] : null
+            );
+            $queues[$key][] = $line;
+        }
+
+        return $queues;
+    }
+
+    /**
+     * @param  array<string, list<array<string, mixed>>>  $queues
+     * @return array<string, mixed>
+     */
+    private function takePricingLine(
+        array &$queues,
+        string $lineId,
+        ?int $medicineStockId,
+        ?string $batchNumber,
+        float $baseQuantity
+    ): array {
+        $key = $this->pricingQueueKey($lineId, $medicineStockId, $batchNumber);
+        $line = isset($queues[$key]) ? array_shift($queues[$key]) : null;
+
+        if (! is_array($line)
+            || abs((float) ($line['base_quantity'] ?? 0) - $baseQuantity) > 0.009) {
+            throw ValidationException::withMessages([
+                'items' => 'Keputusan harga menjadi stale karena alokasi batch berubah. Silakan ulangi transaksi.',
+            ]);
+        }
+
+        return $line;
+    }
+
+    private function pricingQueueKey(string $lineId, ?int $medicineStockId, ?string $batchNumber): string
+    {
+        return implode('|', [
+            $lineId,
+            $medicineStockId ?? 'null',
+            mb_strtoupper(trim((string) $batchNumber)),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pricingLine
+     * @param  array<string, mixed>  $executedLine
+     */
+    private function assertPricingLineMatches(array $pricingLine, array $executedLine): void
+    {
+        foreach (['subtotal', 'discount_amount', 'tax_base', 'tax_percent', 'tax_amount', 'line_total'] as $field) {
+            if (abs((float) ($pricingLine[$field] ?? 0) - (float) ($executedLine[$field] ?? 0)) > 0.009) {
+                throw ValidationException::withMessages([
+                    'items' => "Hasil eksekusi harga berbeda pada {$field}. Transaksi dibatalkan untuk mencegah mismatch.",
+                ]);
+            }
+        }
+
+        if ((string) ($pricingLine['tax_mode'] ?? '') !== (string) ($executedLine['tax_mode'] ?? '')) {
+            throw ValidationException::withMessages([
+                'items' => 'Tax mode berubah setelah keputusan harga dibuat. Silakan ulangi transaksi.',
+            ]);
+        }
+    }
+
+    private function evaluateSalePolicy(
+        array $data,
+        User $actor,
+        PolicyEvaluationMode $mode
+    ): PolicyDecision {
+        return $this->policyDecisionGateway->evaluate(
+            $this->policyRequestFactory->fromSaleData($data, $actor, $mode)
+        );
+    }
+
+    private function assertPolicyDecisionExecutable(PolicyDecision $decision): void
+    {
+        if ($decision->outcome === PolicyEvaluationResult::Denied) {
+            if ($this->hasPricingDenial($decision)) {
+                $this->throwPricingDecisionFailure($decision);
+            }
+
+            return;
+        }
+
+        if ($decision->outcome === PolicyEvaluationResult::RequiresApproval) {
+            if ($this->hasPricingApproval($decision)) {
+                throw ValidationException::withMessages([
+                    'approval_request' => 'Transaksi memerlukan approval sebelum harga dapat dieksekusi.',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($decision->state !== PolicyDecisionState::Committable) {
+            throw ValidationException::withMessages([
+                'items' => 'Keputusan policy tidak committable. Silakan ulangi transaksi.',
+            ]);
+        }
+    }
+
+    private function throwPricingDecisionFailure(PolicyDecision $decision): never
+    {
+        $reasonCodes = $decision->explanation['reason_codes'] ?? [];
+        $message = $reasonCodes === []
+            ? 'Transaksi ditolak oleh Enterprise Policy.'
+            : 'Transaksi ditolak oleh Enterprise Policy: '.implode(', ', $reasonCodes).'.';
+
+        throw ValidationException::withMessages(['items' => $message]);
+    }
+
+    private function hasPricingDenial(PolicyDecision $decision): bool
+    {
+        return collect($decision->restrictions)
+            ->contains(fn (array $restriction): bool => ($restriction['code'] ?? null) === 'PRICING.GUARDRAIL_DENIED');
+    }
+
+    private function hasPricingApproval(PolicyDecision $decision): bool
+    {
+        return collect($decision->restrictions)
+            ->contains(fn (array $restriction): bool => ($restriction['code'] ?? null) === 'APPROVAL.PRICING_REQUIRED');
+    }
+
+    private function assertPromotionDecisionMatches(PolicyDecision $decision, float $executedDiscount): void
+    {
+        $decidedDiscount = round((float) ($decision->pricingDecision['promotion']['discount'] ?? 0), 2);
+
+        if (abs($decidedDiscount - round($executedDiscount, 2)) > 0.009) {
+            throw ValidationException::withMessages([
+                'promotion_id' => 'Keputusan promo berubah saat transaksi dieksekusi. Silakan ulangi transaksi.',
+            ]);
+        }
+    }
+
+    private function assertFinancialDecisionMatches(PolicyDecision $decision, Sale $sale): void
+    {
+        $expected = $decision->financialDecision;
+        $actual = [
+            'subtotal' => (float) $sale->subtotal,
+            'discount_total' => (float) $sale->discount_total,
+            'tax_total' => (float) $sale->tax_total,
+            'grand_total' => (float) $sale->grand_total,
+        ];
+
+        foreach ($actual as $field => $value) {
+            if (abs((float) ($expected[$field] ?? 0) - $value) > 0.009) {
+                throw ValidationException::withMessages([
+                    'items' => "Financial basis berbeda pada {$field}. Transaksi dibatalkan.",
+                ]);
+            }
+        }
     }
 
     private function roundTransactionTotal(float $amount): float
@@ -768,6 +1054,12 @@ class SaleService
     {
         return $actor->hasPermission('stocks.approve')
             || $this->approvalEngine->canApprove($actor, 'inventory', 'stock-minus');
+    }
+
+    private function canApproveDynamicPricing(User $actor): bool
+    {
+        return $actor->hasPermission('sales.approve')
+            || $this->approvalEngine->canApprove($actor, 'sales', 'large-discount');
     }
 
     private function validateStockPolicy(int $branchId, Medicine $medicine, float $requestedBaseQuantity, float $conversionFactor, User $actor, bool $approvalContext, int $index): void

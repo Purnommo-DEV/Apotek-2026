@@ -4,6 +4,7 @@ namespace App\Services\Foundation;
 
 use App\Models\TransactionIdempotency;
 use App\Models\User;
+use App\Services\Master\AuditTrailService;
 use App\Support\TransactionRetry;
 use BackedEnum;
 use Closure;
@@ -16,7 +17,10 @@ use Stringable;
 
 class IdempotencyService
 {
-    public function __construct(private readonly TransactionRetry $transactionRetry) {}
+    public function __construct(
+        private readonly TransactionRetry $transactionRetry,
+        private readonly AuditTrailService $auditTrailService
+    ) {}
 
     /**
      * @param  array<string, mixed>  $payload
@@ -73,7 +77,25 @@ class IdempotencyService
             }
 
             if ($inserted === 0) {
-                return $this->resolveCompletedResult($registry);
+                $result = $this->resolveCompletedResult($registry);
+                $this->auditTrailService->record(
+                    'transaction.idempotency_replayed',
+                    'replayed',
+                    (int) $actor->id,
+                    str($scope)->before(':')->replace('_', '-')->plural()->toString(),
+                    $result,
+                    null,
+                    [
+                        'scope' => $scope,
+                        'idempotency_key' => $idempotencyKey,
+                        'request_hash' => $requestHash,
+                        'original_result_type' => $registry->result_type,
+                        'original_result_id' => $registry->result_id,
+                    ],
+                    'Idempotent transaction replay returned the original result without duplicate side effects.'
+                );
+
+                return $result;
             }
 
             $result = $callback();

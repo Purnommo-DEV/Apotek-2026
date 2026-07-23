@@ -623,7 +623,7 @@
             '</tr>';
         });
 
-        $('[data-purchase-detail-return-history]').html(rows.join('') || '<tr><td colspan="8" class="px-3 py-3 text-gray-500">Belum ada supplier return.</td></tr>');
+        $('[data-purchase-detail-return-history]').html(rows.join('') || '<tr><td colspan="8" class="px-3 py-3 text-gray-500">Belum ada retur supplier.</td></tr>');
     }
 
     function reconciliationStatusClass(status) {
@@ -1375,7 +1375,7 @@
 
         window.Swal.fire({
             title: 'Catat hasil review rekonsiliasi?',
-            html: '<div class="space-y-2 text-left text-sm"><p>Snapshot perbandingan Purchase Order, Goods Receiving, Supplier Return, dan Invoice Supplier akan dicatat ke Audit Trail.</p><p class="font-semibold text-slate-800">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Tidak mengubah qty, stok, invoice, atau pembayaran.</li><li>Status hasil matching saat ini disimpan sebagai bukti review.</li><li>Review dapat dicatat lagi bila data sumber berubah.</li></ul></div>',
+            html: '<div class="space-y-2 text-left text-sm"><p>Snapshot perbandingan Purchase Order, Goods Receiving, Retur Supplier, dan Invoice Supplier akan dicatat ke Audit Trail.</p><p class="font-semibold text-slate-800">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Tidak mengubah qty, stok, invoice, atau pembayaran.</li><li>Status hasil matching saat ini disimpan sebagai bukti review.</li><li>Review dapat dicatat lagi bila data sumber berubah.</li></ul></div>',
             input: 'textarea',
             inputLabel: 'Catatan review',
             inputPlaceholder: 'Opsional, jelaskan tindak lanjut selisih',
@@ -1440,7 +1440,7 @@
                 notifyError((xhr.responseJSON || {}).message);
             },
             complete: function () {
-                $button.prop('disabled', false).text('Buat Supplier Return dari Selisih');
+                $button.prop('disabled', false).text('Buat Retur Supplier dari Selisih');
             },
         });
     }

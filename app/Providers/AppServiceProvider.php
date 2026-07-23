@@ -40,10 +40,14 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseRequest;
 use App\Models\ReturnOrder;
+use App\Models\ReturnOrderItem;
 use App\Models\ReturnReason;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\Shift;
+use App\Models\StockMovement;
+use App\Models\StockOpnameItem;
+use App\Models\StockReservation;
 use App\Models\Supplier;
 use App\Models\SupplierDebt;
 use App\Models\SupplierInvoice;
@@ -96,9 +100,15 @@ use App\Policies\WarehousePolicy;
 use App\Policies\WarehouseTransferPolicy;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Master\AuditTrailService;
+use App\Services\Policy\Batch\EnterpriseBatchLifecycleService;
+use App\Services\Policy\Support\PolicyFactCache;
+use App\Services\Policy\Support\ReadOnlyPolicyEngine;
 use App\Services\System\SystemSettingService;
+use App\Support\Audit\EnterpriseActorContext;
+use App\Support\FormatterService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
@@ -114,6 +124,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(FormatterService::class, fn (): FormatterService => new FormatterService);
+        $this->app->scoped(
+            EnterpriseActorContext::class,
+            fn ($app): EnterpriseActorContext => new EnterpriseActorContext($app->make(AuthFactory::class))
+        );
+        $this->app->scoped(
+            AuditTrailService::class,
+            fn ($app): AuditTrailService => new AuditTrailService($app->make(EnterpriseActorContext::class))
+        );
+        $this->app->scoped(PolicyFactCache::class, fn (): PolicyFactCache => new PolicyFactCache);
+        $this->app->scoped(
+            ReadOnlyPolicyEngine::class,
+            fn ($app): ReadOnlyPolicyEngine => new ReadOnlyPolicyEngine(
+                $app->make(SystemSettingService::class),
+                $app->make(PolicyFactCache::class)
+            )
+        );
+
         if (config('cache.stores.recovery.driver') !== 'database') {
             return;
         }
@@ -214,6 +242,79 @@ class AppServiceProvider extends ServiceProvider
                 ['email' => $event->user->email],
                 'User logout.'
             );
+        });
+
+        Event::listen('eloquent.created: '.StockMovement::class, function (StockMovement $movement): void {
+            app(EnterpriseBatchLifecycleService::class)->recordMovement($movement);
+        });
+
+        Event::listen('eloquent.created: '.StockReservation::class, function (StockReservation $reservation): void {
+            app(EnterpriseBatchLifecycleService::class)->recordReservation($reservation);
+        });
+
+        Event::listen('eloquent.updated: '.StockReservation::class, function (StockReservation $reservation): void {
+            if ($reservation->wasChanged('status')) {
+                app(EnterpriseBatchLifecycleService::class)->recordReservation($reservation);
+            }
+        });
+
+        Event::listen('eloquent.updated: '.ReturnOrderItem::class, function (ReturnOrderItem $item): void {
+            if ($item->wasChanged('disposition') && filled($item->disposition)) {
+                app(EnterpriseBatchLifecycleService::class)->recordDisposition($item);
+            }
+        });
+
+        Event::listen('eloquent.created: '.SupplierInvoice::class, function (SupplierInvoice $invoice): void {
+            app(EnterpriseBatchLifecycleService::class)->recordSupplierInvoice($invoice);
+        });
+
+        Event::listen('eloquent.updated: '.SupplierInvoice::class, function (SupplierInvoice $invoice): void {
+            if ($invoice->wasChanged([
+                'status',
+                'payment_status',
+                'matching_status',
+                'grand_total',
+                'credit_note_amount',
+                'paid_amount',
+                'outstanding_amount',
+            ])) {
+                app(EnterpriseBatchLifecycleService::class)->recordSupplierInvoice($invoice);
+            }
+        });
+
+        Event::listen('eloquent.created: '.SupplierPayment::class, function (SupplierPayment $payment): void {
+            app(EnterpriseBatchLifecycleService::class)->recordSupplierPayment($payment);
+        });
+
+        Event::listen('eloquent.updated: '.SupplierPayment::class, function (SupplierPayment $payment): void {
+            if ($payment->wasChanged([
+                'status',
+                'amount',
+                'outstanding_before',
+                'outstanding_after',
+                'reference_number',
+            ])) {
+                app(EnterpriseBatchLifecycleService::class)->recordSupplierPayment($payment);
+            }
+        });
+
+        Event::listen('eloquent.created: '.CreditNote::class, function (CreditNote $creditNote): void {
+            app(EnterpriseBatchLifecycleService::class)->recordCreditNote($creditNote);
+        });
+
+        Event::listen('eloquent.updated: '.CreditNote::class, function (CreditNote $creditNote): void {
+            if ($creditNote->wasChanged([
+                'status',
+                'initial_amount',
+                'effective_date',
+                'expired_at',
+            ])) {
+                app(EnterpriseBatchLifecycleService::class)->recordCreditNote($creditNote);
+            }
+        });
+
+        Event::listen('eloquent.created: '.StockOpnameItem::class, function (StockOpnameItem $item): void {
+            app(EnterpriseBatchLifecycleService::class)->recordStockOpnameItem($item);
         });
 
         Event::listen('eloquent.created: *', function (string $eventName, array $data): void {

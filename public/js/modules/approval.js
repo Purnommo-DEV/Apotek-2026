@@ -62,8 +62,8 @@
         ];
 
         if (row.can_process) {
-            buttons.push('<button type="button" data-approval-approve="' + row.id + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Approve</button>');
-            buttons.push('<button type="button" data-approval-reject="' + row.id + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">Reject</button>');
+            buttons.push('<button type="button" data-approval-approve="' + row.id + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Setujui</button>');
+            buttons.push('<button type="button" data-approval-reject="' + row.id + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">Tolak</button>');
         }
 
         return '<div class="flex flex-wrap gap-2">' + buttons.join('') + '</div>';

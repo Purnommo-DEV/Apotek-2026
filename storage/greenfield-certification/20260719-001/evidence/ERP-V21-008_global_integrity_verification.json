@@ -1,0 +1,2479 @@
+{
+    "status": "PASS",
+    "verified_at": "2026-07-22T06:24:49.054343Z",
+    "checks_total": 29,
+    "checks_passed": 29,
+    "checks_failed": 0,
+    "failures": [],
+    "metrics": {
+        "sales": 2548,
+        "sale_items": 2951,
+        "stock_snapshots": 566,
+        "stock_movements": 5384,
+        "financial_records": 4736,
+        "audit_logs": 94677,
+        "approval_requests": 847,
+        "database_size_bytes": "6120636416"
+    },
+    "checks": [
+        {
+            "id": "DATA-BRANCH",
+            "description": "Dua cabang simulasi tersedia",
+            "passed": true,
+            "actual": 3
+        },
+        {
+            "id": "DATA-USERS",
+            "description": "Delapan akun sistem dan operasional tersedia",
+            "passed": true,
+            "actual": 8
+        },
+        {
+            "id": "DATA-PRODUCTS",
+            "description": "Minimal delapan produk baseline simulasi tersedia",
+            "passed": true,
+            "actual": 22
+        },
+        {
+            "id": "PROCUREMENT-PR",
+            "description": "Purchase Request mencakup approve, reject, cancel, dan konversi",
+            "passed": true,
+            "actual": {
+                "approved": 261,
+                "cancelled": 21,
+                "converted_to_purchase_order": 2,
+                "rejected": 21
+            }
+        },
+        {
+            "id": "PROCUREMENT-PO",
+            "description": "Purchase Order utama berstatus fully received",
+            "passed": true,
+            "actual": "fully_received"
+        },
+        {
+            "id": "PROCUREMENT-GR",
+            "description": "Dua Goods Receiving tersimpan",
+            "passed": true,
+            "actual": 505
+        },
+        {
+            "id": "PROCUREMENT-INVOICE",
+            "description": "Seluruh invoice supplier lunas tanpa outstanding",
+            "passed": true,
+            "actual": [
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "outstanding_amount": "0.00"
+                }
+            ]
+        },
+        {
+            "id": "PROCUREMENT-PAYMENT",
+            "description": "Pembayaran mencakup paid, partially paid, dan cancelled",
+            "passed": true,
+            "actual": {
+                "cancelled": 2,
+                "paid": 504,
+                "partially_paid": 202
+            }
+        },
+        {
+            "id": "SALES-VOLUME",
+            "description": "Seratus transaksi volume POS tersimpan",
+            "passed": true,
+            "actual": 100
+        },
+        {
+            "id": "SALES-CORE",
+            "description": "Enam transaksi inti POS tersimpan tepat satu kali",
+            "passed": true,
+            "actual": 2548
+        },
+        {
+            "id": "SALES-VOID",
+            "description": "Satu transaksi void tercatat dan transaksi lain tetap paid",
+            "passed": true,
+            "actual": {
+                "paid": 2496,
+                "voided": 52
+            }
+        },
+        {
+            "id": "SALES-STOCK-MINUS",
+            "description": "Permintaan stok minus ditolak tanpa membentuk sale",
+            "passed": true,
+            "actual": null
+        },
+        {
+            "id": "RECEIVABLE-PAID",
+            "description": "Piutang dari penjualan kredit telah lunas",
+            "passed": true,
+            "actual": [
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "paid",
+                    "remaining_amount": "0.00"
+                },
+                {
+                    "status": "installment",
+                    "remaining_amount": "5412.00"
+                },
+                {
+                    "status": "installment",
+                    "remaining_amount": "3840.00"
+                },
+                {
+                    "status": "installment",
+                    "remaining_amount": "2112.00"
+                },
+                {
+                    "status": "installment",
+                    "remaining_amount": "5016.00"
+                },
+                {
+                    "status": "installment",
+                    "remaining_amount": "3546.00"
+                },
+                {
+                    "status": "unpaid",
+                    "remaining_amount": "3190.00"
+                },
+                {
+                    "status": "unpaid",
+                    "remaining_amount": "7700.00"
+                },
+                {
+                    "status": "unpaid",
+                    "remaining_amount": "13530.00"
+                }
+            ]
+        },
+        {
+            "id": "SHIFT-CLOSED",
+            "description": "Minimal lima shift harian telah ditutup",
+            "passed": true,
+            "actual": {
+                "closed": 8
+            }
+        },
+        {
+            "id": "CASH-APPROVED",
+            "description": "Minimal lima sesi kas telah disetujui",
+            "passed": true,
+            "actual": {
+                "approved": 8
+            }
+        },
+        {
+            "id": "CASH-VARIANCE",
+            "description": "Selisih kas utama tercatat sebesar Rp500",
+            "passed": true,
+            "actual": "-500.00"
+        },
+        {
+            "id": "TRANSFER-RECEIVED",
+            "description": "Transfer lintas cabang telah diterima",
+            "passed": true,
+            "actual": "received"
+        },
+        {
+            "id": "TRANSFER-CONSERVATION",
+            "description": "Ledger transfer keluar dan masuk bernilai net zero",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "STOCK-OPNAME",
+            "description": "Stock opname selesai setelah approval",
+            "passed": true,
+            "actual": {
+                "completed": 303
+            }
+        },
+        {
+            "id": "STOCK-NONNEGATIVE",
+            "description": "Tidak ada snapshot stok negatif",
+            "passed": true,
+            "actual": "0.00"
+        },
+        {
+            "id": "STOCK-LEDGER",
+            "description": "Seluruh snapshot stok sama dengan akumulasi ledger",
+            "passed": true,
+            "actual": []
+        },
+        {
+            "id": "RETURN-CUSTOMER",
+            "description": "Customer return selesai setelah inspeksi",
+            "passed": true,
+            "actual": {
+                "id": 1,
+                "branch_id": 2,
+                "sale_id": 102,
+                "exchange_sale_id": 106,
+                "purchase_order_id": null,
+                "goods_receipt_id": null,
+                "patient_id": 2,
+                "supplier_id": null,
+                "created_by": 3,
+                "approved_by": 8,
+                "pharmacist_approved_by": 8,
+                "owner_approved_by": null,
+                "inspected_by": 3,
+                "inventory_posted_by": 3,
+                "submitted_by": 3,
+                "sent_by": null,
+                "completed_by": 3,
+                "return_number": "RT-SIM-CUSTOMER-001",
+                "supplier_invoice_number": null,
+                "return_note_number": "NR-SIM-CUSTOMER-001",
+                "customer_return_note_number": null,
+                "exchange_settlement_note_number": null,
+                "type": "sale",
+                "return_date": "2026-07-19",
+                "subtotal": "1110.00",
+                "return_amount": "1110.00",
+                "exchange_amount": "17200.00",
+                "difference_amount": "16090.00",
+                "difference_type": "MORE_EXPENSIVE",
+                "settlement_status": "additional_payment_required",
+                "settled_at": null,
+                "settlement_notes": "Selisih exchange dibayar pada transaksi pengganti.",
+                "settlement_snapshot": "{\"notes\": \"Selisih exchange dibayar pada transaksi pengganti.\", \"settled_at\": null, \"source_sale\": {\"id\": 102, \"branch_id\": 2, \"sale_date\": \"2026-07-19\", \"patient_id\": 2, \"sale_number\": \"SL-SIM-CASH-001\"}, \"exchange_sale\": {\"id\": 106, \"branch_id\": 2, \"sale_date\": \"2026-07-19\", \"patient_id\": 2, \"grand_total\": 17200, \"sale_number\": \"SL-SIM-EXCHANGE-001\"}, \"return_amount\": 1110, \"exchange_items\": [{\"unit\": \"botol\", \"quantity\": 1, \"line_total\": 17205, \"unit_price\": 15500, \"medicine_id\": 6, \"medicine_name\": \"Povidone Iodine 10% 60 ml\"}], \"returned_items\": [{\"unit\": \"tablet\", \"quantity\": 1, \"line_total\": 1110, \"unit_price\": 1000, \"medicine_id\": 2, \"reason_code\": \"damaged\", \"medicine_name\": \"Paracetamol 500 mg Tablet\"}], \"difference_type\": \"MORE_EXPENSIVE\", \"exchange_amount\": 17200, \"settlement_date\": \"2026-07-19T00:27:00.551124Z\", \"difference_amount\": 16090, \"settlement_status\": \"additional_payment_required\", \"difference_type_label\": \"Lebih Mahal\", \"settlement_status_label\": \"Pembayaran Tambahan Tercatat\"}",
+                "approval_snapshot": "{\"history\": [{\"at\": \"2026-07-19T00:27:00.699392Z\", \"meta\": {\"status\": \"submitted\"}, \"event\": \"submitted\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Submitted\"}, {\"at\": \"2026-07-19T00:27:00.774943Z\", \"meta\": {\"status\": \"waiting_pharmacist_approval\", \"approval_amount\": 17200, \"current_approver\": \"Apoteker\"}, \"event\": \"waiting_pharmacist_approval\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Waiting Pharmacist Approval\"}, {\"at\": \"2026-07-19T00:27:00.968964Z\", \"meta\": {\"notes\": \"Produk aman untuk menjalani inspeksi fisik.\", \"status\": \"waiting_pharmacist_approval\"}, \"event\": \"pharmacist_approved\", \"user_id\": 8, \"user_name\": \"apt. Sari Puspitasari\", \"event_label\": \"Pharmacist Approved\"}, {\"at\": \"2026-07-19T00:27:01.042605Z\", \"meta\": {\"stage\": \"pharmacist_approved\", \"status\": \"approved\", \"approval_locked\": true}, \"event\": \"approved\", \"user_id\": 8, \"user_name\": \"apt. Sari Puspitasari\", \"event_label\": \"Approved\"}], \"current_status\": \"approved\", \"approval_amount\": 17200, \"approval_locked\": true, \"owner_threshold\": null, \"current_approver\": \"Apoteker\"}",
+                "inspection_snapshot": "{\"history\": [{\"at\": \"2026-07-19T00:27:01.042701Z\", \"meta\": {\"status\": \"waiting_inspection\"}, \"event\": \"waiting_inspection\", \"user_id\": 8, \"user_name\": \"apt. Sari Puspitasari\", \"event_label\": \"Waiting Inspection\"}, {\"at\": \"2026-07-19T00:27:01.144146Z\", \"meta\": {\"notes\": \"Segel primer, batch, dan tanggal kedaluwarsa diperiksa.\", \"status\": \"inspection_in_progress\", \"attachment_count\": 0}, \"event\": \"inspection_started\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Inspection Started\"}, {\"at\": \"2026-07-19T00:27:01.489745Z\", \"meta\": {\"notes\": \"Tablet, segel primer, dan identitas batch layak dijual kembali.\", \"status\": \"inspection_completed\", \"summary\": {\"musnah\": 0, \"karantina\": 0, \"layak_jual\": 1, \"total_items\": 1}, \"attachment_count\": 0}, \"event\": \"inspection_completed\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Inspection Completed\"}, {\"at\": \"2026-07-19T00:27:01.594432Z\", \"meta\": {\"status\": \"completed\", \"document_registry_id\": 1}, \"event\": \"inventory_posting_completed\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Inventory Posting Completed\"}], \"summary\": {\"musnah\": 0, \"karantina\": 0, \"layak_jual\": 1, \"total_items\": 1}, \"current_status\": \"completed\", \"document_registry_id\": 1}",
+                "disposition_summary": "{\"musnah\": 0, \"karantina\": 0, \"layak_jual\": 1, \"total_items\": 1}",
+                "inspection_attachments": "[]",
+                "inspection_notes": "Tablet, segel primer, dan identitas batch layak dijual kembali.",
+                "status": "completed",
+                "inspection_status": "inspection_completed",
+                "approved_at": "2026-07-19 00:27:01",
+                "pharmacist_approved_at": "2026-07-19 00:27:00",
+                "owner_approved_at": null,
+                "inspection_started_at": "2026-07-19 00:27:01",
+                "inspection_completed_at": "2026-07-19 00:27:01",
+                "inventory_posted_at": "2026-07-19 00:27:01",
+                "submitted_at": "2026-07-19 00:27:00",
+                "sent_at": null,
+                "completed_at": "2026-07-19 00:27:01",
+                "supplier_received_at": null,
+                "waiting_credit_note_at": null,
+                "credit_note_created_at": null,
+                "credit_note_number": null,
+                "credit_note_date": null,
+                "credit_note_reference": null,
+                "credit_note_amount": "0.00",
+                "outstanding_credit_amount": "0.00",
+                "credit_balance_amount": "0.00",
+                "credit_settlement_status": null,
+                "notes": "Customer mengembalikan satu tablet karena strip penyok.",
+                "approval_notes": "Produk aman untuk menjalani inspeksi fisik.",
+                "pickup_method": null,
+                "courier_name": null,
+                "tracking_number": null,
+                "pickup_date": null,
+                "shipping_date": null,
+                "delivered_date": null,
+                "attachments": "[]",
+                "policy_warnings": "[]",
+                "supporting_documents": "[]",
+                "shipping_history": null,
+                "document_notes": "Invoice dan kondisi kemasan telah diperiksa.",
+                "customer_return_checklist": "{\"box\": true, \"seal\": true, \"invoice\": true, \"receipt\": true, \"required\": {\"box\": true, \"seal\": true, \"invoice\": true, \"receipt\": true, \"packaging\": true, \"accessories\": true}, \"completed\": true, \"packaging\": true, \"accessories\": true, \"completed_at\": \"2026-07-19T00:27:00.450568Z\"}",
+                "customer_return_eligibility": "{\"items\": [{\"medicine_id\": 2, \"reason_code\": \"damaged\", \"sale_item_id\": 102, \"medicine_name\": \"Paracetamol 500 mg Tablet\", \"source_quantity\": 2, \"requested_quantity\": 1, \"max_return_quantity\": 2, \"already_returned_quantity\": 0}], \"cashier\": \"Nabila Putri\", \"sale_id\": 102, \"customer\": \"Budi Hartono\", \"sale_date\": \"2026-07-19\", \"paid_status\": true, \"return_date\": \"2026-07-19\", \"sale_number\": \"SL-SIM-CASH-001\", \"window_days\": 1, \"elapsed_days\": 0, \"same_day_only\": true, \"invoice_status\": \"valid\", \"same_day_status\": true, \"checklist_status\": true, \"requested_quantity\": 1, \"returnable_quantity\": 2, \"within_return_window\": true}",
+                "eligibility_checked_at": "2026-07-19 00:27:00",
+                "created_at": "2026-07-19 00:27:00",
+                "updated_at": "2026-07-19 00:27:01",
+                "deleted_at": null,
+                "pickup_by": null,
+                "supplier_received_by": null,
+                "credit_note_created_by": null
+            }
+        },
+        {
+            "id": "RETURN-SUPPLIER",
+            "description": "Supplier return selesai dengan credit note",
+            "passed": true,
+            "actual": {
+                "id": 2,
+                "branch_id": 2,
+                "sale_id": null,
+                "exchange_sale_id": null,
+                "purchase_order_id": 2,
+                "goods_receipt_id": 1,
+                "patient_id": null,
+                "supplier_id": 2,
+                "created_by": 3,
+                "approved_by": 6,
+                "pharmacist_approved_by": null,
+                "owner_approved_by": null,
+                "inspected_by": null,
+                "inventory_posted_by": null,
+                "submitted_by": 3,
+                "sent_by": 3,
+                "completed_by": 4,
+                "return_number": "RT-SIM-SUPPLIER-001",
+                "supplier_invoice_number": "INV-DELIVERY-ENSEVAL-01",
+                "return_note_number": "NR-SIM-SUPPLIER-001",
+                "customer_return_note_number": null,
+                "exchange_settlement_note_number": null,
+                "type": "purchase",
+                "return_date": "2026-07-19",
+                "subtotal": "6750.00",
+                "return_amount": "0.00",
+                "exchange_amount": "0.00",
+                "difference_amount": "0.00",
+                "difference_type": null,
+                "settlement_status": null,
+                "settled_at": null,
+                "settlement_notes": null,
+                "settlement_snapshot": null,
+                "approval_snapshot": null,
+                "inspection_snapshot": null,
+                "disposition_summary": null,
+                "inspection_attachments": null,
+                "inspection_notes": null,
+                "status": "completed",
+                "inspection_status": null,
+                "approved_at": "2026-07-19 00:27:02",
+                "pharmacist_approved_at": null,
+                "owner_approved_at": null,
+                "inspection_started_at": null,
+                "inspection_completed_at": null,
+                "inventory_posted_at": null,
+                "submitted_at": "2026-07-19 00:27:01",
+                "sent_at": "2026-07-19 00:27:02",
+                "completed_at": "2026-07-19 00:27:02",
+                "supplier_received_at": "2026-07-19 00:27:02",
+                "waiting_credit_note_at": "2026-07-19 00:27:02",
+                "credit_note_created_at": "2026-07-19 00:27:02",
+                "credit_note_number": "CN-SIM-SUPPLIER-001",
+                "credit_note_date": "2026-07-20",
+                "credit_note_reference": "ENSEVAL-CN-SIM-001",
+                "credit_note_amount": "6750.00",
+                "outstanding_credit_amount": "0.00",
+                "credit_balance_amount": "0.00",
+                "credit_settlement_status": "settled",
+                "notes": "Lima tablet dikembalikan karena kemasan luar rusak saat transportasi.",
+                "approval_notes": "Credit note tervalidasi dan stok retur siap diposting.",
+                "pickup_method": "courier",
+                "courier_name": "JNE Simulasi",
+                "tracking_number": "JNE-SIM-RET-001",
+                "pickup_date": "2026-07-19",
+                "shipping_date": "2026-07-19",
+                "delivered_date": "2026-07-20",
+                "attachments": "[]",
+                "policy_warnings": "[]",
+                "supporting_documents": "[]",
+                "shipping_history": "[{\"at\": \"2026-07-19 00:27:02\", \"meta\": {\"courier_name\": \"JNE Simulasi\", \"pickup_method\": \"courier\", \"tracking_number\": \"JNE-SIM-RET-001\"}, \"event\": \"shipping\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Sedang Dikirim\"}, {\"at\": \"2026-07-19 00:27:02\", \"meta\": {\"delivered_date\": \"2026-07-20\"}, \"event\": \"received_by_supplier\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Diterima Supplier\"}, {\"at\": \"2026-07-19 00:27:02\", \"meta\": {\"credit_note_module\": \"hook_pending\"}, \"event\": \"waiting_credit_note\", \"user_id\": 3, \"user_name\": \"Dimas Pratama\", \"event_label\": \"Menunggu Nota Kredit\"}, {\"at\": \"2026-07-19 00:27:02\", \"meta\": {\"credit_note_id\": 1, \"credit_note_amount\": 6750, \"credit_note_number\": \"CN-SIM-SUPPLIER-001\"}, \"event\": \"credit_note_created\", \"user_id\": 4, \"user_name\": \"Lestari Handayani\", \"event_label\": \"Nota Kredit Terdaftar\"}, {\"at\": \"2026-07-19 00:27:02\", \"meta\": {\"settlement_status\": \"settled\"}, \"event\": \"completed\", \"user_id\": 4, \"user_name\": \"Lestari Handayani\", \"event_label\": \"Selesai\"}]",
+                "document_notes": null,
+                "customer_return_checklist": null,
+                "customer_return_eligibility": null,
+                "eligibility_checked_at": null,
+                "created_at": "2026-07-19 00:27:01",
+                "updated_at": "2026-07-19 00:27:02",
+                "deleted_at": null,
+                "pickup_by": 3,
+                "supplier_received_by": 3,
+                "credit_note_created_by": 4
+            }
+        },
+        {
+            "id": "RETURN-DOCUMENT",
+            "description": "Dokumen inspeksi customer return terdaftar",
+            "passed": true,
+            "actual": 305
+        },
+        {
+            "id": "RETURN-AUDIT",
+            "description": "Audit lifecycle kedua retur tersedia",
+            "passed": true,
+            "actual": 94677
+        },
+        {
+            "id": "FINANCE-EXPENSE",
+            "description": "Biaya operasional idempotent tersimpan satu kali",
+            "passed": true,
+            "actual": 1
+        },
+        {
+            "id": "FINANCE-SALES",
+            "description": "Setiap sale memiliki pencatatan keuangan",
+            "passed": true,
+            "actual": 4736
+        },
+        {
+            "id": "APPROVAL-PENDING",
+            "description": "Tidak ada approval simulasi yang tertinggal pending",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "DOCUMENT-UNIQUE",
+            "description": "Tidak ada nomor dokumen bisnis duplikat",
+            "passed": true,
+            "actual": {
+                "purchase_requests": [],
+                "purchase_orders": [],
+                "goods_receipts": [],
+                "supplier_invoices": [],
+                "supplier_payments": [],
+                "sales": [],
+                "return_orders": [],
+                "warehouse_transfers": []
+            }
+        }
+    ]
+}

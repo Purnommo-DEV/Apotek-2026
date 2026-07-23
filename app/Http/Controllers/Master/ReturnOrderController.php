@@ -88,8 +88,53 @@ class ReturnOrderController extends Controller
             'exchangeSales' => Sale::query()->whereIn('branch_id', $branchIds)->with('patient:id,patient_number,name')->latest('created_at')->latest('id')->limit(200)->get(['id', 'branch_id', 'patient_id', 'sale_number', 'sale_date', 'payment_method', 'grand_total', 'status']),
             'purchases' => PurchaseOrder::query()->with('supplier:id,code,name,supports_expired_return')->latest('purchase_date')->limit(200)->get(['id', 'branch_id', 'supplier_id', 'purchase_number', 'purchase_date']),
             'goodsReceipts' => $this->goodsReceiptOptions(),
-            'saleItems' => $this->saleItemOptions($branchIds),
-            'purchaseItems' => $this->purchaseItemOptions(),
+            'saleItems' => collect(),
+            'purchaseItems' => collect(),
+        ]);
+    }
+
+    public function sourceItems(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', ReturnOrder::class);
+
+        $validated = $request->validate([
+            'type' => ['required', Rule::enum(ReturnOrderType::class)],
+            'reference_id' => ['required', 'integer'],
+            'goods_receipt_id' => ['nullable', 'integer'],
+        ]);
+        $branchIds = $request->user()->accessibleBranchIds();
+        $type = ReturnOrderType::from($validated['type']);
+        $referenceId = (int) $validated['reference_id'];
+        $goodsReceiptId = isset($validated['goods_receipt_id'])
+            ? (int) $validated['goods_receipt_id']
+            : null;
+
+        if ($type === ReturnOrderType::Sale) {
+            Sale::query()
+                ->whereIn('branch_id', $branchIds)
+                ->findOrFail($referenceId);
+            $items = $this->saleItemOptions($branchIds, $referenceId);
+        } else {
+            PurchaseOrder::query()
+                ->whereIn('branch_id', $branchIds)
+                ->findOrFail($referenceId);
+
+            if ($goodsReceiptId !== null) {
+                GoodsReceipt::query()
+                    ->where('purchase_order_id', $referenceId)
+                    ->findOrFail($goodsReceiptId);
+            }
+
+            $items = $this->purchaseItemOptions($referenceId, $goodsReceiptId);
+        }
+
+        return response()->json([
+            'data' => [
+                'type' => $type->value,
+                'reference_id' => $referenceId,
+                'goods_receipt_id' => $goodsReceiptId,
+                'items' => $items,
+            ],
         ]);
     }
 
@@ -568,17 +613,18 @@ class ReturnOrderController extends Controller
     }
 
     /** @param list<int> $branchIds */
-    private function saleItemOptions(array $branchIds)
+    private function saleItemOptions(array $branchIds, ?int $saleId = null)
     {
-        $returned = $this->returnedQuantities('sale_item_id');
-
-        return SaleItem::query()
+        $items = SaleItem::query()
             ->whereHas('sale', fn ($query) => $query->whereIn('branch_id', $branchIds))
+            ->when($saleId !== null, fn ($query) => $query->where('sale_id', $saleId))
             ->with(['sale:id,sale_number,sale_date', 'medicine:id,name', 'unit:id,name,symbol', 'stock:id,batch_number,expired_at'])
             ->latest('id')
             ->limit(500)
-            ->get(['id', 'sale_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'quantity', 'unit_price', 'line_total'])
-            ->map(function (SaleItem $item) use ($returned): array {
+            ->get(['id', 'sale_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'quantity', 'unit_price', 'line_total']);
+        $returned = $this->returnedQuantities('sale_item_id', $items->pluck('id')->all());
+
+        return $items->map(function (SaleItem $item) use ($returned): array {
                 $returnedQuantity = round((float) ($returned[$item->id] ?? 0), 2);
                 $sourceQuantity = round((float) $item->quantity, 2);
                 $maxQuantity = max(round($sourceQuantity - $returnedQuantity, 2), 0);
@@ -608,12 +654,12 @@ class ReturnOrderController extends Controller
             ->values();
     }
 
-    private function purchaseItemOptions()
+    private function purchaseItemOptions(?int $purchaseOrderId = null, ?int $goodsReceiptId = null)
     {
-        $returned = $this->returnedQuantities('goods_receipt_item_id');
-
-        return GoodsReceiptItem::query()
+        $items = GoodsReceiptItem::query()
             ->whereHas('receipt')
+            ->when($purchaseOrderId !== null, fn ($query) => $query->where('purchase_order_id', $purchaseOrderId))
+            ->when($goodsReceiptId !== null, fn ($query) => $query->where('goods_receipt_id', $goodsReceiptId))
             ->with([
                 'receipt:id,purchase_order_id,receipt_number,receipt_date,supplier_invoice_number',
                 'purchaseOrder:id,purchase_number,purchase_date',
@@ -624,8 +670,10 @@ class ReturnOrderController extends Controller
             ])
             ->latest('id')
             ->limit(500)
-            ->get(['id', 'goods_receipt_id', 'purchase_order_id', 'purchase_order_item_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'received_quantity'])
-            ->map(function (GoodsReceiptItem $item) use ($returned): array {
+            ->get(['id', 'goods_receipt_id', 'purchase_order_id', 'purchase_order_item_id', 'medicine_id', 'unit_id', 'medicine_stock_id', 'batch_number', 'expired_at', 'received_quantity']);
+        $returned = $this->returnedQuantities('goods_receipt_item_id', $items->pluck('id')->all());
+
+        return $items->map(function (GoodsReceiptItem $item) use ($returned): array {
                 $returnedQuantity = round((float) ($returned[$item->id] ?? 0), 2);
                 $sourceQuantity = round((float) $item->received_quantity, 2);
                 $maxQuantity = max(round($sourceQuantity - $returnedQuantity, 2), 0);
@@ -656,11 +704,17 @@ class ReturnOrderController extends Controller
             ->values();
     }
 
-    private function returnedQuantities(string $sourceColumn)
+    /** @param list<int> $sourceIds */
+    private function returnedQuantities(string $sourceColumn, array $sourceIds)
     {
+        if ($sourceIds === []) {
+            return collect();
+        }
+
         return ReturnOrderItem::query()
             ->selectRaw($sourceColumn.', SUM(quantity) as returned_quantity')
             ->whereNotNull($sourceColumn)
+            ->whereIn($sourceColumn, $sourceIds)
             ->whereHas('returnOrder', fn ($query) => $query->whereIn('status', [
                 ReturnOrderStatus::Draft->value,
                 ReturnOrderStatus::Submitted->value,
@@ -715,7 +769,7 @@ class ReturnOrderController extends Controller
             'pending' => 'Menunggu Perhitungan',
             'balanced' => 'Seimbang',
             'additional_payment_required' => 'Pembayaran Tambahan Tercatat',
-            'refund_difference' => 'Selisih Refund Tercatat (Belum Dibayar)',
+            'refund_difference' => 'Selisih Pengembalian Dana Tercatat (Belum Dibayar)',
             'completed' => 'Selesai',
             'cancelled' => 'Dibatalkan',
             default => '-',
@@ -731,7 +785,7 @@ class ReturnOrderController extends Controller
             ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Persetujuan Pemilik',
             ReturnOrderStatus::Approved => 'Disetujui',
             ReturnOrderStatus::Rejected => 'Ditolak',
-            ReturnOrderStatus::Cancelled => 'Cancelled',
+            ReturnOrderStatus::Cancelled => 'Dibatalkan',
             default => $returnOrder->status->label(),
         };
     }
@@ -740,7 +794,7 @@ class ReturnOrderController extends Controller
     {
         return match ($returnOrder->status) {
             ReturnOrderStatus::WaitingPharmacistApproval => 'Apoteker',
-            ReturnOrderStatus::WaitingOwnerApproval => 'Owner',
+            ReturnOrderStatus::WaitingOwnerApproval => 'Pemilik',
             default => '-',
         };
     }
@@ -754,7 +808,7 @@ class ReturnOrderController extends Controller
             ReturnOrderStatus::WaitingOwnerApproval => 'Menunggu Pemilik',
             ReturnOrderStatus::Approved => 'Disetujui',
             ReturnOrderStatus::Rejected => 'Ditolak',
-            ReturnOrderStatus::Cancelled => 'Cancelled',
+            ReturnOrderStatus::Cancelled => 'Dibatalkan',
             default => $returnOrder->status->label(),
         };
     }
@@ -762,9 +816,9 @@ class ReturnOrderController extends Controller
     private function inspectionStatusLabel(?string $status): string
     {
         return match ($status) {
-            'waiting_inspection' => 'Waiting Inspection',
-            'inspection_in_progress' => 'Inspection In Progress',
-            'inspection_completed' => 'Inspection Completed',
+            'waiting_inspection' => 'Menunggu Pemeriksaan',
+            'inspection_in_progress' => 'Pemeriksaan Berlangsung',
+            'inspection_completed' => 'Pemeriksaan Selesai',
             default => '-',
         };
     }

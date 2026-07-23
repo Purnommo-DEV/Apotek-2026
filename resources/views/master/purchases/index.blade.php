@@ -691,7 +691,7 @@
                         <article class="rounded-xl border border-sky-100 bg-sky-50 p-3 shadow-sm"><p class="text-xs text-sky-700">Supplier</p><p class="mt-1 text-sm font-semibold text-sky-950" data-purchase-detail-supplier-summary>-</p></article>
                         <article class="rounded-xl border border-emerald-100 bg-emerald-50 p-3 shadow-sm"><p class="text-xs text-emerald-700">Goods Receiving</p><p class="mt-1 text-sm font-semibold text-emerald-950" data-purchase-detail-receipt-summary>0 dokumen</p></article>
                         <article class="rounded-xl border border-amber-100 bg-amber-50 p-3 shadow-sm"><p class="text-xs text-amber-700">Supplier Invoice</p><a href="#" data-purchase-detail-invoice-summary-link class="pointer-events-none mt-1 block text-sm font-semibold text-amber-950">Belum Dicatat</a></article>
-                        <article class="rounded-xl border border-orange-100 bg-orange-50 p-3 shadow-sm"><p class="text-xs text-orange-700">Supplier Return</p><p class="mt-1 text-sm font-semibold text-orange-950" data-purchase-detail-return-summary>0 dokumen</p></article>
+                        <article class="rounded-xl border border-orange-100 bg-orange-50 p-3 shadow-sm"><p class="text-xs text-orange-700">Retur Supplier</p><p class="mt-1 text-sm font-semibold text-orange-950" data-purchase-detail-return-summary>0 dokumen</p></article>
                         <article class="rounded-xl border border-teal-100 bg-teal-50 p-3 shadow-sm"><p class="text-xs text-teal-700">Credit Note</p><p class="mt-1 text-sm font-semibold text-teal-950" data-purchase-detail-credit-summary>0 dokumen</p></article>
                         <article class="rounded-xl border border-blue-100 bg-blue-50 p-3 shadow-sm"><p class="text-xs text-blue-700">Status Procurement</p><p class="mt-1 text-sm font-semibold text-blue-950" data-purchase-detail-procurement-status>-</p></article>
                         <article class="rounded-xl border border-gray-200 bg-gray-50 p-3 shadow-sm"><p class="text-xs text-gray-500">Audit</p><p class="mt-1 text-sm font-semibold text-gray-950" data-purchase-detail-audit-summary>0 aktivitas</p></article>
@@ -851,7 +851,7 @@
 
                 <section class="rounded border border-rose-100 bg-white">
                     <div class="border-b border-rose-100 px-4 py-3">
-                        <p class="text-sm font-semibold text-gray-900">Supplier Return History</p>
+                        <p class="text-sm font-semibold text-gray-900">Riwayat Retur Supplier</p>
                         <p class="mt-1 text-xs text-gray-500">Dokumen retur supplier yang diturunkan dari purchase/goods receipt ini.</p>
                     </div>
                     <div class="overflow-x-auto">
@@ -881,7 +881,7 @@
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="rounded border px-2 py-1 text-xs font-semibold" data-purchase-reconciliation-status>Menunggu Invoice</span>
-                            <button type="button" data-purchase-supplier-return-shortcut class="hidden rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">Buat Supplier Return dari Selisih</button>
+                            <button type="button" data-purchase-supplier-return-shortcut class="hidden rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100">Buat Retur Supplier dari Selisih</button>
                             <button type="button" data-purchase-reconciliation-verify class="rounded bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700">Catat Hasil Review</button>
                         </div>
                     </div>
@@ -937,7 +937,7 @@
                                 <p class="mt-1 text-sm font-bold text-teal-900" data-purchase-reconciliation-invoice-total>-</p>
                             </div>
                             <div class="rounded border border-orange-200 bg-orange-50 p-3">
-                                <p class="text-xs font-semibold uppercase tracking-wide text-orange-700">Supplier Return</p>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-orange-700">Retur Supplier</p>
                                 <p class="mt-1 text-sm font-bold text-orange-900" data-purchase-reconciliation-return-total>-</p>
                             </div>
                             <div class="rounded border border-sky-200 bg-sky-50 p-3">
@@ -1043,7 +1043,7 @@
                 <div class="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">Informasi ini berasal dari histori transaksi dan hanya digunakan sebagai referensi pengambilan keputusan.</div>
                 <div class="overflow-x-auto rounded-lg border border-gray-200">
                     <table class="w-full min-w-[1180px] text-left text-sm">
-                        <thead><tr class="border-b border-gray-200 bg-gray-50 text-xs uppercase text-gray-500"><th class="px-3 py-3">Supplier</th><th class="px-3 py-3 text-right">Harga Terakhir</th><th class="px-3 py-3 text-right">Harga Rata-rata</th><th class="px-3 py-3">Lead Time</th><th class="px-3 py-3">Ketepatan Pengiriman</th><th class="px-3 py-3">Supplier Return</th><th class="px-3 py-3">Rating</th><th class="px-3 py-3">Pembelian Terakhir</th></tr></thead>
+                        <thead><tr class="border-b border-gray-200 bg-gray-50 text-xs uppercase text-gray-500"><th class="px-3 py-3">Supplier</th><th class="px-3 py-3 text-right">Harga Terakhir</th><th class="px-3 py-3 text-right">Harga Rata-rata</th><th class="px-3 py-3">Lead Time</th><th class="px-3 py-3">Ketepatan Pengiriman</th><th class="px-3 py-3">Retur Supplier</th><th class="px-3 py-3">Rating</th><th class="px-3 py-3">Pembelian Terakhir</th></tr></thead>
                         <tbody data-purchase-supplier-comparison-body><tr><td colspan="8" class="px-3 py-5 text-center text-gray-500">Pilih produk untuk membandingkan supplier.</td></tr></tbody>
                     </table>
                 </div>

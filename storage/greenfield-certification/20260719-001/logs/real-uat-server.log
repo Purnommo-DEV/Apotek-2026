@@ -1,0 +1,9 @@
+[Wed Jul 22 04:26:26 2026] 127.0.0.1:4130 [GET] URI: /login
+[Wed Jul 22 07:44:10 2026] 127.0.0.1:1631 [GET] URI: /login
+0.0.1:2454 Accepted
+[Wed Jul 22 11:26:13 2026] 127.0.0.1:2454 Closed without sending a request; it was probably just an unused speculative preconnection
+[Wed Jul 22 11:26:13 2026] 127.0.0.1:2454 Closing
+[Wed Jul 22 11:26:26 2026] 127.0.0.1:4130 Accepted
+[Wed Jul 22 11:26:30 2026] 127.0.0.1:4130 Closing
+[Wed Jul 22 14:44:10 2026] 127.0.0.1:1631 Accepted
+[Wed Jul 22 14:44:12 2026] 127.0.0.1:1631 Closing

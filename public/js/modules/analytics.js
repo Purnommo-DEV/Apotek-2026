@@ -177,7 +177,7 @@
         $('[data-cr-bi-rejected]').text(summary.rejected_return || 0);
 
         const trendLabels = trend.labels || [];
-        renderChart('crReturn', '[data-chart-cr-return]', 'Customer Return', { labels: trendLabels, data: trend.return_count || [] }, 'rgba(79, 70, 229, 1)');
+        renderChart('crReturn', '[data-chart-cr-return]', 'Retur Pelanggan', { labels: trendLabels, data: trend.return_count || [] }, 'rgba(79, 70, 229, 1)');
         renderChart('crExchange', '[data-chart-cr-exchange]', 'Exchange', { labels: trendLabels, data: trend.exchange_count || [] }, 'rgba(14, 165, 233, 1)');
         renderChart('crValue', '[data-chart-cr-value]', 'Return Value', { labels: trendLabels, data: trend.return_value || [] }, 'rgba(217, 119, 6, 1)');
 

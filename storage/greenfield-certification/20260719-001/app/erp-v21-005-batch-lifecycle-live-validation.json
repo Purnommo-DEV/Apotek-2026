@@ -1,0 +1,179 @@
+{
+    "status": "PASS",
+    "validated_at": "2026-07-19T02:37:44+00:00",
+    "duration_seconds": 11.921,
+    "database_mode": "LOCAL LIVE BUSINESS DATABASE v2 - additive, no reset",
+    "actor_id": 1,
+    "branch_id": 2,
+    "medicine_id": 1,
+    "medicine_code": null,
+    "medicine_name": "Paracetamol 500 mg",
+    "supplier_id": 1,
+    "transactions": {
+        "purchase_order": "PO-V21-BATCH-20260718-001",
+        "receivings": [
+            "GR-V21-BATCH-A-20260718-001",
+            "GR-V21-BATCH-B-20260718-001"
+        ],
+        "supplier_invoice": "INV-V21-BATCH-A-20260718-001",
+        "supplier_payment": "PAY-V21-BATCH-20260718-001",
+        "reservation_id": 1,
+        "sale": "SL-V21-BATCH-20260718-001",
+        "exchange_sale": "SL-V21-EXCHANGE-20260718-001",
+        "sale_batch_count": 2,
+        "customer_return": "RT-V21-CUSTOMER-20260718-001",
+        "supplier_return": "RT-V21-SUPPLIER-20260718-001",
+        "credit_note": "CN-V21-BATCH-20260718-001",
+        "transfer": "TRF-V21-BATCH-20260718-001",
+        "stock_opname": "OPN-20260719-000302",
+        "expired_boundary_batch": "V21-EXPIRED-20260718-001",
+        "rollback_batch_persisted": false
+    },
+    "timeline_event_types": [
+        "credit_note.active",
+        "reservation.released",
+        "reservation.reserved",
+        "return_disposition.destroyed",
+        "return_disposition.quarantined",
+        "stock_movement.adjustment_in",
+        "stock_movement.adjustment_out",
+        "stock_movement.purchase",
+        "stock_movement.purchase_return",
+        "stock_movement.sale",
+        "stock_movement.sale_return",
+        "stock_movement.transfer_in",
+        "stock_movement.transfer_out",
+        "stock_opname.counted",
+        "supplier_invoice.awaiting_payment",
+        "supplier_invoice.draft",
+        "supplier_invoice.paid",
+        "supplier_invoice.registered",
+        "supplier_invoice.verified",
+        "supplier_payment.draft",
+        "supplier_payment.paid",
+        "supplier_payment.verified"
+    ],
+    "tracked_stocks": [
+        {
+            "medicine_stock_id": 2117,
+            "stock_identity": "bfef110761bbf21b7c90e6a5019268fed3af0a10906331149ed96c48b2c9f188",
+            "batch_number": "V21-NEAR-20260718-001",
+            "quantity": 0,
+            "snapshot_count": 18,
+            "latest_state": "SOLD",
+            "trace_node_count": 30,
+            "trace_link_count": 32,
+            "orphan_event_count": 0
+        },
+        {
+            "medicine_stock_id": 2118,
+            "stock_identity": "01cad8f182fd41bc2f47d3adf4afbe386b397e6e800ab1605ed4832e7c12dfef",
+            "batch_number": "V21-FAR-20260718-001",
+            "quantity": 7,
+            "snapshot_count": 17,
+            "latest_state": "AVAILABLE",
+            "trace_node_count": 31,
+            "trace_link_count": 31,
+            "orphan_event_count": 0
+        },
+        {
+            "medicine_stock_id": 2119,
+            "stock_identity": "c7e85bd90755446150754e891d285cdf66d5239a27e09bb3e7f386d45e1dab4c",
+            "batch_number": "V21-NEAR-20260718-001",
+            "quantity": 1,
+            "snapshot_count": 4,
+            "latest_state": "QUARANTINE",
+            "trace_node_count": 9,
+            "trace_link_count": 8,
+            "orphan_event_count": 0
+        },
+        {
+            "medicine_stock_id": 2120,
+            "stock_identity": "590394e4e1c9c42b94702dc3376e5fad21651e006021f12615b69a8acc86f02f",
+            "batch_number": "V21-TRANSFER-20260718-001",
+            "quantity": 3,
+            "snapshot_count": 5,
+            "latest_state": "AVAILABLE",
+            "trace_node_count": 12,
+            "trace_link_count": 11,
+            "orphan_event_count": 0
+        },
+        {
+            "medicine_stock_id": 2122,
+            "stock_identity": "4710aef58abff94e44c9670655b59c87ce0cc74e34b6d3af10d2f9fa32a661f5",
+            "batch_number": "V21-TRANSFER-20260718-001",
+            "quantity": 2,
+            "snapshot_count": 5,
+            "latest_state": "QUARANTINE",
+            "trace_node_count": 12,
+            "trace_link_count": 11,
+            "orphan_event_count": 0
+        },
+        {
+            "medicine_stock_id": 2123,
+            "stock_identity": "03312f6cdbd35149096b18e2aef51e6de8ac03ebeb46601ad492bbc7be1d1e1f",
+            "batch_number": "V21-EXPIRED-20260718-001",
+            "quantity": 0,
+            "snapshot_count": 3,
+            "latest_state": "ARCHIVED",
+            "trace_node_count": 8,
+            "trace_link_count": 7,
+            "orphan_event_count": 0
+        }
+    ],
+    "replay": {
+        "snapshot_uid": "35c84fcde91f9af59643962c29f1a31414a03ca31062099777fcab046c7e0522",
+        "state": "SOLD",
+        "integrity_verified": true,
+        "reevaluated": false
+    },
+    "reconciliation": {
+        "duplicate_stock_identity_count": 0,
+        "sale_movement_quantity": 10,
+        "sale_item_quantity": 10,
+        "sale_financial_amount": 111000,
+        "sale_grand_total": 111000,
+        "report_sales_count": 2,
+        "report_purchase_count": 10,
+        "report_customer_return_count": 1,
+        "dashboard_sections_verified": [
+            "executive",
+            "pipeline",
+            "stock"
+        ]
+    },
+    "counts_before": {
+        "medicine_stocks": 547,
+        "stock_movements": 5350,
+        "batch_snapshots": 22966,
+        "sales": 2541,
+        "purchase_orders": 502,
+        "returns": 453,
+        "financial_records": 4715
+    },
+    "counts_after": {
+        "medicine_stocks": 553,
+        "stock_movements": 5362,
+        "batch_snapshots": 23018,
+        "sales": 2543,
+        "purchase_orders": 503,
+        "returns": 455,
+        "financial_records": 4722
+    },
+    "quality_gate": {
+        "batch_identity_single_source": true,
+        "timeline": "PASS",
+        "snapshot": "PASS",
+        "replay": "PASS",
+        "traceability": "PASS",
+        "fefo": "PASS",
+        "policy_integration": "PASS",
+        "pricing_integration": "PASS",
+        "inventory_reconciliation": "PASS",
+        "financial_reconciliation": "PASS",
+        "dashboard": "PASS",
+        "reporting": "PASS",
+        "rollback": "PASS",
+        "retry": "PASS"
+    }
+}

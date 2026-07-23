@@ -760,12 +760,12 @@
                                 <div class="receipt-qr-footer">
                                     <div class="receipt-qr">
                                         @if (! empty($document['qr']['image_data_uri']))
-                                            <img src="{{ $document['qr']['image_data_uri'] }}" alt="QR Invoice" class="receipt-qr-image">
+                                            <img src="{{ $document['qr']['image_data_uri'] }}" alt="QR Faktur" class="receipt-qr-image">
                                         @else
                                             {!! $document['qr']['svg'] !!}
                                         @endif
                                     </div>
-                                    <p class="receipt-code-caption">{{ $document['qr_label'] ?? 'QR Invoice' }}</p>
+                                    <p class="receipt-code-caption">{{ $document['qr_label'] ?? 'QR Faktur' }}</p>
                                 </div>
                             @endif
                         </footer>

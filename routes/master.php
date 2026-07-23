@@ -1207,6 +1207,9 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed',
     Route::get('returns/dashboard', [ReturnOrderController::class, 'dashboard'])
         ->middleware('permission:returns.view')
         ->name('returns.dashboard');
+    Route::get('returns/source-items', [ReturnOrderController::class, 'sourceItems'])
+        ->middleware('permission:returns.view')
+        ->name('returns.source-items');
     Route::post('returns', [ReturnOrderController::class, 'store'])
         ->middleware('permission:returns.create')
         ->name('returns.store');

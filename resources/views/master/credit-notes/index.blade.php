@@ -39,7 +39,7 @@
                     <button type="button" data-credit-note-expire data-tooltip="Tandai Credit Note yang sudah melewati tanggal berlaku" class="inline-flex items-center gap-2 rounded border border-amber-300 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50"><x-ui.icon name="calendar" class="size-4" />Proses Kadaluarsa</button>
                 @endcan
                 @can('create', App\Models\CreditNote::class)
-                    <button type="button" data-credit-note-open data-tooltip="Daftarkan Credit Note dari Supplier Return" class="inline-flex items-center gap-2 rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"><x-ui.icon name="plus" class="size-4" />Registrasi Credit Note</button>
+                    <button type="button" data-credit-note-open data-tooltip="Daftarkan Credit Note dari Retur Supplier" class="inline-flex items-center gap-2 rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"><x-ui.icon name="plus" class="size-4" />Registrasi Credit Note</button>
                 @endcan
             </div>
         </div>
@@ -205,9 +205,9 @@
                 <section class="rounded border border-slate-200 bg-slate-50/60 p-4">
                     <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3">
                         <x-ui.icon name="repeat" class="size-4 text-emerald-600" />
-                        <h4 class="text-sm font-semibold text-slate-900">Referensi Supplier Return</h4>
+                        <h4 class="text-sm font-semibold text-slate-900">Referensi Retur Supplier</h4>
                     </div>
-                    <label class="mb-1 block text-sm font-medium text-slate-700">Supplier Return</label>
+                    <label class="mb-1 block text-sm font-medium text-slate-700">Retur Supplier</label>
                     <select name="return_order_id" class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
                         <option value="">Pilih retur menunggu credit note</option>
                         @foreach ($returnOrders as $returnOrder)
@@ -217,7 +217,7 @@
                             >{{ $returnOrder['return_number'] }} - {{ $returnOrder['supplier_name'] }} - {{ $returnOrder['status_label'] }}</option>
                         @endforeach
                     </select>
-                    <p class="ui-relation-note">Sumber data: Supplier Return yang sudah siap dibuatkan Credit Note.</p>
+                    <p class="ui-relation-note">Sumber data: Retur Supplier yang sudah siap dibuatkan Credit Note.</p>
                     <p class="mt-1 hidden text-sm text-rose-600" data-error-for="return_order_id"></p>
                     <div data-credit-note-return-summary class="mt-4 hidden rounded border border-emerald-200 bg-white p-4">
                         <div class="mb-3 flex items-center justify-between">
@@ -245,7 +245,7 @@
                                     <tr><th class="px-2 py-2">Produk</th><th class="px-2 py-2">Qty</th><th class="px-2 py-2">Alasan</th><th class="px-2 py-2 text-right">Pajak</th><th class="px-2 py-2 text-right">Nilai</th></tr>
                                 </thead>
                                 <tbody data-credit-note-summary-items>
-                                    <tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>
+                                    <tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Retur Supplier untuk melihat detail.</td></tr>
                                 </tbody>
                             </table>
                         </div>

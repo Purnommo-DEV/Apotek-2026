@@ -7,12 +7,14 @@ use App\Models\DatabaseBackup;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\System\SystemSettingService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\SystemSettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SystemSettingTest extends TestCase
@@ -39,6 +41,30 @@ class SystemSettingTest extends TestCase
             ->assertOk()
             ->assertSee('accept=".zip,application/zip,.json,application/json"', false)
             ->assertSee('Gunakan recovery set ZIP dari menu Backup.');
+    }
+
+    public function test_existing_defaults_are_checked_in_bulk(): void
+    {
+        $service = app(SystemSettingService::class);
+        $service->seedDefaults();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $service->seedDefaults();
+            $queries = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $settingQueries = $queries->filter(
+            fn (string $query): bool => str_contains(strtolower($query), 'system_settings')
+        );
+        $this->assertLessThanOrEqual(2, $settingQueries->count());
+        $this->assertSame(
+            count($service->definitions()),
+            SystemSetting::query()->whereIn('key', array_keys($service->definitions()))->count()
+        );
     }
 
     public function test_settings_can_be_updated(): void

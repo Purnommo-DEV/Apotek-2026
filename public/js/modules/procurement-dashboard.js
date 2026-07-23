@@ -206,7 +206,7 @@
             const palette = toneStyles[tone(item, index)] || toneStyles.slate;
             const width = Math.max(3, Math.round((Number(item.amount || 0) / maximum) * 100));
             return '<div>' +
-                '<div class="flex items-center justify-between gap-3 text-xs"><span class="font-semibold text-slate-700">' + escapeHtml(item.label) + '</span><span class="font-bold text-slate-950">' + escapeHtml(number(item.value, 0)) + ' invoice</span></div>' +
+                '<div class="flex items-center justify-between gap-3 text-xs"><span class="font-semibold text-slate-700">' + escapeHtml(item.label) + '</span><span class="font-bold text-slate-950">' + escapeHtml(number(item.value, 0)) + ' faktur</span></div>' +
                 '<div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ' + palette[1].replace('50', '500') + '" style="width:' + width + '%"></div></div>' +
                 '<p class="mt-1 text-right text-xs text-slate-500">' + escapeHtml(money(item.amount || 0)) + '</p>' +
             '</div>';

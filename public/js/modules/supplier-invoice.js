@@ -385,7 +385,7 @@
             infoCell('Purchase Order', data.purchase_order.number + ' | ' + data.purchase_order.value_label),
             infoCell('Goods Receiving', data.goods_receiving.number + ' | Qty ' + data.goods_receiving.quantity_label),
             infoCell('Invoice', (data.supplier_invoice.number || 'Belum Disimpan') + ' | ' + data.supplier_invoice.value_label),
-            infoCell('Supplier Return', number(data.supplier_return.count, 0) + ' dokumen | ' + data.supplier_return.amount_label),
+            infoCell('Retur Supplier', number(data.supplier_return.count, 0) + ' dokumen | ' + data.supplier_return.amount_label),
             infoCell('Credit Note', number(data.credit_note.count, 0) + ' dokumen | ' + data.credit_note.balance_label),
             infoCell('Outstanding', data.outstanding.amount_label, 'text-rose-700'),
             infoCell('Status Pembayaran', invoice?.payment_status_label || data.payment_status || 'Belum Ada Invoice'),
@@ -525,7 +525,7 @@
         if (Number(smart.active_purchase_order_count || 0) > 0) operational.push(badge('Memiliki PO Aktif', 'blue', 'Supplier masih memiliki Purchase Order aktif.'));
         if (Number(data.outstanding_amount || 0) > 0) operational.push(badge('Invoice Belum Lunas', 'rose', 'Masih ada nilai invoice yang belum diselesaikan.'));
         if (data.status === 'awaiting_payment') operational.push(badge('Menunggu Pembayaran', 'amber', 'Invoice telah berada pada tahap persiapan pembayaran.'));
-        if (Number(procurement.supplier_return?.count || 0) > 0) operational.push(badge('Memiliki Supplier Return', 'orange', 'Purchase Order terkait memiliki Supplier Return.'));
+        if (Number(procurement.supplier_return?.count || 0) > 0) operational.push(badge('Memiliki Retur Supplier', 'orange', 'Purchase Order terkait memiliki Retur Supplier.'));
         if (Number(procurement.credit_note?.count || 0) > 0 || Number(data.credit_note_amount || 0) > 0) operational.push(badge('Memiliki Credit Note', 'teal', 'Invoice atau Purchase Order terkait memiliki Credit Note.'));
 
         $('[data-si-detail-operational]').html(operational.join('') || badge('Tidak Ada Kondisi Khusus', 'gray'));
@@ -559,7 +559,7 @@
             progressStep('Goods Receiving', 'done', procurement.goods_receiving?.number || '-', purchaseUrl),
             progressStep('Supplier Invoice', 'done', data.status_label, ''),
             progressStep('Supplier Payment', paymentDone ? 'done' : (paymentActive ? 'active' : 'pending'), data.payment_status_label, ''),
-            progressStep('Supplier Return', returnCount > 0 ? 'done' : 'pending', returnCount > 0 ? returnCount + ' dokumen' : 'Opsional, belum ada', config.returnsUrl ? urlWithParams(config.returnsUrl, { search: procurement.purchase_order.number, type: 'purchase' }) : ''),
+            progressStep('Retur Supplier', returnCount > 0 ? 'done' : 'pending', returnCount > 0 ? returnCount + ' dokumen' : 'Opsional, belum ada', config.returnsUrl ? urlWithParams(config.returnsUrl, { search: procurement.purchase_order.number, type: 'purchase' }) : ''),
             progressStep('Credit Note', creditCount > 0 ? 'done' : 'pending', creditCount > 0 ? creditCount + ' dokumen' : 'Opsional, belum ada', config.creditNotesUrl ? urlWithParams(config.creditNotesUrl, { search: procurement.purchase_order.number, supplier_id: data.supplier_id }) : ''),
         ];
 
@@ -585,7 +585,7 @@
             relatedDocument('Purchase Request', 'Telusuri dari PO', 'Relasi PR tersedia pada detail Purchase Order.', purchaseUrl),
             relatedDocument('Purchase Order', procurement.purchase_order.number, procurement.purchase_order.status_label || 'Dokumen pemesanan', purchaseUrl),
             relatedDocument('Goods Receiving', procurement.goods_receiving?.number, procurement.goods_receiving?.date_label || 'Dokumen penerimaan', purchaseUrl),
-            relatedDocument('Supplier Return', number(procurement.supplier_return?.count, 0) + ' dokumen', procurement.supplier_return?.amount_label || currency(0), returnUrl),
+            relatedDocument('Retur Supplier', number(procurement.supplier_return?.count, 0) + ' dokumen', procurement.supplier_return?.amount_label || currency(0), returnUrl),
             relatedDocument('Credit Note', number(procurement.credit_note?.count, 0) + ' dokumen', procurement.credit_note?.balance_label || currency(0), creditNoteUrl),
         ];
 

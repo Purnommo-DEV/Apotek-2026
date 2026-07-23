@@ -10,6 +10,7 @@ use App\Models\StockMovement;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Support\ProductGenericSupport;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +107,103 @@ class InventoryEngine
             'requested' => round($requestedBaseQuantity, 2),
             'shortage' => $shortage,
         ];
+    }
+
+    public function reserve(
+        MedicineStock $stock,
+        float $baseQuantity,
+        User $actor,
+        ?string $sessionKey = null,
+        CarbonInterface|string|null $expiresAt = null
+    ): StockReservation {
+        $actor->authorizeBranch($stock->branch_id);
+        if (! $this->policyEngine->bool('enable_reserved_stock', true)) {
+            throw ValidationException::withMessages([
+                'reservation' => 'Reserved stock dinonaktifkan oleh policy.',
+            ]);
+        }
+
+        $baseQuantity = round($baseQuantity, 2);
+        if ($baseQuantity <= 0) {
+            throw ValidationException::withMessages([
+                'reserved_quantity' => 'Jumlah reservasi harus lebih besar dari 0.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($stock, $baseQuantity, $actor, $sessionKey, $expiresAt): StockReservation {
+            $stock = MedicineStock::query()->lockForUpdate()->findOrFail($stock->id);
+            if (filled($sessionKey)) {
+                $existing = StockReservation::query()
+                    ->where('medicine_stock_id', $stock->id)
+                    ->where('user_id', $actor->id)
+                    ->where('session_key', $sessionKey)
+                    ->where('status', 'reserved')
+                    ->first();
+                if ($existing !== null) {
+                    if (abs((float) $existing->reserved_quantity - $baseQuantity) > 0.009) {
+                        throw ValidationException::withMessages([
+                            'reservation' => 'Kunci reservasi sudah digunakan dengan jumlah berbeda.',
+                        ]);
+                    }
+
+                    return $existing;
+                }
+            }
+
+            $activeReserved = round((float) StockReservation::query()
+                ->where('medicine_stock_id', $stock->id)
+                ->where('status', 'reserved')
+                ->where(fn ($query) => $query
+                    ->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now()))
+                ->sum('reserved_quantity'), 2);
+            if (round((float) $stock->quantity - $activeReserved, 2) < $baseQuantity) {
+                throw ValidationException::withMessages([
+                    'reserved_quantity' => 'Stok batch tidak mencukupi untuk reservasi.',
+                ]);
+            }
+
+            return StockReservation::query()->create([
+                'branch_id' => $stock->branch_id,
+                'medicine_id' => $stock->medicine_id,
+                'medicine_stock_id' => $stock->id,
+                'user_id' => $actor->id,
+                'session_key' => $sessionKey,
+                'reserved_quantity' => $baseQuantity,
+                'status' => 'reserved',
+                'expires_at' => $expiresAt,
+            ]);
+        });
+    }
+
+    public function releaseReservation(
+        StockReservation $reservation,
+        User $actor,
+        string $status = 'released'
+    ): StockReservation {
+        $actor->authorizeBranch($reservation->branch_id);
+        if (! in_array($status, ['released', 'consumed', 'cancelled', 'expired'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Status pelepasan reservasi tidak valid.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($reservation, $actor, $status): StockReservation {
+            $reservation = StockReservation::query()->lockForUpdate()->findOrFail($reservation->id);
+            if ($reservation->status !== 'reserved') {
+                return $reservation;
+            }
+            if ((int) $reservation->user_id !== (int) $actor->id
+                && ! $actor->hasPermission('stocks.approve')) {
+                throw ValidationException::withMessages([
+                    'reservation' => 'User tidak memiliki hak melepas reservasi ini.',
+                ]);
+            }
+
+            $reservation->fill(['status' => $status])->save();
+
+            return $reservation->refresh();
+        });
     }
 
     /**

@@ -140,12 +140,12 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="text-base font-semibold text-indigo-950">Dashboard Eksekutif Retur Pelanggan</h2>
-                    <p class="mt-1 text-sm text-indigo-700">Decision support read-only untuk Customer Return & Exchange.</p>
+                    <p class="mt-1 text-sm text-indigo-700">Pendukung keputusan hanya-baca untuk Retur Pelanggan dan Penukaran.</p>
                 </div>
                 <span class="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700">Rule-Based</span>
             </div>
             <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-9">
-                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Total Customer Return</p><p class="mt-2 text-xl font-semibold" data-cr-bi-total>0</p></section>
+                <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Total Retur Pelanggan</p><p class="mt-2 text-xl font-semibold" data-cr-bi-total>0</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Total Exchange</p><p class="mt-2 text-xl font-semibold" data-cr-bi-exchange>0</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Return Value</p><p class="mt-2 text-xl font-semibold" data-cr-bi-return-value>{{ currency(0) }}</p></section>
                 <section class="rounded border border-slate-200 p-3"><p class="text-xs text-slate-500">Exchange Value</p><p class="mt-2 text-xl font-semibold" data-cr-bi-exchange-value>{{ currency(0) }}</p></section>

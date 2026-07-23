@@ -1,0 +1,272 @@
+{
+    "status": "PASS",
+    "verified_at": "2026-07-22T02:57:50+00:00",
+    "duration_seconds": 2.774,
+    "checks_total": 28,
+    "checks_passed": 28,
+    "checks_failed": 0,
+    "metrics": {
+        "purchase_requests": 304,
+        "purchase_orders": 503,
+        "goods_receipts": 504,
+        "supplier_invoices": 503,
+        "supplier_payments": 705,
+        "supplier_returns": 153,
+        "credit_notes": 153,
+        "sales": 2543,
+        "sales_invoices": 800,
+        "customer_returns": 302,
+        "warehouse_transfers": 502,
+        "stock_adjustments": 300,
+        "stock_adjustment_movements": 212,
+        "stock_opnames": 302,
+        "stock_snapshots": 553,
+        "stock_movements": 5362,
+        "financial_records": 4722,
+        "audit_logs": 94298,
+        "approval_requests": 840
+    },
+    "report_verification": {
+        "period": {
+            "from": "2026-06-21",
+            "to": "2026-07-22"
+        },
+        "sales_count": 2429,
+        "customer_return_count": 302,
+        "analytics_sales_count": 2429,
+        "procurement_dashboard_sections": [
+            "meta",
+            "executive",
+            "today",
+            "month",
+            "pipeline",
+            "modules",
+            "outstanding",
+            "payment_health",
+            "invoice_aging",
+            "supplier_performance",
+            "top_products",
+            "trend",
+            "stock",
+            "insights",
+            "recommendations"
+        ]
+    },
+    "failures": [],
+    "checks": [
+        {
+            "id": "VOLUME-PURCHASE-REQUESTS",
+            "description": "Volume purchase_requests memenuhi minimum 300",
+            "passed": true,
+            "actual": 304
+        },
+        {
+            "id": "VOLUME-PURCHASE-ORDERS",
+            "description": "Volume purchase_orders memenuhi minimum 500",
+            "passed": true,
+            "actual": 503
+        },
+        {
+            "id": "VOLUME-GOODS-RECEIPTS",
+            "description": "Volume goods_receipts memenuhi minimum 500",
+            "passed": true,
+            "actual": 504
+        },
+        {
+            "id": "VOLUME-SUPPLIER-INVOICES",
+            "description": "Volume supplier_invoices memenuhi minimum 500",
+            "passed": true,
+            "actual": 503
+        },
+        {
+            "id": "VOLUME-SUPPLIER-PAYMENTS",
+            "description": "Volume supplier_payments memenuhi minimum 700",
+            "passed": true,
+            "actual": 705
+        },
+        {
+            "id": "VOLUME-SUPPLIER-RETURNS",
+            "description": "Volume supplier_returns memenuhi minimum 150",
+            "passed": true,
+            "actual": 153
+        },
+        {
+            "id": "VOLUME-CREDIT-NOTES",
+            "description": "Volume credit_notes memenuhi minimum 150",
+            "passed": true,
+            "actual": 153
+        },
+        {
+            "id": "VOLUME-SALES",
+            "description": "Volume sales memenuhi minimum 2500",
+            "passed": true,
+            "actual": 2543
+        },
+        {
+            "id": "VOLUME-SALES-INVOICES",
+            "description": "Volume sales_invoices memenuhi minimum 800",
+            "passed": true,
+            "actual": 800
+        },
+        {
+            "id": "VOLUME-CUSTOMER-RETURNS",
+            "description": "Volume customer_returns memenuhi minimum 300",
+            "passed": true,
+            "actual": 302
+        },
+        {
+            "id": "VOLUME-WAREHOUSE-TRANSFERS",
+            "description": "Volume warehouse_transfers memenuhi minimum 500",
+            "passed": true,
+            "actual": 502
+        },
+        {
+            "id": "VOLUME-STOCK-ADJUSTMENTS",
+            "description": "Volume stock_adjustments memenuhi minimum 300",
+            "passed": true,
+            "actual": 300
+        },
+        {
+            "id": "VOLUME-STOCK-OPNAMES",
+            "description": "Volume stock_opnames memenuhi minimum 300",
+            "passed": true,
+            "actual": 302
+        },
+        {
+            "id": "STOCK-NONNEGATIVE",
+            "description": "Tidak ada snapshot stok negatif",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "STOCK-LEDGER",
+            "description": "Seluruh snapshot stok sama dengan akumulasi stock movement",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "FINANCE-SALE",
+            "description": "Setiap sale memiliki financial record",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "FINANCE-INVOICE",
+            "description": "Outstanding invoice sama dengan grand total dikurangi payment dan credit note",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "FINANCE-RECEIVABLE",
+            "description": "Piutang pelanggan merekonsiliasi nilai awal, pembayaran, dan sisa",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "DOCUMENT-UNIQUE",
+            "description": "Tidak ada nomor dokumen bisnis duplikat",
+            "passed": true,
+            "actual": {
+                "purchase_requests": 0,
+                "purchase_orders": 0,
+                "goods_receipts": 0,
+                "supplier_invoices": 0,
+                "supplier_payments": 0,
+                "sales": 0,
+                "return_orders": 0,
+                "warehouse_transfers": 0
+            }
+        },
+        {
+            "id": "APPROVAL-PENDING",
+            "description": "Tidak ada approval tertinggal dalam status pending",
+            "passed": true,
+            "actual": 0
+        },
+        {
+            "id": "POLICY-FEFO",
+            "description": "Penjualan multi-batch mengikuti urutan tanggal kedaluwarsa",
+            "passed": true,
+            "actual": [
+                "SIM004-FEFO-D007",
+                "SIM004-FEFO-D015",
+                "SIM004-FEFO-D030",
+                "SIM004-FEFO-D060",
+                "SIM004-FEFO-D090"
+            ]
+        },
+        {
+            "id": "POLICY-EXPIRED",
+            "description": "Batch expired tidak ikut dialokasikan ke penjualan",
+            "passed": true,
+            "actual": 2
+        },
+        {
+            "id": "REPORT-SALES",
+            "description": "Jumlah sales report sama dengan sumber transaksi paid",
+            "passed": true,
+            "actual": {
+                "report": 2429,
+                "source": 2429
+            }
+        },
+        {
+            "id": "REPORT-RETURN",
+            "description": "Jumlah customer return report sama dengan sumber transaksi",
+            "passed": true,
+            "actual": {
+                "report": 302,
+                "source": 302
+            }
+        },
+        {
+            "id": "DASHBOARD-ANALYTICS",
+            "description": "KPI sales analytics sama dengan sumber transaksi paid",
+            "passed": true,
+            "actual": {
+                "analytics": 2429,
+                "source": 2429
+            }
+        },
+        {
+            "id": "DASHBOARD-RETURN",
+            "description": "KPI supplier return completed sama dengan sumber transaksi",
+            "passed": true,
+            "actual": {
+                "dashboard": 153,
+                "source": 153
+            }
+        },
+        {
+            "id": "DASHBOARD-PROCUREMENT",
+            "description": "Dashboard procurement memuat modul, outstanding, dan stok",
+            "passed": true,
+            "actual": [
+                "meta",
+                "executive",
+                "today",
+                "month",
+                "pipeline",
+                "modules",
+                "outstanding",
+                "payment_health",
+                "invoice_aging",
+                "supplier_performance",
+                "top_products",
+                "trend",
+                "stock",
+                "insights",
+                "recommendations"
+            ]
+        },
+        {
+            "id": "AUDIT-COVERAGE",
+            "description": "Audit trail tersedia dalam volume operasional",
+            "passed": true,
+            "actual": {
+                "returns": 5300,
+                "sales": 7682
+            }
+        }
+    ]
+}

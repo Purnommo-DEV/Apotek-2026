@@ -58,6 +58,7 @@
             stockMinusPolicy: @json($stockMinusPolicy),
             prescriptionPolicy: @json($prescriptionPolicy),
             salesDiscountEnabled: @json($salesDiscountEnabled),
+            pricingPolicyStatus: @json($pricingPolicyStatus),
             print: {
                 config: @json($printConfig),
                 receiptType: 'sales.receipt',
@@ -94,6 +95,24 @@
                     </a>
                 @endcan
             </div>
+        </div>
+    @endif
+
+    @if ($pricingPolicyStatus['enabled'] && ! $pricingPolicyStatus['approval_thresholds_configured'])
+        <div data-pricing-approval-warning class="mx-4 mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-start gap-3">
+                <x-ui.icon name="alert-triangle" class="mt-0.5 size-5 shrink-0 text-amber-700" />
+                <div>
+                    <p class="text-sm font-extrabold">Ambang persetujuan diskon belum dikonfigurasi</p>
+                    <p class="mt-1 text-xs font-medium text-amber-800">Diskon manual hingga {{ number($pricingPolicyStatus['maximum_discount_percent'], 2) }}% dapat diproses tanpa approval harga. Verifikasi kebijakan dengan supervisor sebelum memberi diskon besar.</p>
+                </div>
+            </div>
+            @can('permission', 'settings.view')
+                <a href="{{ route('settings.index') }}" class="inline-flex shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-extrabold text-amber-800 transition hover:bg-amber-100">
+                    <x-ui.icon name="settings" class="size-4" />
+                    Lihat Kebijakan
+                </a>
+            @endcan
         </div>
     @endif
 
@@ -691,7 +710,7 @@
                         </select>
                     </div>
                 </div>
-                <div class="pos-history-table-wrap">
+                <div class="pos-history-table-wrap overflow-x-auto">
                     <table id="sales-table" class="w-full text-left text-sm" aria-label="Riwayat transaksi penjualan">
                         <thead>
                             <tr>

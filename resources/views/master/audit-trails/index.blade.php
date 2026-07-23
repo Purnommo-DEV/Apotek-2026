@@ -13,18 +13,18 @@
 
     <section class="space-y-4">
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 class="text-base font-semibold text-gray-900">Audit Trail</h2>
-            <p class="mt-1 text-sm text-gray-500">Jejak login, logout, CRUD, approval, transaksi, pemeriksaan, dan resep.</p>
+            <h2 class="text-base font-semibold text-gray-900">Jejak Audit</h2>
+            <p class="mt-1 text-sm text-gray-500">Jejak masuk, keluar, perubahan data, persetujuan, transaksi, pemeriksaan, dan resep.</p>
         </div>
 
         <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
             <div class="mb-4 grid gap-3 md:grid-cols-5">
                 <div>
-                    <label for="audit-event-filter" class="mb-1 block text-sm font-medium text-gray-700">Event</label>
+                    <label for="audit-event-filter" class="mb-1 block text-sm font-medium text-gray-700">Peristiwa</label>
                     <select id="audit-event-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Semua</option>
-                        @foreach ($events as $event)
-                            <option value="{{ $event }}">{{ $event }}</option>
+                        @foreach ($eventOptions as $event)
+                            <option value="{{ $event['value'] }}" title="{{ $event['value'] }}">{{ $event['label'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -38,7 +38,7 @@
                     </select>
                 </div>
                 <div>
-                    <label for="audit-user-filter" class="mb-1 block text-sm font-medium text-gray-700">User</label>
+                    <label for="audit-user-filter" class="mb-1 block text-sm font-medium text-gray-700">Pengguna</label>
                     <select id="audit-user-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Semua</option>
                         @foreach ($users as $user)
@@ -61,9 +61,9 @@
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">Waktu</th>
-                            <th class="px-3 py-3">User</th>
-                            <th class="px-3 py-3">Event</th>
-                            <th class="px-3 py-3">Action</th>
+                            <th class="px-3 py-3">Pengguna</th>
+                            <th class="px-3 py-3">Peristiwa</th>
+                            <th class="px-3 py-3">Tindakan</th>
                             <th class="px-3 py-3">Modul</th>
                             <th class="px-3 py-3">Target</th>
                             <th class="px-3 py-3">Perubahan</th>

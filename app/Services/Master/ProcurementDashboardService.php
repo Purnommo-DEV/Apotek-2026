@@ -106,12 +106,12 @@ class ProcurementDashboardService
             }
         };
 
-        $appendMetrics('Executive Summary', $summary['executive'] ?? []);
+        $appendMetrics('Ringkasan Eksekutif', $summary['executive'] ?? []);
         $appendMetrics('Hari Ini', $summary['today'] ?? []);
         $appendMetrics('Bulan Ini', $summary['month'] ?? []);
-        $appendMetrics('Outstanding', $summary['outstanding'] ?? []);
-        $appendMetrics('Payment Health', $summary['payment_health'] ?? []);
-        $appendMetrics('Invoice Aging', $summary['invoice_aging'] ?? []);
+        $appendMetrics('Belum Selesai', $summary['outstanding'] ?? []);
+        $appendMetrics('Kesehatan Pembayaran', $summary['payment_health'] ?? []);
+        $appendMetrics('Umur Faktur', $summary['invoice_aging'] ?? []);
 
         foreach ($summary['modules'] ?? [] as $module) {
             $appendMetrics((string) ($module['label'] ?? 'Status Modul'), $module['items'] ?? []);
@@ -119,11 +119,11 @@ class ProcurementDashboardService
 
         foreach ($summary['supplier_performance'] ?? [] as $supplier) {
             $rows[] = [
-                'Supplier Performance',
+                'Kinerja Supplier',
                 $supplier['supplier_name'] ?? '-',
                 $supplier['purchase_count'] ?? 0,
                 $supplier['purchase_total'] ?? 0,
-                'Lead time '.($supplier['average_lead_time_label'] ?? '-').'; on-time '.($supplier['on_time_delivery_label'] ?? '-').'; return '.($supplier['return_rate_label'] ?? '-').'; rating '.($supplier['rating_label'] ?? '-'),
+                'Waktu tunggu '.($supplier['average_lead_time_label'] ?? '-').'; tepat waktu '.($supplier['on_time_delivery_label'] ?? '-').'; retur '.($supplier['return_rate_label'] ?? '-').'; penilaian '.($supplier['rating_label'] ?? '-'),
             ];
         }
 
@@ -175,13 +175,13 @@ class ProcurementDashboardService
 
         return [
             'type' => 'reports.procurement-dashboard',
-            'type_label' => 'Dashboard Procurement',
+            'type_label' => 'Dashboard Pengadaan',
             'number' => $number,
-            'title' => 'Enterprise Procurement Command Center',
-            'subtitle' => 'Executive Dashboard dan Business Intelligence',
+            'title' => 'Pusat Kendali Pengadaan Enterprise',
+            'subtitle' => 'Dashboard Eksekutif dan Inteligensi Bisnis',
             'template' => [
                 'key' => 'procurement-dashboard-a4',
-                'label' => 'Procurement Dashboard A4',
+                'label' => 'Dashboard Pengadaan A4',
                 'paper_size' => 'A4',
             ],
             'data' => $stableSummary,
@@ -210,17 +210,17 @@ class ProcurementDashboardService
             ->where('outstanding_amount', '>', 0);
 
         return [
-            $this->metric('purchase_requests', 'Purchase Request', $this->periodCount($this->activePurchaseRequests($branchId), 'request_date', $from, $to), 'number', 'Permintaan pada periode aktif', 'blue'),
-            $this->metric('purchase_orders', 'Purchase Order', $this->periodCount($this->activePurchases($branchId), 'purchase_date', $from, $to), 'number', 'Pesanan pada periode aktif', 'indigo'),
-            $this->metric('goods_receiving', 'Goods Receiving', $this->periodCount($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), 'number', 'Penerimaan pada periode aktif', 'emerald'),
-            $this->metric('supplier_invoices', 'Supplier Invoice', $this->periodCount($this->activeInvoices($branchId), 'invoice_date', $from, $to), 'number', 'Invoice pada periode aktif', 'cyan'),
-            $this->metric('supplier_payments', 'Supplier Payment', $this->periodCount($this->activePayments($branchId), 'payment_date', $from, $to), 'number', 'Pembayaran pada periode aktif', 'teal'),
-            $this->metric('supplier_returns', 'Supplier Return', $this->periodCount($this->supplierReturns($branchId), 'return_date', $from, $to), 'number', 'Retur pada periode aktif', 'amber'),
-            $this->metric('credit_notes', 'Credit Note', $this->periodCount($this->activeCreditNotes($branchId), 'issued_date', $from, $to), 'number', 'Credit Note pada periode aktif', 'violet'),
-            $this->metric('outstanding_invoice', 'Outstanding Invoice', round((float) (clone $invoiceBase)->sum('outstanding_amount'), 2), 'money', 'Saldo invoice berjalan', 'rose'),
+            $this->metric('purchase_requests', 'Permintaan Pembelian', $this->periodCount($this->activePurchaseRequests($branchId), 'request_date', $from, $to), 'number', 'Permintaan pada periode aktif', 'blue'),
+            $this->metric('purchase_orders', 'Pesanan Pembelian', $this->periodCount($this->activePurchases($branchId), 'purchase_date', $from, $to), 'number', 'Pesanan pada periode aktif', 'indigo'),
+            $this->metric('goods_receiving', 'Penerimaan Barang', $this->periodCount($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), 'number', 'Penerimaan pada periode aktif', 'emerald'),
+            $this->metric('supplier_invoices', 'Faktur Supplier', $this->periodCount($this->activeInvoices($branchId), 'invoice_date', $from, $to), 'number', 'Faktur pada periode aktif', 'cyan'),
+            $this->metric('supplier_payments', 'Pembayaran Supplier', $this->periodCount($this->activePayments($branchId), 'payment_date', $from, $to), 'number', 'Pembayaran pada periode aktif', 'teal'),
+            $this->metric('supplier_returns', 'Retur Supplier', $this->periodCount($this->supplierReturns($branchId), 'return_date', $from, $to), 'number', 'Retur pada periode aktif', 'amber'),
+            $this->metric('credit_notes', 'Nota Kredit', $this->periodCount($this->activeCreditNotes($branchId), 'issued_date', $from, $to), 'number', 'Nota Kredit pada periode aktif', 'violet'),
+            $this->metric('outstanding_invoice', 'Sisa Faktur', round((float) (clone $invoiceBase)->sum('outstanding_amount'), 2), 'money', 'Saldo faktur berjalan', 'rose'),
             $this->metric('invoice_due', 'Jatuh Tempo 7 Hari', (clone $invoiceBase)->whereDate('due_date', '>=', $today->toDateString())->whereDate('due_date', '<=', $today->addDays(7)->toDateString())->count(), 'number', 'Perlu disiapkan minggu ini', 'amber'),
-            $this->metric('invoice_overdue', 'Invoice Overdue', (clone $invoiceBase)->whereDate('due_date', '<', $today->toDateString())->count(), 'number', 'Melewati tanggal jatuh tempo', 'rose'),
-            $this->metric('month_payment', 'Pembayaran Bulan Ini', $this->metricValue($month, 'month_payments'), 'money', 'Settlement bulan berjalan', 'emerald'),
+            $this->metric('invoice_overdue', 'Faktur Lewat Jatuh Tempo', (clone $invoiceBase)->whereDate('due_date', '<', $today->toDateString())->count(), 'number', 'Melewati tanggal jatuh tempo', 'rose'),
+            $this->metric('month_payment', 'Pembayaran Bulan Ini', $this->metricValue($month, 'month_payments'), 'money', 'Penyelesaian bulan berjalan', 'emerald'),
             $this->metric('month_purchase', 'Pembelian Bulan Ini', $this->metricValue($month, 'month_purchases'), 'money', 'Nilai PO bulan berjalan', 'blue'),
         ];
     }
@@ -232,13 +232,13 @@ class ProcurementDashboardService
         $to = $today->endOfDay();
 
         return [
-            $this->metric('today_pr', 'Purchase Request', $this->periodCount($this->activePurchaseRequests($branchId), 'request_date', $from, $to), 'number', 'Hari ini', 'blue'),
-            $this->metric('today_po', 'Purchase Order', $this->periodCount($this->activePurchases($branchId), 'purchase_date', $from, $to), 'number', 'Hari ini', 'indigo'),
-            $this->metric('today_receive', 'Receive', $this->periodCount($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), 'number', 'Hari ini', 'emerald'),
-            $this->metric('today_invoice', 'Invoice', $this->periodCount($this->activeInvoices($branchId), 'invoice_date', $from, $to), 'number', 'Hari ini', 'cyan'),
-            $this->metric('today_payment', 'Payment', $this->periodCount($this->activePayments($branchId), 'payment_date', $from, $to), 'number', 'Hari ini', 'teal'),
-            $this->metric('today_return', 'Return', $this->periodCount($this->supplierReturns($branchId), 'return_date', $from, $to), 'number', 'Hari ini', 'amber'),
-            $this->metric('today_credit_note', 'Credit Note', $this->periodCount($this->activeCreditNotes($branchId), 'issued_date', $from, $to), 'number', 'Hari ini', 'violet'),
+            $this->metric('today_pr', 'Permintaan Pembelian', $this->periodCount($this->activePurchaseRequests($branchId), 'request_date', $from, $to), 'number', 'Hari ini', 'blue'),
+            $this->metric('today_po', 'Pesanan Pembelian', $this->periodCount($this->activePurchases($branchId), 'purchase_date', $from, $to), 'number', 'Hari ini', 'indigo'),
+            $this->metric('today_receive', 'Penerimaan', $this->periodCount($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), 'number', 'Hari ini', 'emerald'),
+            $this->metric('today_invoice', 'Faktur', $this->periodCount($this->activeInvoices($branchId), 'invoice_date', $from, $to), 'number', 'Hari ini', 'cyan'),
+            $this->metric('today_payment', 'Pembayaran', $this->periodCount($this->activePayments($branchId), 'payment_date', $from, $to), 'number', 'Hari ini', 'teal'),
+            $this->metric('today_return', 'Retur', $this->periodCount($this->supplierReturns($branchId), 'return_date', $from, $to), 'number', 'Hari ini', 'amber'),
+            $this->metric('today_credit_note', 'Nota Kredit', $this->periodCount($this->activeCreditNotes($branchId), 'issued_date', $from, $to), 'number', 'Hari ini', 'violet'),
         ];
     }
 
@@ -264,10 +264,10 @@ class ProcurementDashboardService
 
         return [
             $this->metric('month_purchases', 'Total Pembelian', $purchases, 'money', 'PO bulan berjalan', 'blue'),
-            $this->metric('month_payments', 'Total Pembayaran', $payments, 'money', 'Settlement bulan berjalan', 'emerald'),
-            $this->metric('month_outstanding', 'Outstanding', $this->metricValue($outstanding, 'outstanding_invoice'), 'money', 'Saldo invoice saat ini', 'rose'),
-            $this->metric('month_returns', 'Supplier Return', $returns, 'money', 'Nilai retur bulan berjalan', 'amber'),
-            $this->metric('month_credit_notes', 'Credit Note', $creditNotes, 'money', 'Nilai awal Credit Note bulan berjalan', 'violet'),
+            $this->metric('month_payments', 'Total Pembayaran', $payments, 'money', 'Penyelesaian bulan berjalan', 'emerald'),
+            $this->metric('month_outstanding', 'Sisa Tagihan', $this->metricValue($outstanding, 'outstanding_invoice'), 'money', 'Saldo faktur saat ini', 'rose'),
+            $this->metric('month_returns', 'Retur Supplier', $returns, 'money', 'Nilai retur bulan berjalan', 'amber'),
+            $this->metric('month_credit_notes', 'Nota Kredit', $creditNotes, 'money', 'Nilai awal Nota Kredit bulan berjalan', 'violet'),
         ];
     }
 
@@ -375,11 +375,11 @@ class ProcurementDashboardService
         )->selectRaw('COALESCE(SUM(credit_note_ledgers.credit_amount - credit_note_ledgers.debit_amount), 0) balance')->value('balance');
 
         return [
-            $this->metric('outstanding_invoice', 'Outstanding Invoice', round((float) (clone $invoice)->sum('outstanding_amount'), 2), 'money', 'Saldo tagihan supplier saat ini', 'rose'),
-            $this->metric('outstanding_credit_note', 'Outstanding Credit Note', round((float) $creditBalance, 2), 'money', 'Saldo Credit Note aktif', 'violet'),
-            $this->metric('invoice_due_today', 'Invoice Due Today', (clone $invoice)->whereDate('due_date', $today->toDateString())->count(), 'number', 'Jatuh tempo hari ini', 'amber'),
-            $this->metric('invoice_due_7', 'Invoice Due 7 Hari', (clone $invoice)->whereDate('due_date', '>', $today->toDateString())->whereDate('due_date', '<=', $today->addDays(7)->toDateString())->count(), 'number', 'Jatuh tempo tujuh hari ke depan', 'yellow'),
-            $this->metric('invoice_overdue', 'Invoice Overdue', collect($aging)->whereIn('key', ['aging_1_7', 'aging_8_30', 'aging_over_30'])->sum('value'), 'number', 'Perlu tindak lanjut', 'rose'),
+            $this->metric('outstanding_invoice', 'Sisa Faktur', round((float) (clone $invoice)->sum('outstanding_amount'), 2), 'money', 'Saldo tagihan supplier saat ini', 'rose'),
+            $this->metric('outstanding_credit_note', 'Sisa Nota Kredit', round((float) $creditBalance, 2), 'money', 'Saldo Nota Kredit aktif', 'violet'),
+            $this->metric('invoice_due_today', 'Faktur Jatuh Tempo Hari Ini', (clone $invoice)->whereDate('due_date', $today->toDateString())->count(), 'number', 'Jatuh tempo hari ini', 'amber'),
+            $this->metric('invoice_due_7', 'Faktur Jatuh Tempo 7 Hari', (clone $invoice)->whereDate('due_date', '>', $today->toDateString())->whereDate('due_date', '<=', $today->addDays(7)->toDateString())->count(), 'number', 'Jatuh tempo tujuh hari ke depan', 'yellow'),
+            $this->metric('invoice_overdue', 'Faktur Lewat Jatuh Tempo', collect($aging)->whereIn('key', ['aging_1_7', 'aging_8_30', 'aging_over_30'])->sum('value'), 'number', 'Perlu tindak lanjut', 'rose'),
         ];
     }
 
@@ -389,10 +389,10 @@ class ProcurementDashboardService
         $invoice = $this->branch(SupplierInvoice::query(), $branchId);
 
         return [
-            $this->metric('health_paid', 'Lunas', (clone $invoice)->where('status', SupplierInvoiceStatus::Paid->value)->count(), 'number', 'Invoice selesai', 'emerald'),
-            $this->metric('health_partial', 'Partial', (clone $invoice)->where('status', SupplierInvoiceStatus::PartiallyPaid->value)->count(), 'number', 'Sebagian dibayar', 'amber'),
-            $this->metric('health_outstanding', 'Outstanding', (clone $invoice)->where('outstanding_amount', '>', 0)->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count(), 'number', 'Masih memiliki saldo', 'blue'),
-            $this->metric('health_overdue', 'Overdue', (clone $invoice)->where('outstanding_amount', '>', 0)->whereDate('due_date', '<', $today->toDateString())->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count(), 'number', 'Melewati jatuh tempo', 'rose'),
+            $this->metric('health_paid', 'Lunas', (clone $invoice)->where('status', SupplierInvoiceStatus::Paid->value)->count(), 'number', 'Faktur selesai', 'emerald'),
+            $this->metric('health_partial', 'Dibayar Sebagian', (clone $invoice)->where('status', SupplierInvoiceStatus::PartiallyPaid->value)->count(), 'number', 'Sebagian dibayar', 'amber'),
+            $this->metric('health_outstanding', 'Masih Terutang', (clone $invoice)->where('outstanding_amount', '>', 0)->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count(), 'number', 'Masih memiliki saldo', 'blue'),
+            $this->metric('health_overdue', 'Lewat Jatuh Tempo', (clone $invoice)->where('outstanding_amount', '>', 0)->whereDate('due_date', '<', $today->toDateString())->where('status', '!=', SupplierInvoiceStatus::Cancelled->value)->count(), 'number', 'Melewati jatuh tempo', 'rose'),
         ];
     }
 
@@ -535,13 +535,13 @@ class ProcurementDashboardService
     {
         $buckets = $this->trendBuckets($from, $to, $period);
         $series = [
-            $this->trendSeries('Purchase Request', $this->dailyCounts($this->activePurchaseRequests($branchId), 'request_date', $from, $to), $buckets, $period, '#2563eb'),
-            $this->trendSeries('Purchase Order', $this->dailyCounts($this->activePurchases($branchId), 'purchase_date', $from, $to), $buckets, $period, '#4f46e5'),
-            $this->trendSeries('Receive', $this->dailyCounts($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), $buckets, $period, '#059669'),
-            $this->trendSeries('Invoice', $this->dailyCounts($this->activeInvoices($branchId), 'invoice_date', $from, $to), $buckets, $period, '#0891b2'),
-            $this->trendSeries('Payment', $this->dailyCounts($this->activePayments($branchId), 'payment_date', $from, $to), $buckets, $period, '#0f766e'),
-            $this->trendSeries('Return', $this->dailyCounts($this->supplierReturns($branchId), 'return_date', $from, $to), $buckets, $period, '#d97706'),
-            $this->trendSeries('Credit Note', $this->dailyCounts($this->activeCreditNotes($branchId), 'issued_date', $from, $to), $buckets, $period, '#7c3aed'),
+            $this->trendSeries('Permintaan Pembelian', $this->dailyCounts($this->activePurchaseRequests($branchId), 'request_date', $from, $to), $buckets, $period, '#2563eb'),
+            $this->trendSeries('Pesanan Pembelian', $this->dailyCounts($this->activePurchases($branchId), 'purchase_date', $from, $to), $buckets, $period, '#4f46e5'),
+            $this->trendSeries('Penerimaan', $this->dailyCounts($this->branch(GoodsReceipt::query(), $branchId), 'receipt_date', $from, $to), $buckets, $period, '#059669'),
+            $this->trendSeries('Faktur', $this->dailyCounts($this->activeInvoices($branchId), 'invoice_date', $from, $to), $buckets, $period, '#0891b2'),
+            $this->trendSeries('Pembayaran', $this->dailyCounts($this->activePayments($branchId), 'payment_date', $from, $to), $buckets, $period, '#0f766e'),
+            $this->trendSeries('Retur', $this->dailyCounts($this->supplierReturns($branchId), 'return_date', $from, $to), $buckets, $period, '#d97706'),
+            $this->trendSeries('Nota Kredit', $this->dailyCounts($this->activeCreditNotes($branchId), 'issued_date', $from, $to), $buckets, $period, '#7c3aed'),
         ];
 
         return [
@@ -634,29 +634,29 @@ class ProcurementDashboardService
         $items[] = [
             'tone' => $purchaseDelta > 0 ? 'info' : 'success',
             'title' => 'Nilai pembelian bulan ini '.($purchaseDelta > 0 ? 'meningkat' : ($purchaseDelta < 0 ? 'menurun' : 'stabil')),
-            'message' => 'Perubahan '.number(abs($purchaseDelta), 2).'% dibanding bulan sebelumnya berdasarkan Purchase Order existing.',
+            'message' => 'Perubahan '.number(abs($purchaseDelta), 2).'% dibanding bulan sebelumnya berdasarkan Pesanan Pembelian yang ada.',
         ];
 
         if ($outstandingDelta > 0) {
             $items[] = [
                 'tone' => 'warning',
-                'title' => 'Outstanding invoice baru meningkat',
-                'message' => 'Invoice outstanding yang dibuat bulan ini naik '.number($outstandingDelta, 2).'% dibanding bulan sebelumnya.',
+                'title' => 'Sisa faktur baru meningkat',
+                'message' => 'Faktur yang masih bersaldo dan dibuat bulan ini naik '.number($outstandingDelta, 2).'% dibanding bulan sebelumnya.',
             ];
         }
 
         if ((int) $comparison['return_current'] > (int) $comparison['return_previous']) {
             $items[] = [
                 'tone' => 'warning',
-                'title' => 'Supplier Return lebih tinggi',
+                'title' => 'Retur Supplier lebih tinggi',
                 'message' => 'Terdapat '.(int) $comparison['return_current'].' retur bulan ini, dibanding '.(int) $comparison['return_previous'].' pada bulan sebelumnya.',
             ];
         }
 
         $overdue = (int) $this->metricValue($outstanding, 'invoice_overdue');
         $items[] = $overdue > 0
-            ? ['tone' => 'danger', 'title' => 'Invoice overdue perlu ditindaklanjuti', 'message' => $overdue.' invoice telah melewati jatuh tempo dan masih memiliki outstanding.']
-            : ['tone' => 'success', 'title' => 'Tidak ada invoice overdue', 'message' => 'Seluruh invoice outstanding masih berada dalam jadwal pembayaran.'];
+            ? ['tone' => 'danger', 'title' => 'Faktur lewat jatuh tempo perlu ditindaklanjuti', 'message' => $overdue.' faktur telah melewati jatuh tempo dan masih memiliki saldo.']
+            : ['tone' => 'success', 'title' => 'Tidak ada faktur lewat jatuh tempo', 'message' => 'Seluruh faktur yang masih bersaldo berada dalam jadwal pembayaran.'];
 
         return $items;
     }
@@ -670,22 +670,22 @@ class ProcurementDashboardService
         $waitingCreditNote = (int) $this->moduleMetricValue($modules, 'return_waiting_cn');
 
         if ($due > 0) {
-            $items[] = ['tone' => 'warning', 'title' => 'Siapkan settlement invoice', 'message' => $due.' invoice jatuh tempo dalam tujuh hari. Tinjau bukti dan jadwal pembayaran.'];
+            $items[] = ['tone' => 'warning', 'title' => 'Siapkan penyelesaian faktur', 'message' => $due.' faktur jatuh tempo dalam tujuh hari. Tinjau bukti dan jadwal pembayaran.'];
         }
         if ($prUnprocessed > 0) {
-            $items[] = ['tone' => 'info', 'title' => 'Proses Purchase Request approved', 'message' => $prUnprocessed.' Purchase Request telah disetujui tetapi belum dibuatkan Purchase Order.'];
+            $items[] = ['tone' => 'info', 'title' => 'Proses Permintaan Pembelian yang disetujui', 'message' => $prUnprocessed.' Permintaan Pembelian telah disetujui tetapi belum dibuatkan Pesanan Pembelian.'];
         }
         if ($waitingCreditNote > 0) {
-            $items[] = ['tone' => 'warning', 'title' => 'Tindak lanjuti Credit Note supplier', 'message' => $waitingCreditNote.' Supplier Return sedang menunggu dokumen Credit Note.'];
+            $items[] = ['tone' => 'warning', 'title' => 'Tindak lanjuti Nota Kredit supplier', 'message' => $waitingCreditNote.' Retur Supplier sedang menunggu dokumen Nota Kredit.'];
         }
         if ((int) $stock['out_count'] > 0 || (int) $stock['minimum_count'] > 0) {
-            $items[] = ['tone' => 'danger', 'title' => 'Tinjau kebutuhan pengadaan stok', 'message' => (int) $stock['out_count'].' produk habis dan '.(int) $stock['minimum_count'].' produk berada pada minimum stock.'];
+            $items[] = ['tone' => 'danger', 'title' => 'Tinjau kebutuhan pengadaan stok', 'message' => (int) $stock['out_count'].' produk habis dan '.(int) $stock['minimum_count'].' produk berada pada stok minimum.'];
         }
 
         return $items ?: [[
             'tone' => 'success',
-            'title' => 'Tidak ada prioritas procurement mendesak',
-            'message' => 'Indikator jatuh tempo, Purchase Request, Supplier Return, dan stok berada dalam kondisi terkendali.',
+            'title' => 'Tidak ada prioritas pengadaan mendesak',
+            'message' => 'Indikator jatuh tempo, Permintaan Pembelian, Retur Supplier, dan stok berada dalam kondisi terkendali.',
         ]];
     }
 
@@ -800,7 +800,7 @@ class ProcurementDashboardService
             'value' => $count,
             'amount' => $amount,
             'format' => 'number',
-            'caption' => 'Outstanding '.currency($amount),
+            'caption' => 'Sisa '.currency($amount),
             'tone' => $key === 'aging_not_due' ? 'emerald' : ($key === 'aging_over_30' ? 'rose' : 'amber'),
         ];
     }

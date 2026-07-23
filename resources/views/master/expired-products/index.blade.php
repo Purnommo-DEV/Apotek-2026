@@ -15,7 +15,7 @@
     <section class="space-y-4">
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-base font-semibold text-gray-900">Monitoring Expired Date</h2>
+                <h2 class="text-base font-semibold text-gray-900">Monitoring Kedaluwarsa</h2>
                 <p class="mt-1 text-sm text-gray-500">Ambang mendekati kedaluwarsa saat ini: <span class="font-semibold text-amber-700" data-ed-threshold>{{ $nearExpiredDays }}</span> hari.</p>
             </div>
 
@@ -147,7 +147,7 @@
                             <th class="px-3 py-3">Jenis</th>
                             <th class="px-3 py-3">Kategori</th>
                             <th class="px-3 py-3">Batch</th>
-                            <th class="px-3 py-3">Expired Date</th>
+                            <th class="px-3 py-3">Tanggal Kedaluwarsa</th>
                             <th class="px-3 py-3">Sisa Hari</th>
                             <th class="px-3 py-3">Qty</th>
                             <th class="px-3 py-3">Lokasi</th>

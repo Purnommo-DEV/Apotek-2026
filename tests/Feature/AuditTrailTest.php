@@ -101,13 +101,24 @@ class AuditTrailTest extends TestCase
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('audit-trails.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Peristiwa')
+            ->assertSee('Tindakan')
+            ->assertSee('Data - Dibuat');
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])
-            ->getJson(route('audit-trails.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
+            ->getJson(route('audit-trails.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'event' => 'model.created',
+            ]))
             ->assertOk()
-            ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+            ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data'])
+            ->assertJsonPath('data.0.event', 'model.created')
+            ->assertJsonPath('data.0.event_label', 'Data - Dibuat')
+            ->assertJsonPath('data.0.action_label', 'Dibuat');
     }
 
     public function test_audit_target_can_be_searched_using_its_displayed_label(): void

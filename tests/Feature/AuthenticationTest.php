@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\UserStatus;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -16,6 +17,45 @@ use Tests\TestCase;
 class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_greenfield_bootstrap_admin_completes_first_login_password_rotation_and_logout(): void
+    {
+        config()->set('production.bootstrap_admin', [
+            'name' => 'Administrator Greenfield',
+            'email' => 'admin.greenfield@example.test',
+            'password' => 'Bootstrap!2026Secure',
+        ]);
+
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('email', 'admin.greenfield@example.test')->firstOrFail();
+        $this->assertTrue($admin->force_password_change);
+
+        $this->postJson(route('login.store'), [
+            'email' => $admin->email,
+            'password' => 'Bootstrap!2026Secure',
+        ])
+            ->assertOk()
+            ->assertJsonPath('redirect', route('password.force.edit'));
+
+        $this->putJson(route('password.force.update'), [
+            'current_password' => 'Bootstrap!2026Secure',
+            'password' => 'Operational!2026Secure',
+            'password_confirmation' => 'Operational!2026Secure',
+        ])->assertOk();
+
+        $admin->refresh();
+        $this->assertFalse($admin->force_password_change);
+        $this->assertNotNull($admin->password_changed_at);
+        $this->assertTrue(Hash::check('Operational!2026Secure', $admin->password));
+
+        $this->postJson(route('logout'))->assertOk();
+        $this->assertGuest();
+        $this->assertDatabaseHas('login_histories', [
+            'user_id' => $admin->id,
+            'status' => 'logout',
+        ]);
+    }
 
     public function test_login_page_can_be_rendered(): void
     {

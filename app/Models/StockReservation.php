@@ -44,4 +44,20 @@ class StockReservation extends Model
     {
         return $this->belongsTo(Medicine::class);
     }
+
+    /**
+     * @return BelongsTo<MedicineStock, $this>
+     */
+    public function stock(): BelongsTo
+    {
+        return $this->belongsTo(MedicineStock::class, 'medicine_stock_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

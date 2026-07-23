@@ -84,7 +84,7 @@ class ImportExportService
             'purchases' => 'Purchase',
             'purchase-requests' => 'Permintaan Pembelian',
             'receives' => 'Goods Receiving',
-            'supplier-returns' => 'Supplier Return',
+            'supplier-returns' => 'Retur Supplier',
             'credit-notes' => 'Credit Note',
             'supplier-debts' => 'Supplier Debt',
             'supplier-account-statements' => 'Supplier Account Statement',
@@ -858,7 +858,7 @@ class ImportExportService
         $summary = $this->analyticsService->summary($filters['from'] ?? null, $filters['to'] ?? null, $filters['branch_id'] ?? null, $filters);
         $customerReturnRecommendations = collect($summary['customer_returns']['recommendations'] ?? []);
         $customerReturnInsights = collect($summary['customer_returns']['insights'] ?? [])->map(fn (array $row): array => [
-            'recommendation' => $row['title'] ?? 'Customer Return Insight',
+            'recommendation' => $row['title'] ?? 'Insight Retur Pelanggan',
             'reason' => $row['message'] ?? '-',
             'evidence' => $row['evidence'] ?? '-',
             'confidence' => $row['confidence'] ?? '-',

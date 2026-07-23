@@ -197,7 +197,7 @@
 
                 <div class="grid gap-4 lg:grid-cols-2">
                     <section class="rounded-lg border border-gray-200 bg-white p-5 shadow-sm"><div><h4 class="text-sm font-semibold text-gray-950">5. Informasi Supplier</h4><p class="mt-1 text-xs text-gray-500">Informasi readonly untuk membantu peninjauan tagihan.</p></div><div data-si-smart class="mt-4 grid gap-3 sm:grid-cols-2"><p class="text-sm text-gray-500">Pilih Goods Receiving.</p></div></section>
-                    <section class="rounded-lg border border-gray-200 bg-white p-5 shadow-sm"><div><h4 class="text-sm font-semibold text-gray-950">Ringkasan Procurement</h4><p class="mt-1 text-xs text-gray-500">Relasi PO, Goods Receiving, Invoice, Supplier Return, Credit Note, dan outstanding.</p></div><div data-si-procurement class="mt-4 grid gap-3 sm:grid-cols-2"><p class="text-sm text-gray-500">Pilih Goods Receiving.</p></div></section>
+                    <section class="rounded-lg border border-gray-200 bg-white p-5 shadow-sm"><div><h4 class="text-sm font-semibold text-gray-950">Ringkasan Procurement</h4><p class="mt-1 text-xs text-gray-500">Relasi PO, Goods Receiving, Invoice, Retur Supplier, Credit Note, dan outstanding.</p></div><div data-si-procurement class="mt-4 grid gap-3 sm:grid-cols-2"><p class="text-sm text-gray-500">Pilih Goods Receiving.</p></div></section>
                 </div>
 
                 <section class="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">

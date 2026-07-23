@@ -394,7 +394,15 @@
             return;
         }
 
-        $row.find('[data-sale-discount-help]').text('Diskon manual aktif sesuai policy penjualan.');
+        const pricingStatus = config.pricingPolicyStatus || {};
+        if (pricingStatus.enabled && pricingStatus.approval_thresholds_configured === false) {
+            $row.find('[data-sale-discount-help]').text(
+                'Ambang approval belum diatur; konfirmasi ke supervisor sebelum memberi diskon besar.'
+            );
+            return;
+        }
+
+        $row.find('[data-sale-discount-help]').text('Diskon manual aktif sesuai kebijakan penjualan.');
     }
 
     function updateCustomerDiscountInfo($row, product) {

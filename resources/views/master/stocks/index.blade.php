@@ -19,7 +19,7 @@
         <div class="flex flex-col gap-3 rounded border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-base font-semibold text-gray-900">Manajemen Stok</h2>
-                <p class="mt-1 text-sm text-gray-500">Pantau stok per cabang, gudang, batch, expired date, strategi FEFO/FIFO, opname, dan riwayat mutasi.</p>
+                <p class="mt-1 text-sm text-gray-500">Pantau stok per cabang, gudang, batch, tanggal kedaluwarsa, strategi FEFO/FIFO, opname, dan riwayat mutasi.</p>
             </div>
 
             @can('permission', 'stocks.edit')
@@ -41,7 +41,7 @@
 
             <div data-stock-panel="stocks" class="space-y-4 p-4">
                 <div class="rounded border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950">
-                    <p class="font-semibold">Stok dipisahkan berdasarkan Batch dan Expired Date</p>
+                    <p class="font-semibold">Stok dipisahkan berdasarkan batch dan tanggal kedaluwarsa</p>
                     <p class="mt-1 text-blue-800">Produk yang sama dapat muncul beberapa baris apabila gudang, batch, atau expired berbeda. Stok karantina/ditahan dan expired tetap terlihat untuk audit, tetapi tidak tersedia untuk penjualan.</p>
                 </div>
 
@@ -227,7 +227,7 @@
                     </div>
 
                     <div data-inventory-expiry-field>
-                        <label for="adjustment-expired-at" class="mb-1 block text-sm font-medium text-gray-700">Expired Date</label>
+                        <label for="adjustment-expired-at" class="mb-1 block text-sm font-medium text-gray-700">Tanggal Kedaluwarsa</label>
                         <input id="adjustment-expired-at" name="expired_at" type="date" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <p class="mt-1 hidden text-sm text-red-600" data-error-for="expired_at"></p>
                     </div>

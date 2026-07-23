@@ -98,6 +98,22 @@ class MedicineStock extends Model
     }
 
     /**
+     * @return HasMany<BatchLifecycleSnapshot, $this>
+     */
+    public function lifecycleSnapshots(): HasMany
+    {
+        return $this->hasMany(BatchLifecycleSnapshot::class);
+    }
+
+    /**
+     * @return HasMany<StockReservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(StockReservation::class);
+    }
+
+    /**
      * @return HasMany<StockOpnameItem, $this>
      */
     public function opnameItems(): HasMany

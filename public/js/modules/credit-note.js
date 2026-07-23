@@ -292,7 +292,7 @@
             $('[data-credit-note-summary-field="return_value_label"]').text(money(0));
             $('[data-credit-note-summary-field="outstanding_credit_label"]').text(money(0));
             $('[data-credit-note-summary-field="status"]').text('-');
-            $('[data-credit-note-summary-items]').html('<tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Supplier Return untuk melihat detail.</td></tr>');
+            $('[data-credit-note-summary-items]').html('<tr><td colspan="5" class="px-2 py-3 text-center text-slate-500">Pilih Retur Supplier untuk melihat detail.</td></tr>');
             $('[data-credit-note-number-preview]').text(config.creditNoteNumberPreview || '-');
             renderAmountWarning();
             return;
@@ -356,7 +356,7 @@
             }).first();
 
             if (!$option.length) {
-                notifyError('Supplier Return tidak tersedia untuk registrasi atau sudah memiliki Credit Note.');
+                notifyError('Retur Supplier tidak tersedia untuk registrasi atau sudah memiliki Credit Note.');
                 return;
             }
 
@@ -406,13 +406,13 @@
         event.preventDefault();
         clearErrors();
         if (renderAmountWarning()) {
-            showErrors({ credit_note_amount: ['Nilai Credit Note tidak boleh melebihi nilai Supplier Return.'] });
+            showErrors({ credit_note_amount: ['Nilai Credit Note tidak boleh melebihi nilai Retur Supplier.'] });
             return;
         }
 
         const selected = selectedReturnPayload();
         if (!selected) {
-            showErrors({ return_order_id: ['Pilih Supplier Return yang akan diregistrasikan.'] });
+            showErrors({ return_order_id: ['Pilih Retur Supplier yang akan diregistrasikan.'] });
             return;
         }
 
@@ -420,7 +420,7 @@
         const confirmation = window.Swal
             ? window.Swal.fire({
                 title: 'Registrasikan Credit Note Supplier?',
-                html: '<div class="space-y-2 text-left text-sm"><p>Credit Note untuk <strong>' + escapeHtml(selected.return_number || '-') + '</strong> akan diregistrasikan sebesar <strong>' + escapeHtml(money(amount)) + '</strong>.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status Supplier Return berubah menjadi Credit Note Terdaftar.</li><li>Ledger Credit Note dan Financial Recording hak kredit dibuat satu kali.</li><li>Stok, kas/bank, dan Supplier Payment tidak berubah pada tahap ini.</li><li>Registrasi ulang untuk Supplier Return yang sama akan ditolak.</li></ul><p>Pastikan nomor, tanggal, nilai, pajak, dan referensi sudah sesuai dokumen supplier.</p></div>',
+                html: '<div class="space-y-2 text-left text-sm"><p>Credit Note untuk <strong>' + escapeHtml(selected.return_number || '-') + '</strong> akan diregistrasikan sebesar <strong>' + escapeHtml(money(amount)) + '</strong>.</p><p class="font-semibold">Dampak:</p><ul class="list-disc space-y-1 pl-5"><li>Status Retur Supplier berubah menjadi Credit Note Terdaftar.</li><li>Ledger Credit Note dan Financial Recording hak kredit dibuat satu kali.</li><li>Stok, kas/bank, dan Supplier Payment tidak berubah pada tahap ini.</li><li>Registrasi ulang untuk Retur Supplier yang sama akan ditolak.</li></ul><p>Pastikan nomor, tanggal, nilai, pajak, dan referensi sudah sesuai dokumen supplier.</p></div>',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Registrasikan',

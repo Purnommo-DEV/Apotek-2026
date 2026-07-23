@@ -44,7 +44,7 @@
                     </select>
                 </div>
                 <div>
-                    <label for="report-customer-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Customer Type</label>
+                    <label for="report-customer-type-filter" class="mb-1 block text-sm font-medium text-gray-700">Tipe Pelanggan</label>
                     <select id="report-customer-type-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Semua</option>
                         @foreach ($customerTypes as $type)
@@ -53,7 +53,7 @@
                     </select>
                 </div>
                 <div>
-                    <label for="report-patient-filter" class="mb-1 block text-sm font-medium text-gray-700">Customer</label>
+                    <label for="report-patient-filter" class="mb-1 block text-sm font-medium text-gray-700">Pelanggan</label>
                     <select id="report-patient-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                         <option value="">Semua</option>
                         @foreach ($patients as $patient)
@@ -88,13 +88,13 @@
                             Sales CSV
                         </a>
                         <a href="{{ route('reports.customer-returns.export') }}" data-report-export-customer-returns class="rounded border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">
-                            Return CSV
+                            Retur CSV
                         </a>
                         <a href="{{ route('reports.customer-returns.export.format', ['format' => 'excel']) }}" data-report-export-customer-returns-excel class="rounded border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
-                            Return Excel
+                            Retur Excel
                         </a>
                         <a href="{{ route('reports.customer-returns.export.format', ['format' => 'pdf']) }}" data-report-export-customer-returns-pdf class="rounded border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">
-                            Return PDF
+                            Retur PDF
                         </a>
                     @endcan
                     @can('permission', 'import-export.export')
@@ -190,14 +190,14 @@
                 <p class="mt-1 text-xs text-gray-500" data-summary-sales-count>0 transaksi</p>
             </div>
             <div class="rounded border border-indigo-200 bg-indigo-50 p-4 shadow-sm">
-                <p class="text-sm text-indigo-700">Customer Return</p>
+                <p class="text-sm text-indigo-700">Retur Pelanggan</p>
                 <p class="mt-2 text-xl font-semibold text-indigo-950" data-summary-customer-return-total>{{ currency(0) }}</p>
-                <p class="mt-1 text-xs text-indigo-700" data-summary-customer-return-count>0 return / 0 item</p>
+                <p class="mt-1 text-xs text-indigo-700" data-summary-customer-return-count>0 retur / 0 item</p>
             </div>
             <div class="rounded border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
-                <p class="text-sm text-emerald-700">Net Sales</p>
+                <p class="text-sm text-emerald-700">Penjualan Bersih</p>
                 <p class="mt-2 text-xl font-semibold text-emerald-950" data-summary-net-sales-total>{{ currency(0) }}</p>
-                <p class="mt-1 text-xs text-emerald-700" data-summary-net-sales-tax>Tax net {{ currency(0) }}</p>
+                <p class="mt-1 text-xs text-emerald-700" data-summary-net-sales-tax>Pajak bersih {{ currency(0) }}</p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-gray-500">Pembelian Diterima</p>
@@ -255,7 +255,7 @@
 
         <div class="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
             <div class="rounded border border-indigo-200 bg-white p-4 shadow-sm">
-                <p class="text-sm text-indigo-700">Total Customer Return</p>
+                <p class="text-sm text-indigo-700">Total Retur Pelanggan</p>
                 <p class="mt-2 text-xl font-semibold text-indigo-950" data-cr-total-return>0</p>
                 <p class="mt-1 text-xs text-indigo-700" data-cr-total-return-value>{{ currency(0) }}</p>
             </div>
@@ -265,12 +265,12 @@
                 <p class="mt-1 text-xs text-sky-700">Nilai barang pengganti</p>
             </div>
             <div class="rounded border border-amber-200 bg-white p-4 shadow-sm">
-                <p class="text-sm text-amber-700">Net Sales Impact</p>
+                <p class="text-sm text-amber-700">Dampak Penjualan Bersih</p>
                 <p class="mt-2 text-xl font-semibold text-amber-950" data-cr-net-sales-impact>{{ currency(0) }}</p>
-                <p class="mt-1 text-xs text-amber-700">Return mengurangi sales</p>
+                <p class="mt-1 text-xs text-amber-700">Retur mengurangi penjualan</p>
             </div>
             <div class="rounded border border-rose-200 bg-white p-4 shadow-sm">
-                <p class="text-sm text-rose-700">Return %</p>
+                <p class="text-sm text-rose-700">Persentase Retur</p>
                 <p class="mt-2 text-xl font-semibold text-rose-950" data-cr-return-percentage>0%</p>
                 <p class="mt-1 text-xs text-rose-700">Terhadap penjualan</p>
             </div>
@@ -290,22 +290,22 @@
             <div class="rounded border border-amber-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-amber-700">Menunggu Persetujuan</p>
                 <p class="mt-2 text-xl font-semibold text-amber-950" data-cr-aging-waiting-approval>0</p>
-                <p class="mt-1 text-xs text-amber-700">Customer Return</p>
+                <p class="mt-1 text-xs text-amber-700">Retur Pelanggan</p>
             </div>
             <div class="rounded border border-cyan-200 bg-white p-4 shadow-sm">
                 <p class="text-sm text-cyan-700">Menunggu Pemeriksaan</p>
                 <p class="mt-2 text-xl font-semibold text-cyan-950" data-cr-aging-waiting-inspection>0</p>
-                <p class="mt-1 text-xs text-cyan-700">Customer Return</p>
+                <p class="mt-1 text-xs text-cyan-700">Retur Pelanggan</p>
             </div>
             <div class="rounded border border-violet-200 bg-white p-4 shadow-sm">
-                <p class="text-sm text-violet-700">Waiting Completion</p>
+                <p class="text-sm text-violet-700">Menunggu Penyelesaian</p>
                 <p class="mt-2 text-xl font-semibold text-violet-950" data-cr-aging-waiting-completion>0</p>
-                <p class="mt-1 text-xs text-violet-700">Customer Return</p>
+                <p class="mt-1 text-xs text-violet-700">Retur Pelanggan</p>
             </div>
             <div class="rounded border border-emerald-200 bg-white p-4 shadow-sm">
-                <p class="text-sm text-emerald-700">Average Resolution Time</p>
+                <p class="text-sm text-emerald-700">Rata-rata Waktu Penyelesaian</p>
                 <p class="mt-2 text-xl font-semibold text-emerald-950" data-cr-aging-average-resolution>0 menit</p>
-                <p class="mt-1 text-xs text-emerald-700">Customer Return</p>
+                <p class="mt-1 text-xs text-emerald-700">Retur Pelanggan</p>
             </div>
         </div>
 
@@ -313,7 +313,7 @@
             <div class="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <h2 class="text-base font-semibold text-slate-900">Report Registry</h2>
-                    <p class="mt-1 text-sm text-slate-500">Metadata laporan, filter, permission, dan status export.</p>
+                    <p class="mt-1 text-sm text-slate-500">Metadata laporan, filter, hak akses, dan status ekspor.</p>
                 </div>
                 <div class="grid gap-2 sm:grid-cols-[180px_180px_auto]">
                     <select id="report-registry-category-filter" class="rounded border border-slate-300 px-3 py-2 text-sm">
@@ -339,7 +339,7 @@
                             <th class="px-3 py-3">Kategori</th>
                             <th class="px-3 py-3">Modul</th>
                             <th class="px-3 py-3">Filter</th>
-                            <th class="px-3 py-3">Export</th>
+                            <th class="px-3 py-3">Ekspor</th>
                             <th class="px-3 py-3">Permission</th>
                             <th class="px-3 py-3">Terakhir Dibuat</th>
                             <th class="px-3 py-3">Dibuat Oleh</th>
@@ -365,13 +365,13 @@
                             <th class="px-3 py-3">Tanggal</th>
                             <th class="px-3 py-3">Cabang</th>
                             <th class="px-3 py-3">Pasien</th>
-                            <th class="px-3 py-3">Customer Type</th>
+                            <th class="px-3 py-3">Tipe Pelanggan</th>
                             <th class="px-3 py-3">Kasir</th>
                             <th class="px-3 py-3">Subtotal</th>
                             <th class="px-3 py-3">Diskon</th>
                             <th class="px-3 py-3">Pajak</th>
                             <th class="px-3 py-3">Total Bruto</th>
-                            <th class="px-3 py-3">Customer Return</th>
+                            <th class="px-3 py-3">Retur Pelanggan</th>
                             <th class="px-3 py-3">Net Total</th>
                         </tr>
                     </thead>
@@ -384,7 +384,7 @@
             <div class="mb-3 flex items-center justify-between">
                 <div>
                     <h2 class="text-base font-semibold text-indigo-950">Laporan Retur Pelanggan</h2>
-                    <p class="mt-1 text-sm text-indigo-700">Item return berdasarkan kasir, produk, alasan, status, dan settlement.</p>
+                    <p class="mt-1 text-sm text-indigo-700">Item retur berdasarkan kasir, produk, alasan, status, dan penyelesaian.</p>
                 </div>
             </div>
             <div class="mb-4 flex flex-wrap gap-2">
@@ -392,7 +392,7 @@
                 <button type="button" data-cr-tab="aging" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Aging</button>
                 <button type="button" data-cr-tab="detail" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Detail</button>
                 <button type="button" data-cr-tab="exchange" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Exchange</button>
-                <button type="button" data-cr-tab="net-sales" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Net Sales</button>
+                <button type="button" data-cr-tab="net-sales" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Penjualan Bersih</button>
                 <button type="button" data-cr-tab="cashier" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Kasir</button>
                 <button type="button" data-cr-tab="product" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Produk</button>
                 <button type="button" data-cr-tab="reason" class="rounded border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Reason</button>
@@ -407,7 +407,7 @@
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[640px] text-left text-sm">
-                        <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                        <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Retur</th></tr></thead>
                         <tbody data-cr-status-rows></tbody>
                     </table>
                 </div>
@@ -428,7 +428,7 @@
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[520px] text-left text-sm">
-                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">SLA</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                            <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">SLA</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Retur</th></tr></thead>
                             <tbody data-cr-aging-sla-rows></tbody>
                         </table>
                     </div>
@@ -468,19 +468,19 @@
             </div>
             <div data-cr-panel="net-sales" class="mb-4 hidden overflow-x-auto">
                 <table class="w-full min-w-[720px] text-left text-sm">
-                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Total Penjualan</th><th class="px-3 py-3">Total Return</th><th class="px-3 py-3">Net Sales</th><th class="px-3 py-3">Return %</th><th class="px-3 py-3">Source</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Total Penjualan</th><th class="px-3 py-3">Total Retur</th><th class="px-3 py-3">Penjualan Bersih</th><th class="px-3 py-3">Persentase Retur</th><th class="px-3 py-3">Sumber</th></tr></thead>
                     <tbody data-cr-net-sales-rows></tbody>
                 </table>
             </div>
             <div data-cr-panel="cashier" class="mb-4 hidden overflow-x-auto">
                 <table class="w-full min-w-[760px] text-left text-sm">
-                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Kasir</th><th class="px-3 py-3">Jumlah Return</th><th class="px-3 py-3">Nilai Return</th><th class="px-3 py-3">Nilai Exchange</th><th class="px-3 py-3">Net Difference</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Kasir</th><th class="px-3 py-3">Jumlah Retur</th><th class="px-3 py-3">Nilai Retur</th><th class="px-3 py-3">Nilai Penukaran</th><th class="px-3 py-3">Selisih Bersih</th></tr></thead>
                     <tbody data-cr-cashier-rows></tbody>
                 </table>
             </div>
             <div data-cr-panel="product" class="mb-4 hidden overflow-x-auto">
                 <table class="w-full min-w-[760px] text-left text-sm">
-                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Produk</th><th class="px-3 py-3">Jumlah Diretur</th><th class="px-3 py-3">Nilai Return</th><th class="px-3 py-3">Qty Return</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Produk</th><th class="px-3 py-3">Jumlah Diretur</th><th class="px-3 py-3">Nilai Retur</th><th class="px-3 py-3">Qty Retur</th></tr></thead>
                     <tbody data-cr-product-rows></tbody>
                 </table>
             </div>
@@ -492,7 +492,7 @@
             </div>
             <div data-cr-panel="status" class="mb-4 hidden overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-sm">
-                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Return</th></tr></thead>
+                    <thead><tr class="border-b text-xs uppercase text-slate-500"><th class="px-3 py-3">Status</th><th class="px-3 py-3">Jumlah</th><th class="px-3 py-3">Nilai Retur</th></tr></thead>
                     <tbody data-cr-status-tab-rows></tbody>
                 </table>
             </div>
@@ -501,23 +501,23 @@
                 <table id="report-customer-returns-table" class="w-full min-w-[1660px] text-left text-sm">
                     <thead>
                         <tr class="border-b border-indigo-100 text-xs uppercase text-indigo-700">
-                            <th class="px-3 py-3">No. Return</th>
+                            <th class="px-3 py-3">No. Retur</th>
                             <th class="px-3 py-3">Tanggal</th>
                             <th class="px-3 py-3">Cabang</th>
                             <th class="px-3 py-3">Invoice</th>
                             <th class="px-3 py-3">Exchange</th>
-                            <th class="px-3 py-3">Customer</th>
+                            <th class="px-3 py-3">Pelanggan</th>
                             <th class="px-3 py-3">Kasir</th>
                             <th class="px-3 py-3">Apoteker</th>
                             <th class="px-3 py-3">Produk</th>
                             <th class="px-3 py-3">Batch</th>
                             <th class="px-3 py-3">Qty</th>
                             <th class="px-3 py-3">Alasan</th>
-                            <th class="px-3 py-3">Line Return</th>
-                            <th class="px-3 py-3">Total Return</th>
+                            <th class="px-3 py-3">Baris Retur</th>
+                            <th class="px-3 py-3">Total Retur</th>
                             <th class="px-3 py-3">Exchange Total</th>
                             <th class="px-3 py-3">Difference</th>
-                            <th class="px-3 py-3">Settlement</th>
+                            <th class="px-3 py-3">Penyelesaian</th>
                             <th class="px-3 py-3">Status</th>
                             <th class="px-3 py-3">Inspection</th>
                             <th class="px-3 py-3">Document</th>

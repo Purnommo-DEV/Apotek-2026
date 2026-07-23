@@ -7,6 +7,7 @@ use App\Models\SystemSetting;
 use App\Services\Foundation\AttachmentLifecycleService;
 use App\Services\System\DatabaseBackupService;
 use Database\Seeders\SystemSettingSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Filesystem\FilesystemAdapter as LaravelFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -26,6 +27,90 @@ use ZipArchive;
 class RecoveryHardeningTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_large_database_tables_are_exported_with_bounded_queries(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $payload = json_encode(['evidence' => str_repeat('x', 8192)], JSON_THROW_ON_ERROR);
+        collect(range(1, 251))
+            ->map(fn (int $index): array => [
+                'event' => 'backup.streaming',
+                'module' => 'recovery',
+                'action' => 'fingerprint',
+                'description' => "Streaming row {$index}",
+                'after' => $payload,
+                'created_at' => now(),
+            ])
+            ->chunk(50)
+            ->each(fn ($rows) => DB::table('audit_logs')->insert($rows->all()));
+        $queries = [];
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            if (preg_match('/^select\b.*\bfrom\s+["`]?audit_logs["`]?\b/i', $query->sql)) {
+                $queries[] = $query->sql;
+            }
+        });
+
+        $backup = app(DatabaseBackupService::class)
+            ->createSystemBackup('Bounded database stream regression.');
+
+        $this->assertTrue(app(DatabaseBackupService::class)->verify($backup));
+        $this->assertGreaterThanOrEqual(3, count($queries));
+        $this->assertTrue(collect($queries)->every(
+            fn (string $sql): bool => str_contains(strtolower($sql), 'limit')
+        ));
+        $this->assertTrue(collect($queries)->every(
+            fn (string $sql): bool => ! str_contains(strtolower($sql), 'offset')
+        ));
+    }
+
+    public function test_restore_batches_large_database_rows_by_serialized_bytes(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $payload = json_encode(['evidence' => str_repeat('x', 3 * 1024 * 1024)], JSON_THROW_ON_ERROR);
+        foreach (range(1, 4) as $index) {
+            DB::table('audit_logs')->insert([
+                'event' => 'backup.large-restore',
+                'module' => 'recovery',
+                'action' => 'restore',
+                'description' => "Large restore row {$index}",
+                'after' => $payload,
+                'created_at' => now(),
+            ]);
+        }
+
+        $service = app(DatabaseBackupService::class);
+        $backup = $service->createSystemBackup('Byte-bounded database restore regression.');
+        $archivePath = Storage::disk('local')->path($backup->path);
+
+        DB::table('audit_logs')->delete();
+        DB::table('audit_logs')->insert([
+            'event' => 'backup.large-restore-mutated',
+            'module' => 'recovery',
+            'action' => 'restore',
+            'description' => 'State created after recovery point.',
+            'created_at' => now(),
+        ]);
+        $insertBindingBytes = [];
+        DB::listen(function (QueryExecuted $query) use (&$insertBindingBytes): void {
+            if (! preg_match('/^insert\s+into\s+["`]?audit_logs["`]?/i', $query->sql)) {
+                return;
+            }
+
+            $insertBindingBytes[] = array_sum(array_map(
+                fn (mixed $binding): int => is_string($binding) ? strlen($binding) : 0,
+                $query->bindings
+            ));
+        });
+
+        $service->restoreFromPath($archivePath);
+
+        $this->assertSame(4, DB::table('audit_logs')->where('event', 'backup.large-restore')->count());
+        $this->assertDatabaseMissing('audit_logs', ['event' => 'backup.large-restore-mutated']);
+        $this->assertNotEmpty($insertBindingBytes);
+        $this->assertLessThanOrEqual(8 * 1024 * 1024, max($insertBindingBytes));
+    }
 
     public function test_recovery_sets_created_in_the_same_second_are_unique_authenticated_and_immutable(): void
     {

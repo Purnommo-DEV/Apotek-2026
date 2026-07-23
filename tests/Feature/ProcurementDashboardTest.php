@@ -63,9 +63,9 @@ class ProcurementDashboardTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('procurement-dashboard.index'))
             ->assertOk()
-            ->assertSee('Enterprise Procurement Command Center')
-            ->assertSee('Procurement Pipeline')
-            ->assertSee('Supplier Performance')
+            ->assertSee('Pusat Kendali Pengadaan Enterprise')
+            ->assertSee('Alur Pengadaan')
+            ->assertSee('Kinerja Supplier')
             ->assertSee('Rekomendasi Sistem');
 
         $response = $this->actingAs($actor)
@@ -177,8 +177,8 @@ class ProcurementDashboardTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('procurement-dashboard.preview', $filters))
             ->assertOk()
-            ->assertSee('Enterprise Procurement Command Center')
-            ->assertSee('Executive Summary');
+            ->assertSee('Pusat Kendali Pengadaan Enterprise')
+            ->assertSee('Ringkasan Eksekutif');
 
         $this->actingAs($actor)
             ->withSession(['auth_last_activity' => now()->timestamp])

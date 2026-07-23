@@ -112,7 +112,7 @@
                 $('[data-summary-sales-total]').text(money(data.sales_total));
                 $('[data-summary-sales-count]').text((data.sales_count || 0) + ' transaksi');
                 $('[data-summary-customer-return-total]').text(money(data.customer_return_total));
-                $('[data-summary-customer-return-count]').text((data.customer_return_count || 0) + ' return / ' + (data.customer_return_item_count || 0) + ' item');
+                $('[data-summary-customer-return-count]').text((data.customer_return_count || 0) + ' retur / ' + (data.customer_return_item_count || 0) + ' item');
                 $('[data-summary-net-sales-total]').text(money(data.net_sales_total));
                 $('[data-summary-net-sales-tax]').text('Tax net ' + money(data.net_sales_tax_total));
                 $('[data-summary-purchase-total]').text(money(data.purchase_total));
@@ -172,11 +172,11 @@
                 $('[data-cr-aging-average-resolution]').text(agingSummary.average_resolution_time || '0 menit');
 
                 renderRows('[data-cr-summary-rows]', [
-                    ['Total Customer Return', summary.total_customer_return || 0],
-                    ['Total Return Value', money(summary.total_return_value || 0)],
+                    ['Total Retur Pelanggan', summary.total_customer_return || 0],
+                    ['Total Nilai Retur', money(summary.total_return_value || 0)],
                     ['Total Exchange', money(summary.total_exchange || 0)],
                     ['Net Sales Impact', money(summary.net_sales_impact || 0)],
-                    ['Return Percentage', percent(summary.return_percentage || 0)],
+                    ['Persentase Retur', percent(summary.return_percentage || 0)],
                     ['Retur Selesai', summary.completed_return || 0],
                     ['Retur Menunggu', summary.pending_return || 0],
                 ], function (row) {
@@ -307,7 +307,7 @@
                 { data: 'inspection_status_label', name: 'return_orders.inspection_status' },
                 { data: 'document_status_label', name: 'document_status_label', orderable: false, searchable: false },
             ],
-            language: dataTableLanguage('Belum ada Customer Return berdampak pada periode ini.'),
+            language: dataTableLanguage('Belum ada Retur Pelanggan yang berdampak pada periode ini.'),
         });
     }
 

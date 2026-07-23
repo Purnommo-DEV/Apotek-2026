@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\SystemSetting;
 use App\Support\FormatterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class FormatterServiceTest extends TestCase
@@ -46,5 +47,26 @@ class FormatterServiceTest extends TestCase
         $formatter = app(FormatterService::class);
 
         $this->assertSame('12.500 IDR', $formatter->formatCurrency(12500));
+    }
+
+    public function test_formatter_is_reused_within_the_same_application_scope(): void
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $first = app(FormatterService::class);
+            $this->assertSame($first, app(FormatterService::class));
+            $this->assertSame('Rp 12.500', currency(12500));
+            $this->assertSame('Rp 25.000', currency(25000));
+            $this->assertSame('30/06/2026', date_id('2026-06-30'));
+            $queries = collect(DB::getQueryLog())->pluck('query');
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $settingQueries = $queries->filter(
+            fn (string $query): bool => str_contains(strtolower($query), 'system_settings')
+        );
+        $this->assertLessThanOrEqual(2, $settingQueries->count());
     }
 }

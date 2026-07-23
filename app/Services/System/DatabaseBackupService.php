@@ -9,6 +9,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -34,6 +35,14 @@ class DatabaseBackupService
     private const RECOVERY_LOCK = 'system:database-recovery';
 
     private const RECOVERY_LOCK_SECONDS = 21600;
+
+    private const DATABASE_STREAM_CHUNK_SIZE = 100;
+
+    private const LARGE_PAYLOAD_STREAM_CHUNK_SIZE = 25;
+
+    private const DATABASE_RESTORE_CHUNK_SIZE = 250;
+
+    private const DATABASE_RESTORE_CHUNK_BYTES = 8 * 1024 * 1024;
 
     /**
      * Runtime/control-plane tables are deliberately outside a recovery point.
@@ -571,85 +580,95 @@ class DatabaseBackupService
         }
 
         try {
-            $entries = [];
-            foreach ($tables as $table) {
-                $archivePath = 'database/'.$table.'.ndjson.gz';
-                $targetPath = $databaseDirectory.DIRECTORY_SEPARATOR.$table.'.ndjson.gz';
-                $handle = gzopen($targetPath, 'wb6');
-                if ($handle === false) {
-                    throw new RuntimeException("File snapshot tabel {$table} tidak dapat dibuat.");
-                }
-
-                $rowCount = 0;
-                $identityColumn = $identityColumns[$table] ?? null;
-                $identityMaximum = '0';
-                $contentHash = hash_init('sha256');
-                $rowFingerprint = $this->newRowFingerprint();
-                try {
-                    $query = DB::table($table);
-                    foreach ($this->databaseOrderColumns($schemas[$table]) as $orderColumn) {
-                        $query->orderBy($orderColumn);
+            return $this->withUnbufferedMysqlQueries(function () use (
+                $tables,
+                $schemas,
+                $identityColumns,
+                $databaseDirectory,
+                $ownsSnapshot,
+                $pdo,
+                $snapshotMode,
+                $driver
+            ): array {
+                $entries = [];
+                foreach ($tables as $table) {
+                    $archivePath = 'database/'.$table.'.ndjson.gz';
+                    $targetPath = $databaseDirectory.DIRECTORY_SEPARATOR.$table.'.ndjson.gz';
+                    $handle = gzopen($targetPath, 'wb6');
+                    if ($handle === false) {
+                        throw new RuntimeException("File snapshot tabel {$table} tidak dapat dibuat.");
                     }
 
-                    foreach ($query->cursor() as $row) {
-                        if (is_string($identityColumn)) {
-                            $identityValue = (string) ($row->{$identityColumn} ?? '0');
-                            if (! ctype_digit($identityValue)) {
-                                throw new RuntimeException("Identity tabel {$table} bukan bilangan bulat positif.");
+                    $rowCount = 0;
+                    $identityColumn = $identityColumns[$table] ?? null;
+                    $identityMaximum = '0';
+                    $contentHash = hash_init('sha256');
+                    $rowFingerprint = $this->newRowFingerprint();
+                    try {
+                        foreach ($this->databaseRows(
+                            $table,
+                            $schemas[$table],
+                            $identityColumn
+                        ) as $row) {
+                            if (is_string($identityColumn)) {
+                                $identityValue = (string) ($row->{$identityColumn} ?? '0');
+                                if (! ctype_digit($identityValue)) {
+                                    throw new RuntimeException("Identity tabel {$table} bukan bilangan bulat positif.");
+                                }
+                                $identityMaximum = $this->greaterUnsignedDecimal($identityMaximum, $identityValue);
                             }
-                            $identityMaximum = $this->greaterUnsignedDecimal($identityMaximum, $identityValue);
+                            $line = json_encode(
+                                $this->normalizeRow((array) $row),
+                                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+                            )."\n";
+                            if (gzwrite($handle, $line) === false) {
+                                throw new RuntimeException("Snapshot tabel {$table} tidak dapat ditulis.");
+                            }
+                            hash_update($contentHash, $line);
+                            $this->updateRowFingerprint($rowFingerprint, $line);
+                            $rowCount++;
                         }
-                        $line = json_encode(
-                            $this->normalizeRow((array) $row),
-                            JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-                        )."\n";
-                        if (gzwrite($handle, $line) === false) {
-                            throw new RuntimeException("Snapshot tabel {$table} tidak dapat ditulis.");
-                        }
-                        hash_update($contentHash, $line);
-                        $this->updateRowFingerprint($rowFingerprint, $line);
-                        $rowCount++;
+                    } finally {
+                        gzclose($handle);
                     }
-                } finally {
-                    gzclose($handle);
+
+                    $compressedHash = hash_file('sha256', $targetPath);
+                    $compressedSize = filesize($targetPath);
+                    if (! is_string($compressedHash) || ! is_int($compressedSize)) {
+                        throw new RuntimeException("Snapshot tabel {$table} tidak dapat diverifikasi.");
+                    }
+
+                    $entries[] = [
+                        'name' => $table,
+                        'archive_path' => $archivePath,
+                        'row_count' => $rowCount,
+                        'compressed_size' => $compressedSize,
+                        'sha256' => $compressedHash,
+                        'content_sha256' => hash_final($contentHash),
+                        'row_fingerprint' => $this->finalizeRowFingerprint($rowFingerprint),
+                        'identity' => is_string($identityColumn) ? [
+                            'column' => $identityColumn,
+                            'next_value' => $this->incrementUnsignedDecimal($identityMaximum),
+                        ] : null,
+                        'schema' => $schemas[$table],
+                        '_source_path' => $targetPath,
+                    ];
                 }
 
-                $compressedHash = hash_file('sha256', $targetPath);
-                $compressedSize = filesize($targetPath);
-                if (! is_string($compressedHash) || ! is_int($compressedSize)) {
-                    throw new RuntimeException("Snapshot tabel {$table} tidak dapat diverifikasi.");
+                if ($ownsSnapshot && $pdo->inTransaction()) {
+                    $pdo->commit();
                 }
 
-                $entries[] = [
-                    'name' => $table,
-                    'archive_path' => $archivePath,
-                    'row_count' => $rowCount,
-                    'compressed_size' => $compressedSize,
-                    'sha256' => $compressedHash,
-                    'content_sha256' => hash_final($contentHash),
-                    'row_fingerprint' => $this->finalizeRowFingerprint($rowFingerprint),
-                    'identity' => is_string($identityColumn) ? [
-                        'column' => $identityColumn,
-                        'next_value' => $this->incrementUnsignedDecimal($identityMaximum),
-                    ] : null,
-                    'schema' => $schemas[$table],
-                    '_source_path' => $targetPath,
+                return [
+                    'snapshot' => [
+                        'mode' => $snapshotMode,
+                        'isolation' => in_array($driver, ['mysql', 'mariadb'], true) ? 'REPEATABLE READ' : 'transactional',
+                        'captured_at' => now()->toISOString(),
+                    ],
+                    'schema_fingerprint' => hash('sha256', $this->canonicalJson($schemas)),
+                    'tables' => $entries,
                 ];
-            }
-
-            if ($ownsSnapshot && $pdo->inTransaction()) {
-                $pdo->commit();
-            }
-
-            return [
-                'snapshot' => [
-                    'mode' => $snapshotMode,
-                    'isolation' => in_array($driver, ['mysql', 'mariadb'], true) ? 'REPEATABLE READ' : 'transactional',
-                    'captured_at' => now()->toISOString(),
-                ],
-                'schema_fingerprint' => hash('sha256', $this->canonicalJson($schemas)),
-                'tables' => $entries,
-            ];
+            });
         } catch (Throwable $exception) {
             if ($ownsSnapshot && $pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -1603,6 +1622,7 @@ class DatabaseBackupService
             }
 
             $chunk = [];
+            $chunkBytes = 0;
             try {
                 while (! gzeof($handle)) {
                     $line = gzgets($handle);
@@ -1612,10 +1632,26 @@ class DatabaseBackupService
                     if (trim($line) === '') {
                         continue;
                     }
-                    $chunk[] = $this->denormalizeRow(json_decode($line, true, 512, JSON_THROW_ON_ERROR));
-                    if (count($chunk) >= 250) {
+
+                    $lineBytes = strlen($line);
+                    if ($chunk !== [] && (
+                        count($chunk) >= self::DATABASE_RESTORE_CHUNK_SIZE
+                        || $chunkBytes + $lineBytes > self::DATABASE_RESTORE_CHUNK_BYTES
+                    )) {
                         DB::table($table)->insert($chunk);
                         $chunk = [];
+                        $chunkBytes = 0;
+                    }
+
+                    $chunk[] = $this->denormalizeRow(json_decode($line, true, 512, JSON_THROW_ON_ERROR));
+                    $chunkBytes += $lineBytes;
+                    if (
+                        count($chunk) >= self::DATABASE_RESTORE_CHUNK_SIZE
+                        || $chunkBytes >= self::DATABASE_RESTORE_CHUNK_BYTES
+                    ) {
+                        DB::table($table)->insert($chunk);
+                        $chunk = [];
+                        $chunkBytes = 0;
                     }
                 }
                 if ($chunk !== []) {
@@ -1682,28 +1718,32 @@ class DatabaseBackupService
     /** @param array<string, mixed> $manifest */
     private function validateRestoredDatabase(array $manifest): void
     {
-        foreach ($manifest['database']['tables'] as $entry) {
-            $query = DB::table($entry['name']);
-            foreach ($this->databaseOrderColumns($entry['schema']) as $orderColumn) {
-                $query->orderBy($orderColumn);
-            }
+        $this->withUnbufferedMysqlQueries(function () use ($manifest): void {
+            foreach ($manifest['database']['tables'] as $entry) {
+                $rows = 0;
+                $rowFingerprint = $this->newRowFingerprint();
+                $identityColumn = is_array($entry['identity'] ?? null)
+                    ? ($entry['identity']['column'] ?? null)
+                    : null;
+                foreach ($this->databaseRows(
+                    (string) $entry['name'],
+                    (array) $entry['schema'],
+                    is_string($identityColumn) ? $identityColumn : null
+                ) as $row) {
+                    $line = json_encode(
+                        $this->normalizeRow((array) $row),
+                        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+                    )."\n";
+                    $this->updateRowFingerprint($rowFingerprint, $line);
+                    $rows++;
+                }
 
-            $rows = 0;
-            $rowFingerprint = $this->newRowFingerprint();
-            foreach ($query->cursor() as $row) {
-                $line = json_encode(
-                    $this->normalizeRow((array) $row),
-                    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
-                )."\n";
-                $this->updateRowFingerprint($rowFingerprint, $line);
-                $rows++;
+                $actualFingerprint = $this->finalizeRowFingerprint($rowFingerprint);
+                if ($rows !== (int) $entry['row_count'] || ! hash_equals((string) $entry['row_fingerprint'], $actualFingerprint)) {
+                    throw new RuntimeException("Validasi post-restore tabel {$entry['name']} gagal.");
+                }
             }
-
-            $actualFingerprint = $this->finalizeRowFingerprint($rowFingerprint);
-            if ($rows !== (int) $entry['row_count'] || ! hash_equals((string) $entry['row_fingerprint'], $actualFingerprint)) {
-                throw new RuntimeException("Validasi post-restore tabel {$entry['name']} gagal.");
-            }
-        }
+        });
     }
 
     /** @param array<string, mixed> $schema @return list<string> */
@@ -1729,6 +1769,54 @@ class DatabaseBackupService
             array_column($schema['columns'] ?? [], 'name'),
             fn (mixed $column): bool => is_string($column) && $column !== ''
         ));
+    }
+
+    /** @param array<string, mixed> $schema */
+    private function databaseRows(
+        string $table,
+        array $schema,
+        ?string $identityColumn
+    ): LazyCollection {
+        $query = DB::table($table)->useWritePdo();
+        $chunkSize = $table === 'batch_lifecycle_snapshots'
+            ? self::LARGE_PAYLOAD_STREAM_CHUNK_SIZE
+            : self::DATABASE_STREAM_CHUNK_SIZE;
+
+        if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            foreach ($this->databaseOrderColumns($schema) as $orderColumn) {
+                $query->orderBy($orderColumn);
+            }
+
+            return $query->cursor();
+        }
+
+        if (is_string($identityColumn) && $identityColumn !== '') {
+            return $query->lazyById($chunkSize, $identityColumn, $identityColumn);
+        }
+
+        foreach ($this->databaseOrderColumns($schema) as $orderColumn) {
+            $query->orderBy($orderColumn);
+        }
+
+        return $query->lazy($chunkSize);
+    }
+
+    private function withUnbufferedMysqlQueries(callable $callback): mixed
+    {
+        $connection = DB::connection();
+        if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $callback();
+        }
+
+        $pdo = $connection->getPdo();
+        $previous = $pdo->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+        $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+
+        try {
+            return $callback();
+        } finally {
+            $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $previous);
+        }
     }
 
     /** @return array{xor: string, sum: string, count: int} */

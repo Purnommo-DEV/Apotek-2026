@@ -72,6 +72,8 @@ use App\Services\Master\SupplierService;
 use App\Services\Master\WarehouseService;
 use App\Services\Master\WarehouseTransferService;
 use App\Services\Foundation\FinancialRecordingService;
+use App\Support\Audit\EnterpriseActor;
+use App\Support\Audit\EnterpriseActorContext;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -1704,7 +1706,14 @@ $phases = array_values(array_filter(array_map('trim', explode(',', $phaseOption)
 $runner = new EnterpriseBusinessSimulationMatrix($phases === [] ? ['all'] : $phases);
 
 try {
-    $result = $runner->run();
+    $result = app(EnterpriseActorContext::class)->run(
+        EnterpriseActor::simulation(
+            'ENTERPRISE_BUSINESS_SIMULATION_MATRIX',
+            'Enterprise ERP connected business-case simulation',
+            ['script' => 'EnterpriseBusinessSimulationMatrix']
+        ),
+        fn (): array => $runner->run()
+    );
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL;
     exit($result['status'] === 'PASS' ? 0 : 1);
 } catch (Throwable $exception) {

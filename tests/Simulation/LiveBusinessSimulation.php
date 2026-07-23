@@ -54,6 +54,9 @@ use Illuminate\Support\Str;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
+set_time_limit(0);
+ini_set('memory_limit', '1536M');
+
 final class LiveBusinessSimulationHarness extends Tests\TestCase
 {
     /** @var list<array<string, mixed>> */
@@ -64,13 +67,14 @@ final class LiveBusinessSimulationHarness extends Tests\TestCase
     public function bootHarness(): void
     {
         $this->setUp();
+        DB::disableQueryLog();
         $this->csrfToken = Str::random(40);
     }
 
     public function scenario(
         string $id,
         string $description,
-        User $actor,
+        ?User $actor,
         string $method,
         string $routeName,
         array $routeParameters = [],
@@ -78,12 +82,16 @@ final class LiveBusinessSimulationHarness extends Tests\TestCase
         array $expectedStatuses = [200]
     ): TestResponse {
         $startedAt = microtime(true);
-        $this->actingAs($actor)
-            ->withSession([
-                '_token' => $this->csrfToken,
-                'auth_last_activity' => now()->timestamp,
-            ])
-            ->withHeader('X-CSRF-TOKEN', $this->csrfToken);
+        if ($actor === null) {
+            $this->app['auth']->guard()->logout();
+        } else {
+            $this->actingAs($actor);
+        }
+
+        $this->withSession([
+            '_token' => $this->csrfToken,
+            'auth_last_activity' => now()->timestamp,
+        ])->withHeader('X-CSRF-TOKEN', $this->csrfToken);
 
         if (strtoupper($method) !== 'GET') {
             $payload = ['_token' => $this->csrfToken, ...$payload];
@@ -104,7 +112,7 @@ final class LiveBusinessSimulationHarness extends Tests\TestCase
         $this->results[] = [
             'id' => $id,
             'description' => $description,
-            'actor' => $actor->email,
+            'actor' => $actor?->email ?? 'guest',
             'method' => strtoupper($method),
             'route' => $routeName,
             'status' => $status,
@@ -114,6 +122,9 @@ final class LiveBusinessSimulationHarness extends Tests\TestCase
             'message' => $isJson ? $response->json('message') : null,
             'errors' => $passed || ! $isJson ? null : $response->json('errors'),
         ];
+        if (count($this->results) % 25 === 0) {
+            gc_collect_cycles();
+        }
 
         if (! $passed) {
             throw new RuntimeException(sprintf(
@@ -140,6 +151,42 @@ $harness->bootHarness();
 
 try {
     $admin = User::query()->where('email', 'admin.simulasi@apotek.local')->firstOrFail();
+    $initialAdminPassword = (string) getenv('INITIAL_ADMIN_PASSWORD');
+    if ($initialAdminPassword === '') {
+        throw new RuntimeException('INITIAL_ADMIN_PASSWORD wajib tersedia untuk simulasi greenfield.');
+    }
+    $rotatedAdminPassword = $initialAdminPassword.'-Rotated';
+
+    $harness->scenario(
+        'SIM-AUTH-INITIAL-LOGIN',
+        'Admin bootstrap login menggunakan kredensial instalasi baru',
+        null,
+        'POST',
+        'login.store',
+        payload: [
+            'email' => $admin->email,
+            'password' => $initialAdminPassword,
+        ],
+        expectedStatuses: [200]
+    );
+    $harness->scenario(
+        'SIM-AUTH-FORCED-PASSWORD-CHANGE',
+        'Admin bootstrap mengganti password sebelum mengakses operasional',
+        $admin,
+        'PUT',
+        'password.force.update',
+        payload: [
+            'current_password' => $initialAdminPassword,
+            'password' => $rotatedAdminPassword,
+            'password_confirmation' => $rotatedAdminPassword,
+        ],
+        expectedStatuses: [200]
+    );
+    $admin->refresh();
+    if ($admin->force_password_change || $admin->password_changed_at === null) {
+        throw new RuntimeException('Perubahan password wajib admin greenfield tidak tersimpan.');
+    }
+
     $branchPayload = [
         'code' => 'APT-SBY-01',
         'name' => 'Apotek Sentosa Surabaya',
@@ -1565,6 +1612,7 @@ try {
     DB::disconnect();
     $owner = User::query()->where('email', 'owner@apotek.local')->firstOrFail();
     $harness->scenario('SIM-DB-RECONNECT', 'Memastikan aplikasi pulih setelah koneksi database diputus terkontrol', $owner, 'GET', 'dashboard');
+    $harness->scenario('SIM-AUTH-LOGOUT', 'Admin mengakhiri sesi operasional secara resmi', $admin, 'POST', 'logout');
 
     echo json_encode([
         'status' => 'PASS',
