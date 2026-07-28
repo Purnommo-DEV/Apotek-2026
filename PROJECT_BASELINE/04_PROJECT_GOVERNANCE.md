@@ -173,6 +173,12 @@ Project memakai Semantic Versioning.
 vMAJOR.MINOR.PATCH
 ```
 
+Release Candidate memakai prerelease identifier:
+
+```text
+vMAJOR.MINOR.PATCH-rc.NUMBER
+```
+
 Contoh:
 
 - `v1.0.0` - Initial Release.
@@ -180,6 +186,11 @@ Contoh:
 - `v1.2.0` - Feature Enhancement.
 - `v1.2.1` - Bug Fix.
 - `v2.0.0` - Major Release atau breaking change.
+- `v2.2.0-rc.1` - Immutable Release Candidate pertama untuk v2.2.0.
+
+Tag Release Candidate tidak boleh dipindahkan atau ditimpa. Perubahan source,
+dependency lock, environment template, migration, atau build setelah freeze
+wajib menghasilkan RC berikutnya.
 
 ## Naming Convention
 
@@ -237,4 +248,3 @@ ACTIVE
 ```
 
 Mulai versi ini seluruh feature baru, patch, hotfix, dan business adjustment wajib mengikuti governance ini.
-

@@ -86,5 +86,38 @@ class PermissionSeeder extends Seeder
                 }
             }
         }
+
+        $regulatoryPermissions = [
+            'regulatory.view' => ['view', 'Lihat Regulatory Package dan Document'],
+            'regulatory.resolve' => ['resolve', 'Jalankan Regulatory Resolution'],
+            'regulatory.generate' => ['generate', 'Buat Regulatory Draft'],
+            'regulatory.issue' => ['issue', 'Terbitkan Regulatory Document'],
+            'regulatory.download' => ['download', 'Unduh Regulatory Artifact'],
+            'regulatory.print' => ['print', 'Cetak Regulatory Document'],
+            'regulatory.reprint' => ['reprint', 'Cetak Ulang Regulatory Document'],
+            'regulatory.regenerate' => ['regenerate', 'Render Ulang Regulatory Artifact'],
+            'regulatory.archive' => ['archive', 'Arsipkan Regulatory Document'],
+            'regulatory.supersede' => ['supersede', 'Gantikan Regulatory Document'],
+            'regulatory.cancel' => ['cancel', 'Batalkan Regulatory Document'],
+            'regulatory.sign' => ['sign', 'Tandatangani Regulatory Document'],
+            'regulatory.rules.manage' => ['rules.manage', 'Kelola Regulatory Rule'],
+            'regulatory.templates.manage' => ['templates.manage', 'Kelola Regulatory Template'],
+            'regulatory.audit.view' => ['audit.view', 'Lihat Regulatory Audit dan Evidence'],
+        ];
+
+        foreach ($regulatoryPermissions as $name => [$action, $label]) {
+            $permission = Permission::withTrashed()->firstOrNew(['name' => $name]);
+            $permission->fill([
+                'module' => 'regulatory',
+                'action' => $action,
+                'display_name' => $label,
+                'description' => $label.'.',
+                'is_system' => true,
+            ])->save();
+
+            if ($permission->trashed()) {
+                $permission->restore();
+            }
+        }
     }
 }

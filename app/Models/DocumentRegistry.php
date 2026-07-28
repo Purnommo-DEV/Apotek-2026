@@ -90,6 +90,38 @@ class DocumentRegistry extends Model
         return $this->hasMany(DocumentPrintHistory::class);
     }
 
+    /**
+     * @return HasMany<DocumentRegistryArtifact, $this>
+     */
+    public function artifacts(): HasMany
+    {
+        return $this->hasMany(DocumentRegistryArtifact::class);
+    }
+
+    /**
+     * @return HasMany<DocumentRegistryActivity, $this>
+     */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(DocumentRegistryActivity::class);
+    }
+
+    /**
+     * @return HasMany<DocumentRegistryEvidence, $this>
+     */
+    public function evidence(): HasMany
+    {
+        return $this->hasMany(DocumentRegistryEvidence::class);
+    }
+
+    /**
+     * @return HasMany<DocumentPlatformDocument, $this>
+     */
+    public function platformDocuments(): HasMany
+    {
+        return $this->hasMany(DocumentPlatformDocument::class);
+    }
+
     public function storageExists(): bool
     {
         return filled($this->storage_path)

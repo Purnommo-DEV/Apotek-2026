@@ -67,6 +67,22 @@ class Branch extends Model
     }
 
     /**
+     * @return HasMany<RegulatoryFacilityProfile, $this>
+     */
+    public function regulatoryFacilityProfiles(): HasMany
+    {
+        return $this->hasMany(RegulatoryFacilityProfile::class);
+    }
+
+    /**
+     * @return HasMany<RegulatoryAuthorityAssignment, $this>
+     */
+    public function regulatoryAuthorityAssignments(): HasMany
+    {
+        return $this->hasMany(RegulatoryAuthorityAssignment::class);
+    }
+
+    /**
      * @return HasMany<SupplierDebt, $this>
      */
     public function supplierDebts(): HasMany

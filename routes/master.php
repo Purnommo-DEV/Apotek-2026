@@ -8,6 +8,7 @@ use App\Http\Controllers\Master\BranchController;
 use App\Http\Controllers\Master\CashController;
 use App\Http\Controllers\Master\CreditNoteController;
 use App\Http\Controllers\Master\DoctorController;
+use App\Http\Controllers\Master\DocumentPlatformController;
 use App\Http\Controllers\Master\DocumentRegistryController;
 use App\Http\Controllers\Master\DocumentSignatureController;
 use App\Http\Controllers\Master\DocumentTemplateController;
@@ -82,6 +83,45 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed',
     Route::post('documents/{documentRegistry}/archive', [DocumentRegistryController::class, 'archive'])
         ->middleware('permission:documents.delete')
         ->name('documents.archive');
+
+    Route::prefix('document-platform')->name('document-platform.')->group(function (): void {
+        Route::get('/', [DocumentPlatformController::class, 'index'])
+            ->middleware('permission:regulatory.view')
+            ->name('index');
+        Route::post('purchase-orders/{purchaseOrder}/prepare', [DocumentPlatformController::class, 'preparePurchaseOrder'])
+            ->middleware('permission:regulatory.resolve')
+            ->name('purchase-orders.prepare');
+        Route::post('purchase-orders/{purchaseOrder}/generate', [DocumentPlatformController::class, 'generatePurchaseOrder'])
+            ->middleware('permission:regulatory.generate')
+            ->name('purchase-orders.generate');
+        Route::post('bulk', [DocumentPlatformController::class, 'bulkGenerate'])
+            ->middleware('permission:regulatory.generate')
+            ->name('bulk');
+        Route::get('bulk/{documentPlatformBatch}/download', [DocumentPlatformController::class, 'bulkDownload'])
+            ->middleware('permission:regulatory.download')
+            ->name('bulk.download');
+        Route::get('{documentPlatformDocument}/preview', [DocumentPlatformController::class, 'preview'])
+            ->middleware('permission:regulatory.resolve')
+            ->name('preview');
+        Route::get('{documentPlatformDocument}/download/{format}', [DocumentPlatformController::class, 'download'])
+            ->middleware('permission:regulatory.download')
+            ->name('download');
+        Route::get('{documentPlatformDocument}/print', [DocumentPlatformController::class, 'print'])
+            ->middleware('permission:regulatory.print')
+            ->name('print');
+        Route::post('{documentPlatformDocument}/review', [DocumentPlatformController::class, 'submitForReview'])
+            ->middleware('permission:regulatory.generate')
+            ->name('review');
+        Route::post('{documentPlatformDocument}/approve', [DocumentPlatformController::class, 'approve'])
+            ->middleware('permission:regulatory.issue')
+            ->name('approve');
+        Route::post('{documentPlatformDocument}/issue', [DocumentPlatformController::class, 'issue'])
+            ->middleware('permission:regulatory.issue')
+            ->name('issue');
+        Route::post('{documentPlatformDocument}/archive', [DocumentPlatformController::class, 'archive'])
+            ->middleware('permission:regulatory.archive')
+            ->name('archive');
+    });
 
     Route::get('document-templates', [DocumentTemplateController::class, 'index'])
         ->middleware('permission:documents.view')

@@ -108,6 +108,14 @@ class Supplier extends Model
         return $this->hasMany(ProductPriceHistory::class);
     }
 
+    /**
+     * @return HasMany<RegulatorySupplierQualification, $this>
+     */
+    public function regulatoryQualifications(): HasMany
+    {
+        return $this->hasMany(RegulatorySupplierQualification::class);
+    }
+
     public function isActive(): bool
     {
         return $this->status === SupplierStatus::Active;

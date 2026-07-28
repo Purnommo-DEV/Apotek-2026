@@ -89,6 +89,14 @@ class Pharmacist extends Model
         return $this->hasMany(PharmacistDocument::class);
     }
 
+    /**
+     * @return HasMany<RegulatoryAuthorityAssignment, $this>
+     */
+    public function regulatoryAuthorityAssignments(): HasMany
+    {
+        return $this->hasMany(RegulatoryAuthorityAssignment::class);
+    }
+
     public function scopeAccessibleTo(Builder $builder, User $user): Builder
     {
         if ($user->canAccessAllBranches()) {

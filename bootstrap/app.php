@@ -1,14 +1,15 @@
 <?php
 
+use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\CheckPermission;
+use App\Http\Middleware\EnsureAccessibleBranchInput;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\EnsureUserIsActive;
-use App\Http\Middleware\AuthenticateApiToken;
-use App\Http\Middleware\EnsureAccessibleBranchInput;
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\RequireApiAbility;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SessionTimeout;
+use App\Services\DocumentPlatform\Exceptions\DocumentPlatformException;
 use App\Support\Api\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -42,7 +43,16 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->render(function (\Throwable $exception, Request $request) {
+        $exceptions->render(function (Throwable $exception, Request $request) {
+            if ($exception instanceof DocumentPlatformException
+                && $request->routeIs('document-platform.*')) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'reason_code' => $exception->reasonCode,
+                    'details' => $exception->details,
+                ], $exception->httpStatus());
+            }
+
             if (! $request->is('api/*')) {
                 return null;
             }

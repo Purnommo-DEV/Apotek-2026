@@ -180,4 +180,20 @@ class Medicine extends Model
     {
         return $this->hasMany(ProductPrice::class);
     }
+
+    /**
+     * @return HasMany<RegulatoryProductProfile, $this>
+     */
+    public function regulatoryProfiles(): HasMany
+    {
+        return $this->hasMany(RegulatoryProductProfile::class);
+    }
+
+    /**
+     * @return HasMany<RegulatoryAssignment, $this>
+     */
+    public function regulatoryAssignments(): HasMany
+    {
+        return $this->hasMany(RegulatoryAssignment::class);
+    }
 }

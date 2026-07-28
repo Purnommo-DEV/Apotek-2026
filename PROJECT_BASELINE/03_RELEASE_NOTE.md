@@ -1,5 +1,69 @@
 # 03 - Release Note
 
+## Enterprise ERP v2.2 RC1
+
+Release candidate date: 2026-07-28
+
+### Release Identity
+
+```text
+Display Version = Enterprise ERP v2.2 RC1
+Semantic Version = 2.2.0-rc.1
+Immutable Tag = v2.2.0-rc.1
+```
+
+### Decision
+
+**RELEASE CANDIDATE APPROVED**
+
+```text
+Build Status = VERIFIED
+Deployment Package = READY
+Rollback Strategy = VERIFIED
+Release Documentation = COMPLETE
+Ready for Production Deployment = YES
+Ready for Production Business Traffic = NO
+GO-LIVE APPROVED = NO
+```
+
+RC1 freezes Composer/package locks, production environment template, Vite
+manifest, asset checksums, migrations, and release documentation. Composer and
+npm security audits are clean; migration/seed, business reconciliation,
+security, recovery, and full regression pass.
+
+The deployment package is defined in `RELEASE/ERP-V22-RC1`. Production
+deployment must keep Regulatory and Document Platform authoritative modes
+disabled. GO-LIVE remains governed by ERP-V22-006 real regulatory data,
+APA/APJ and business approval, target infrastructure acceptance, and formal
+Go/No-Go decision.
+
+## Enterprise ERP v2.2 Production Certification Candidate
+
+Certification date: 2026-07-28
+
+### Executive Decision
+
+**CONDITIONAL GO**
+
+```text
+Production Technical Certification = PASS
+Production Operational Certification = PASS
+Production Legal Certification = PENDING HUMAN APPROVAL
+Overall Production Status = CONDITIONAL GO
+GO-LIVE APPROVED = NO
+```
+
+The application, business integrity, technical Regulatory Platform, Document
+Platform, concurrency, backup/recovery controls, and complete PHP 8.3 regression
+passed. Production traffic activation remains prohibited until real regulatory
+master data is onboarded and verified, live shadow parity is complete, APA/APJ,
+Procurement, Owner/Management and applicable PBF acceptance is recorded, the
+production environment is accepted, and a clean v2.2 release is tagged.
+
+The authoritative certification record is
+`EDD/ERP-V22-006_ENTERPRISE_PRODUCTION_CERTIFICATION.md`. All release sections
+below are retained as historical evidence and do not override this decision.
+
 ## Enterprise ERP v2.0.0 Production Baseline
 
 Release approval date: 2026-07-14

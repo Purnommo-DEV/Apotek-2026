@@ -98,11 +98,38 @@ use App\Policies\UserPolicy;
 use App\Policies\WarehouseMappingPolicy;
 use App\Policies\WarehousePolicy;
 use App\Policies\WarehouseTransferPolicy;
+use App\Services\DocumentPlatform\Application\DocumentPlatformBatchService;
+use App\Services\DocumentPlatform\Application\DocumentPlatformService;
+use App\Services\DocumentPlatform\Application\DocumentRendererRegistry;
+use App\Services\DocumentPlatform\Infrastructure\DocumentPlatformArtifactStorage;
+use App\Services\DocumentPlatform\Infrastructure\EloquentDocumentTemplateResolver;
+use App\Services\DocumentPlatform\Infrastructure\ExistingDocumentPlatformRegistryAdapter;
+use App\Services\DocumentPlatform\Infrastructure\LaravelDocumentPlatformTelemetryAdapter;
+use App\Services\DocumentPlatform\Infrastructure\PrintFriendlyDocumentRenderer;
+use App\Services\DocumentPlatform\Infrastructure\SpreadsheetDocumentRenderer;
+use App\Services\DocumentPlatform\Infrastructure\SpreadsheetDocumentWorkbookBuilder;
+use App\Services\DocumentPlatform\Infrastructure\SpreadsheetPdfDocumentRenderer;
+use App\Services\DocumentPlatform\Ports\DocumentArtifactStoragePort;
+use App\Services\DocumentPlatform\Ports\DocumentPlatformRegistryPort;
+use App\Services\DocumentPlatform\Ports\DocumentPlatformTelemetryPort;
+use App\Services\DocumentPlatform\Ports\DocumentTemplateResolverPort;
 use App\Services\Foundation\InventoryEngine;
 use App\Services\Master\AuditTrailService;
 use App\Services\Policy\Batch\EnterpriseBatchLifecycleService;
 use App\Services\Policy\Support\PolicyFactCache;
 use App\Services\Policy\Support\ReadOnlyPolicyEngine;
+use App\Services\Regulatory\Infrastructure\EloquentRegulatoryRuleProvider;
+use App\Services\Regulatory\Infrastructure\ExistingDocumentNumberAdapter;
+use App\Services\Regulatory\Infrastructure\ExistingDocumentRegistryAdapter;
+use App\Services\Regulatory\Infrastructure\LaravelRegulatoryAuditAdapter;
+use App\Services\Regulatory\Infrastructure\LaravelRegulatoryTelemetryAdapter;
+use App\Services\Regulatory\Infrastructure\PurchaseOrderSnapshotProvider;
+use App\Services\Regulatory\Ports\RegulatoryAuditPort;
+use App\Services\Regulatory\Ports\RegulatoryDocumentNumberPort;
+use App\Services\Regulatory\Ports\RegulatoryDocumentRegistryPort;
+use App\Services\Regulatory\Ports\RegulatoryRuleProvider;
+use App\Services\Regulatory\Ports\RegulatorySourceSnapshotProvider;
+use App\Services\Regulatory\Ports\RegulatoryTelemetryPort;
 use App\Services\System\SystemSettingService;
 use App\Support\Audit\EnterpriseActorContext;
 use App\Support\FormatterService;
@@ -141,6 +168,30 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(PolicyFactCache::class)
             )
         );
+        $this->app->scoped(RegulatorySourceSnapshotProvider::class, PurchaseOrderSnapshotProvider::class);
+        $this->app->scoped(RegulatoryRuleProvider::class, EloquentRegulatoryRuleProvider::class);
+        $this->app->scoped(RegulatoryDocumentNumberPort::class, ExistingDocumentNumberAdapter::class);
+        $this->app->scoped(RegulatoryDocumentRegistryPort::class, ExistingDocumentRegistryAdapter::class);
+        $this->app->scoped(RegulatoryAuditPort::class, LaravelRegulatoryAuditAdapter::class);
+        $this->app->scoped(RegulatoryTelemetryPort::class, LaravelRegulatoryTelemetryAdapter::class);
+        $this->app->scoped(DocumentTemplateResolverPort::class, EloquentDocumentTemplateResolver::class);
+        $this->app->scoped(DocumentArtifactStoragePort::class, DocumentPlatformArtifactStorage::class);
+        $this->app->scoped(DocumentPlatformRegistryPort::class, ExistingDocumentPlatformRegistryAdapter::class);
+        $this->app->scoped(DocumentPlatformTelemetryPort::class, LaravelDocumentPlatformTelemetryAdapter::class);
+        $this->app->scoped(SpreadsheetDocumentWorkbookBuilder::class);
+        $this->app->tag([
+            SpreadsheetPdfDocumentRenderer::class,
+            SpreadsheetDocumentRenderer::class,
+            PrintFriendlyDocumentRenderer::class,
+        ], 'document-platform.renderers');
+        $this->app->scoped(
+            DocumentRendererRegistry::class,
+            fn ($app): DocumentRendererRegistry => new DocumentRendererRegistry(
+                $app->tagged('document-platform.renderers')
+            )
+        );
+        $this->app->scoped(DocumentPlatformService::class);
+        $this->app->scoped(DocumentPlatformBatchService::class);
 
         if (config('cache.stores.recovery.driver') !== 'database') {
             return;

@@ -50,7 +50,10 @@ Seluruh 45 area pada certification brief tercakup oleh live simulation, business
 9. Membuat recovery set, menambah sentinel setelah backup, melakukan restore, lalu membuktikan sentinel hilang.
 10. Menjalankan rekonsiliasi final, audit dry-run, full PHPUnit, Vite build, route list, dan schedule list.
 
-Database sertifikasi dan artefak evidence dipertahankan di `storage/greenfield-certification/20260719-001`.
+Database sertifikasi dan artefak runtime dipertahankan secara lokal di
+`storage/greenfield-certification/20260719-001`, tetapi dikecualikan dari source
+release RC1. Bukti resmi yang harus ikut release ditempatkan di
+`PROJECT_BASELINE`.
 
 ## 4. Actor Simulation
 
@@ -315,4 +318,3 @@ Tidak ada risiko Critical, High, atau Medium yang terbuka.
 | Final decision | PASS WITH RECOMMENDATION |
 
 Enterprise ERP v2.1 dapat dipasang dari database kosong dan menjalankan operasional enterprise yang diuji tanpa data corruption, inventory mismatch, financial mismatch, audit gap, duplicate document, atau workflow blocker.
-

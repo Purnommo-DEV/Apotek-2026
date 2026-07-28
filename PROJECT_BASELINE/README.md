@@ -8,16 +8,19 @@ Folder ini adalah official documentation dan single source of truth untuk Enterp
 
 | Item | Status |
 | --- | --- |
-| Project Version | v2.0.0 Production Baseline |
-| Documentation Baseline | ERP-CON-001 Concurrency and Transaction Consistency Certification |
-| Latest Enhancement Module | BA-PROC-001 Enterprise Procurement Command Center |
-| Latest Patch | ERP-SEC-001 Enterprise ERP Security Hardening |
-| Latest Value-Added Enhancement | BA-PROC-001 Enterprise Procurement Command Center |
-| Regression | ERP-CON-001 focused serial 106/1050 PASS; full baseline 408/3116 PASS |
-| UAT | ERP-CERT-001 V2 PASS; ERP-OPS-TEST-001 PASS; ERP-CON-001 FAIL |
-| Documentation Sync | ERP-CON-001 COMPLETE |
-| Baseline Status | APPROVED ARTIFACT / PRODUCTION TRAFFIC GO-LIVE HOLD |
-| Last Baseline Update | 2026-07-14 |
+| Project Version | Enterprise ERP v2.2 RC1 (`2.2.0-rc.1`) |
+| Documentation Baseline | ERP-V22-RC1 Enterprise Release Candidate |
+| Latest Enhancement Module | Enterprise Regulatory Engine and Document Platform |
+| Latest Patch | RC1 release verification and repository hygiene |
+| Latest Value-Added Enhancement | ERP-V22 Part 3-4 Regulatory and Document Platform |
+| Regression | 619 tests / 5,108 assertions / PASS |
+| UAT | ERP-V21-008 PASS; ERP-V22-005B sandbox PASS; production legal UAT pending |
+| Documentation Sync | ERP-V22-RC1 COMPLETE |
+| Baseline Status | RC1 APPROVED / DEPLOYMENT READY / GO-LIVE NOT APPROVED |
+| Last Baseline Update | 2026-07-28 |
+
+Historical sections below retain their original decisions and do not override
+the current snapshot above.
 
 ## Struktur Folder
 
@@ -78,6 +81,8 @@ Folder ini adalah official documentation dan single source of truth untuk Enterp
 - `BA/BA-PROC-001_ENTERPRISE_PROCUREMENT_COMMAND_CENTER.md`: BA resmi executive dashboard dan business intelligence procurement readonly.
 - `PROJECT_CLOSURE.md`: closure snapshot terbaru termasuk Post Baseline Enhancement Phase 1.
 - `EDD/`: Enterprise Design Document resmi.
+- `RELEASE/ERP-V22-RC1/`: manifest, build checksum, deployment, environment,
+  rollback, and final release checklist untuk tag `v2.2.0-rc.1`.
 - `BA/`: Business Adjustment resmi.
 - `PATCH/`: patch dan hotfix resmi.
 - `UAT/`: dokumen User Acceptance Test resmi.
@@ -122,6 +127,10 @@ Folder ini adalah official documentation dan single source of truth untuk Enterp
 | Final Executive Recertification | `UAT/ERP-CERT-001_FINAL_EXECUTIVE_RECERTIFICATION_V2.md` | GO-LIVE READY WITH ACCEPTED DEVIATION / BASELINE APPROVED |
 | Operational Rehearsal | `UAT/ERP-OPS-TEST-001_FULL_OPERATIONAL_FLOW_VALIDATION.md` | PASS / CONTROLLED DEPLOYMENT READY |
 | Concurrency Certification | `UAT/ERP-CON-001_CONCURRENCY_RACE_CONDITION_TRANSACTION_CONSISTENCY_CERTIFICATION.md` | **FAIL / GO-LIVE HOLD** |
+| ERP v2.1 Enterprise Platform | `EDD/ERP-V21-008_FINAL_REAL_OPERATIONAL_USER_ACCEPTANCE_TEST.md` | PASS |
+| ERP v2.2 Regulatory Validation | `EDD/ERP-V22-005B_ENTERPRISE_REGULATORY_SANDBOX_DATASET_AND_FULL_LIVE_SIMULATION.md` | TECHNICAL PASS / LEGAL PENDING |
+| Production Certification | `EDD/ERP-V22-006_ENTERPRISE_PRODUCTION_CERTIFICATION.md` | CONDITIONAL GO |
+| Release Candidate | `EDD/ERP-V22-RC1_ENTERPRISE_RELEASE_CANDIDATE.md` | RC1 APPROVED / GO-LIVE NO |
 
 ## Current Security Chain
 

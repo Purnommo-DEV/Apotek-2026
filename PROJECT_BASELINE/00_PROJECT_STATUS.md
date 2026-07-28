@@ -5,30 +5,27 @@
 | Item | Status |
 | --- | --- |
 | Project Name | Enterprise Pharmacy Management System |
-| Project Version | v2.0.0 Production Baseline |
-| Current Phase | ERP-OPS-001 OPERATIONAL REMEDIATION FRAMEWORK PASS / EXECUTION PENDING |
-| Architecture Status | STABLE / GOVERNED ACTIVE DATA REMEDIATION REQUIRED |
+| Project Version | Enterprise ERP v2.2 RC1 (`2.2.0-rc.1`) |
+| Current Phase | ERP-V22-RC1 Final Release Preparation and Deployment Readiness |
+| Architecture Status | PASS / STABLE |
 | Business Rule Status | PASS / CERTIFIED / UNCHANGED |
-| Regression Status | FULL PASS: 466 tests / 3799 assertions; ACTIVE DATA CERTIFICATION FAIL |
-| Documentation Status | ERP-OPS-001 COMPLETE / SYNCHRONIZED |
-| UAT Status | ERP-BS-001 V1.1 PASS; ERP-CERT-001 V2 PASS; ERP-OPS-TEST-001 PASS; concurrency remediation PASS |
-| Production Status | **GO-LIVE HOLD / ACTIVE DATA REMEDIATION AND RECERTIFICATION REQUIRED** |
-| Latest EDD | EDD-001 - Master Produk & Pricing Engine |
+| Regression Status | FULL PASS: 619 tests / 5,108 assertions on PHP 8.3.31 |
+| Documentation Status | ERP-V22-RC1 COMPLETE / SYNCHRONIZED |
+| UAT Status | ERP-V21-008 PASS; Regulatory sandbox UAT PASS; real APA/APJ and PBF acceptance pending |
+| Production Status | **RC1 DEPLOYMENT READY / GO-LIVE APPROVED = NO** |
+| Latest EDD | ERP-V22-RC1 - Enterprise Release Candidate |
 | Latest BA | BA-PROC-001 - Enterprise Procurement Command Center |
-| Latest Regression | ERP-DATA-001 full regression: 466 tests, 3799 assertions, 0 failure |
-| Latest UAT | ERP-CERT-001 Final Executive Recertification V2 |
-| Latest Documentation Sync | ERP-OPS-001 PASS / ACTIVE DATA REMEDIATION RUNBOOK |
-| Latest Baseline Update | v2.0.0 Production Baseline Approved |
-| 001A Closure Status | CLOSED |
-| 001B Closure Status | CLOSED |
-| 001C Closure Status | CLOSED |
-| 001D Closure Status | CLOSED |
-| 001E Closure Status | CLOSED |
-| Latest Patch | ERP-BIZ-002 - Enterprise Procurement Financial Consistency Review |
-| Latest Audit | ERP-OPS-001 - Enterprise Operational Remediation and Historical Data Governance |
-| Latest Certification | ERP-DATA-001 - FAIL / NOT CERTIFIED / GO-LIVE HOLD |
-| Latest Value-Added Enhancement | BA-PROC-001 Enterprise Procurement Command Center |
-| Latest Update | 2026-07-16 |
+| Latest Regression | ERP-V22-RC1 full regression: 619 tests, 5,108 assertions, 0 failure |
+| Latest UAT | ERP-V22-005B sandbox UAT; production legal UAT pending human approval |
+| Latest Documentation Sync | ERP-V22-RC1 Release Candidate Package |
+| Latest Baseline Update | `v2.2.0-rc.1` immutable release candidate prepared |
+| Latest Audit | ERP-V22-RC1 - Release Preparation and Deployment Readiness |
+| Latest Certification | RC1 APPROVED / GO-LIVE NOT APPROVED |
+| Latest Update | 2026-07-28 |
+
+The sections below are retained as immutable historical certification snapshots.
+Their original decisions describe the evidence available at that time and do not
+override the current official status table above.
 
 ## ERP-OPS-001 Operational Remediation Framework Snapshot
 

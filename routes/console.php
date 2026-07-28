@@ -1,11 +1,17 @@
 <?php
 
 use App\Services\Foundation\AttachmentLifecycleService;
+use App\Services\Regulatory\Application\RegulatorySandboxDatasetService;
+use App\Services\Regulatory\Application\RegulatorySandboxSimulationService;
+use App\Services\Regulatory\Application\RegulatoryShadowValidationService;
+use App\Services\Regulatory\Infrastructure\RegulatorySandboxDatabaseCloner;
 use App\Services\System\DatabaseBackupService;
 use App\Services\System\SalesAuditReconciliationService;
 use App\Services\System\SystemSettingService;
 use App\Support\Audit\EnterpriseActor;
 use App\Support\Audit\EnterpriseActorContext;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -44,6 +50,123 @@ Artisan::command('audit:sales-reconcile {--commit} {--limit=}', function (): int
 
     return $result['status'] === 'PASS' ? Command::SUCCESS : Command::FAILURE;
 })->purpose('Validate or transparently reconcile historical Sales transactions without audit records');
+
+Artisan::command('regulatory:shadow-validate {--commit} {--limit=} {--purchase=}', function (): int {
+    $limit = $this->option('limit');
+    $purchase = $this->option('purchase');
+    $result = app(EnterpriseActorContext::class)->run(
+        EnterpriseActor::simulation(
+            'SIMULATION:regulatory:shadow-validate',
+            'Non-authoritative comparison of current procurement letter and target regulatory resolver',
+            ['commit' => (bool) $this->option('commit')]
+        ),
+        fn (): array => app(RegulatoryShadowValidationService::class)->validate(
+            persist: (bool) $this->option('commit'),
+            limit: filled($limit) ? (int) $limit : null,
+            purchaseOrderId: filled($purchase) ? (int) $purchase : null
+        )
+    );
+
+    $this->table(
+        ['Metric', 'Value'],
+        collect($result)
+            ->except(['failures', 'business_fingerprint_before', 'business_fingerprint_after'])
+            ->map(fn ($value, string $key): array => [
+                $key,
+                is_bool($value) ? ($value ? 'true' : 'false') : (string) $value,
+            ])
+            ->values()
+            ->all()
+    );
+
+    if ($result['failures'] !== []) {
+        $this->error(json_encode(
+            $result['failures'],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        ));
+    }
+
+    return $result['status'] === 'PASS' ? Command::SUCCESS : Command::FAILURE;
+})->purpose('Compare legacy procurement letters with the non-authoritative regulatory engine');
+
+Artisan::command(
+    'regulatory:sandbox-build {--target=} {--purchase-orders=1000}',
+    function (): int {
+        $cloner = app(RegulatorySandboxDatabaseCloner::class);
+        $target = filled($this->option('target')) ? (string) $this->option('target') : null;
+        $clone = $cloner->rebuild($target);
+        $cloner->switchTo((string) $clone['target_database']);
+
+        app(PermissionSeeder::class)->run();
+        app(RoleSeeder::class)->run();
+        $dataset = app(RegulatorySandboxDatasetService::class)->install(
+            max(1, (int) $this->option('purchase-orders'))
+        );
+
+        $this->table(
+            ['Metric', 'Value'],
+            [
+                ['database', $dataset['database']],
+                ['source_unchanged', $clone['source_unchanged'] ? 'true' : 'false'],
+                ['tables_cloned', (string) $clone['table_count']],
+                ['rows_cloned', (string) $clone['row_count']],
+                ['purchase_orders', (string) $dataset['purchase_orders_after']],
+                ['products', (string) $dataset['coverage']['products']],
+                ['product_profiles', (string) $dataset['coverage']['product_profiles']],
+                ['product_assignments', (string) $dataset['coverage']['product_assignments']],
+                ['suppliers', (string) $dataset['coverage']['suppliers']],
+                ['supplier_qualification_rows', (string) $dataset['coverage']['supplier_qualification_rows']],
+                ['facilities', (string) $dataset['coverage']['facilities']],
+                ['authority_branches', (string) $dataset['coverage']['authority_branches']],
+                ['status', (string) $dataset['status']],
+            ]
+        );
+        $this->line(json_encode(
+            ['clone' => $clone, 'dataset' => $dataset],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        ));
+
+        return $dataset['status'] === 'PASS' && $clone['source_unchanged']
+            ? Command::SUCCESS
+            : Command::FAILURE;
+    }
+)->purpose('Build an isolated, explicitly marked ERP-V22-005B regulatory sandbox clone');
+
+Artisan::command('regulatory:sandbox-simulate {--limit=}', function (): int {
+    $limit = $this->option('limit');
+    $report = app(RegulatorySandboxSimulationService::class)->run(
+        function (int $processed, int $total, array $metrics): void {
+            $this->line(
+                "ERP-V22-005B progress {$processed}/{$total}; documents={$metrics['documents']}; "
+                ."duration={$metrics['duration_seconds']}s"
+            );
+        },
+        filled($limit) ? (int) $limit : null
+    );
+    $this->table(
+        ['Metric', 'Value'],
+        [
+            ['status', (string) $report['status']],
+            ['purchase_orders', (string) $report['purchase_orders']],
+            ['documents', (string) $report['documents']],
+            ['shadow_match', (string) $report['shadow']['match']],
+            ['shadow_blocked', (string) $report['shadow']['blocked']],
+            ['shadow_mismatch', (string) $report['shadow']['mismatch']],
+            ['parity_complete', $report['shadow']['parity_complete'] ? 'true' : 'false'],
+            ['duration_seconds', (string) $report['duration_seconds']],
+            ['business_data_unchanged', $report['business_data_unchanged'] ? 'true' : 'false'],
+        ]
+    );
+    $this->line(json_encode(
+        collect($report)->except([
+            'business_fingerprint_before',
+            'business_fingerprint_after',
+        ])->all(),
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+    ));
+
+    return $report['status'] === 'PASS' ? Command::SUCCESS : Command::FAILURE;
+})->purpose('Run full ERP-V22-005B sandbox replay, document lifecycle, stress, and negative validation');
 
 Artisan::command('system:backup-create', function (): int {
     $backup = app(EnterpriseActorContext::class)->run(

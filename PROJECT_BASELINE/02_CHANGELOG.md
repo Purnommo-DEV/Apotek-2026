@@ -2,6 +2,86 @@
 
 All notable official changes to this project are documented here. Do not delete historical entries.
 
+## [v2.2.0-rc.1 / ERP-V22-RC1 Release Candidate] - 2026-07-28
+
+### Prepared
+
+- Created immutable RC1 source branch and annotated release tag.
+- Added root `VERSION`, machine-readable version manifest, frozen dependency
+  and environment hashes, verified Vite build hashes, release manifest,
+  deployment checklist, rollback checklist, environment checklist, and final
+  release checklist.
+- Removed tracked runtime database, local package store, logs, compiled views,
+  backup archives, PID, error dump, and temporary images from release source.
+- Preserved local historical runtime evidence outside the source package and
+  relocated referenced regulatory visual evidence into `PROJECT_BASELINE`.
+
+### Verified
+
+- Composer validate/install and non-dev platform requirements PASS.
+- npm clean install and Vite 88-module production build PASS.
+- Laravel optimize/cache build PASS.
+- Composer audit: 0 advisory.
+- npm audit: 0 vulnerability.
+- Fresh migration/seed: 72 migrations PASS on SQLite in-memory.
+- Live migration status: 72 Ran, 0 pending.
+- Business reconciliation: 28/28 PASS.
+- Focused security: 73 tests, 484 assertions, PASS.
+- Focused recovery/readiness: 41 tests, 324 assertions, PASS.
+- Final full regression: 619 tests, 5,108 assertions, PASS.
+
+### Defect
+
+- Closed RC1-DEF-001: recovery verification tests assumed exactly one globally
+  reconciled item. Assertions now preserve exact target state verification and
+  permit the recovery service to reconcile additional eligible orphan work.
+  Application recovery behavior did not change.
+
+### Decision
+
+- Enterprise ERP v2.2 Release Candidate: APPROVED.
+- Version: `2.2.0-rc.1`.
+- Deployment package: READY.
+- Ready for controlled production deployment: YES.
+- Ready for production business traffic: NO.
+- GO-LIVE APPROVED: NO pending all ERP-V22-006 exit gates.
+
+## [v2.2 / ERP-V22-006 Enterprise Production Certification] - 2026-07-28
+
+### Audited
+
+- Audited architecture, source, security, finance, inventory, regulatory,
+  document platform, performance, recovery, observability, operations,
+  documentation, and release readiness against the current implementation.
+- Reconciled the local business dataset through 28/28 integrity checks and
+  confirmed zero stock, ledger, financial formula, report, dashboard, approval,
+  and document-number mismatch.
+- Revalidated the isolated regulatory sandbox with 1,000 Purchase Orders,
+  complete shadow parity, three render formats, stress, negative, concurrency,
+  and integrity evidence.
+- Ran the complete PHP 8.3 regression: 619 tests and 5,105 assertions passed.
+
+### Remediated
+
+- Updated vulnerable locked dependencies: `dompdf/dompdf` 3.1.6,
+  `guzzlehttp/guzzle` 7.15.2, `guzzlehttp/promises` 2.5.1,
+  `guzzlehttp/psr7` 2.13.0, `concurrently` 9.2.4, `postcss` 8.5.23,
+  `shell-quote` 1.9.0, and `nanoid` 3.3.16.
+- Added fail-safe Regulatory and Document Platform environment variables to
+  `.env.example`.
+- Synchronized the current project status, release note, EDD index, and
+  certification report while preserving earlier entries as historical evidence.
+
+### Decision
+
+- Production Technical Certification: PASS.
+- Production Operational Certification: PASS.
+- Production Legal Certification: PENDING HUMAN APPROVAL.
+- Overall Production Status: CONDITIONAL GO.
+- GO-LIVE APPROVED: NO until real regulatory master data, live parity,
+  APA/APJ and business sign-off, production environment acceptance, and a clean
+  tagged release are evidenced.
+
 ## [v2.0.0 / ERP-CON-001 Concurrency Certification] - 2026-07-14
 
 ### Validated

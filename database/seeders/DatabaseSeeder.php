@@ -59,6 +59,8 @@ class DatabaseSeeder extends Seeder
             BranchSeeder::class,
             SystemSettingSeeder::class,
             DocumentNumberSettingSeeder::class,
+            RegulatoryMasterSeeder::class,
+            DocumentPlatformSeeder::class,
             DoctorSeeder::class,
             PharmacistSeeder::class,
             SupplierSeeder::class,

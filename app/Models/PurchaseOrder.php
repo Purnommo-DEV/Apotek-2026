@@ -178,6 +178,15 @@ class PurchaseOrder extends Model
         return $this->hasMany(SupplierInvoice::class)->latest('invoice_date')->latest('id');
     }
 
+    /**
+     * @return HasMany<RegulatoryDocumentPackage, $this>
+     */
+    public function regulatoryPackages(): HasMany
+    {
+        return $this->hasMany(RegulatoryDocumentPackage::class, 'source_id')
+            ->where('source_type', self::class);
+    }
+
     public function isDraft(): bool
     {
         return $this->status === PurchaseStatus::Draft;

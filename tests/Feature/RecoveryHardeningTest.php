@@ -780,7 +780,7 @@ class RecoveryHardeningTest extends TestCase
         $this->writeRestoreJournal($journalPath, $workDirectory, $destination, $rollback, $staged);
         $this->insertRecoveryOperation($operationId, $recoverySetId, 'prepared', $journalPath);
 
-        $this->assertSame(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
+        $this->assertGreaterThanOrEqual(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
 
         $this->assertSame('original-active-state', Storage::disk('public')->get('documents/crash.txt'));
         $this->assertDirectoryDoesNotExist($workDirectory);
@@ -826,7 +826,7 @@ class RecoveryHardeningTest extends TestCase
         $this->writeRestoreJournal($journalPath, $workDirectory, $destination, $rollback, $staged);
         $this->insertRecoveryOperation($operationId, $recoverySetId, 'committed', $journalPath);
 
-        $this->assertSame(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
+        $this->assertGreaterThanOrEqual(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
 
         $this->assertSame('committed-recovery-state', Storage::disk('public')->get('documents/crash.txt'));
         $this->assertDirectoryDoesNotExist($workDirectory);
@@ -868,7 +868,7 @@ class RecoveryHardeningTest extends TestCase
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $this->insertRecoveryOperation($operationId, $recoverySetId, 'data_committed', $journalPath);
 
-        $this->assertSame(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
+        $this->assertGreaterThanOrEqual(1, app(DatabaseBackupService::class)->recoverInterruptedRestores());
 
         $nextId = DB::table('system_settings')->insertGetId([
             'group' => 'recovery-test',

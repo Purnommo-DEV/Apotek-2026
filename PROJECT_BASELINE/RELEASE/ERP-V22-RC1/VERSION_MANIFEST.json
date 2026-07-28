@@ -1,0 +1,38 @@
+{
+    "product": "Enterprise ERP",
+    "release": "v2.2.0-rc.1",
+    "display_version": "Enterprise ERP v2.2 RC1",
+    "release_date": "2026-07-28",
+    "source_branch": "codex/erp-v2.2-rc1",
+    "source_tag": "v2.2.0-rc.1",
+    "runtime": {
+        "php": "8.3.31",
+        "laravel": "12.62.0",
+        "composer": "2.9.5",
+        "node": "26.3.0",
+        "npm": "11.16.0",
+        "vite": "6.4.3"
+    },
+    "locks": {
+        "composer_lock_sha256": "513f6c129fde41f3beb44fcc24e4457a7e4de4ae8ecdb0bb50fd0dc0204a8f1c",
+        "package_lock_sha256": "56aa5cb4b59469ecdea7ecc3b55682600f3ea04df04988c98dffb783d9d9c474",
+        "environment_template_sha256": "ffdb468f4f66d60d0f7b4174a801d40d4defc66c4d172fd08a102c45ab7b7771",
+        "build_manifest_sha256": "563079ecaad4ca03ddff8c57d72643ffd08f0ccf43c63d861d4eba6ae81debb3"
+    },
+    "verification": {
+        "migrations": 72,
+        "phpunit_tests": 619,
+        "phpunit_assertions": 5108,
+        "business_reconciliation_checks": 28,
+        "business_simulation_records": 6654,
+        "vite_modules": 88,
+        "composer_advisories": 0,
+        "npm_vulnerabilities": 0
+    },
+    "activation": {
+        "regulatory_authoritative": false,
+        "document_platform_authoritative": false,
+        "go_live_approved": false,
+        "production_deployment_candidate": true
+    }
+}

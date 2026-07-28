@@ -44,7 +44,11 @@ class RoleSeeder extends Seeder
 
         $this->syncPermissions('super-admin', $permissions);
         $this->syncPermissions('owner', $this->permissionsForActions($permissions, ['view', 'report', 'export'])
-            ->merge($permissions->filter(fn (Permission $permission): bool => $permission->name === 'returns.approve')));
+            ->merge($permissions->filter(fn (Permission $permission): bool => in_array($permission->name, [
+                'returns.approve',
+                'regulatory.view',
+                'regulatory.audit.view',
+            ], true))));
         $this->syncPermissions('admin-pusat', $permissions->reject(
             fn (Permission $permission): bool => in_array($permission->name, ['roles.delete', 'permissions.delete'], true)
         ));
@@ -86,6 +90,16 @@ class RoleSeeder extends Seeder
                 'patients',
                 'prescriptions',
                 'reports',
+                'regulatory',
+            ], true)
+            && ! in_array($permission->name, [
+                'regulatory.issue',
+                'regulatory.archive',
+                'regulatory.supersede',
+                'regulatory.cancel',
+                'regulatory.sign',
+                'regulatory.rules.manage',
+                'regulatory.templates.manage',
             ], true)
         ));
         $this->syncPermissions('purchasing', $permissions->filter(
@@ -117,6 +131,11 @@ class RoleSeeder extends Seeder
                 'returns.edit',
                 'returns.delete',
                 'returns.export',
+                'regulatory.view',
+                'regulatory.resolve',
+                'regulatory.generate',
+                'regulatory.download',
+                'regulatory.print',
             ], true)
         ));
         $this->syncPermissions('dokter', $permissions->filter(
@@ -156,6 +175,15 @@ class RoleSeeder extends Seeder
                 'prescriptions.view',
                 'prescriptions.edit',
                 'prescriptions.approve',
+                'regulatory.view',
+                'regulatory.resolve',
+                'regulatory.generate',
+                'regulatory.issue',
+                'regulatory.download',
+                'regulatory.print',
+                'regulatory.reprint',
+                'regulatory.sign',
+                'regulatory.audit.view',
             ], true)
         ));
         $this->syncPermissions('kasir', $permissions->filter(
@@ -173,6 +201,11 @@ class RoleSeeder extends Seeder
         ));
         $this->syncPermissions('supervisor', $permissions->filter(
             fn (Permission $permission): bool => in_array($permission->action, ['view', 'approve', 'report', 'export'], true)
+                || in_array($permission->name, [
+                    'regulatory.resolve',
+                    'regulatory.download',
+                    'regulatory.audit.view',
+                ], true)
         ));
     }
 

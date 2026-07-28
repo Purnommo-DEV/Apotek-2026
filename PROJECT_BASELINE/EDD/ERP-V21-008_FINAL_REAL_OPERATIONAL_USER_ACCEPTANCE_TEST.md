@@ -368,6 +368,7 @@ accessibility hardening, bundle optimization, dan visual validation pada HTTPS.
 ## Evidence Register
 
 Evidence dipertahankan di
+Local non-release evidence bundle
 `storage/greenfield-certification/20260719-001/evidence`:
 
 - `ERP-V21-008_real_uat_story.json`
