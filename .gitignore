@@ -5,6 +5,7 @@
 /public/hot
 /public/storage
 /storage/greenfield-certification
+/storage/evidence
 /storage/*.key
 /storage/pail
 /tmp

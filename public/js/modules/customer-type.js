@@ -119,6 +119,10 @@
         $form[0].reset();
         $form.attr('action', config.storeUrl);
         $method.val('POST');
+        $form.find('[type="submit"]')
+            .data('original-text', 'Simpan')
+            .text('Simpan')
+            .prop('disabled', false);
         $form.find('[name="default_discount_percent"]').val(0);
         $form.find('[name="is_default"]').prop('checked', false);
         $form.find('[name="is_active"]').prop('checked', true);

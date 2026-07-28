@@ -209,8 +209,16 @@ try {
     $quarantineWarehouse = Warehouse::query()->withoutGlobalScopes()->where('code', 'MATRIX-WH-QUAR')->firstOrFail();
     $supplier = Supplier::query()->where('code', 'SUP-ENSEVAL')->firstOrFail();
     $pharmacist = Pharmacist::query()->withoutGlobalScopes()->where('code', 'APT-SIM-001')->firstOrFail();
-    $shift = Shift::query()->where('code', 'PG-001')->firstOrFail();
-    $businessDate = now()->toDateString();
+    $shift = Shift::query()->where('code', 'SHIFT-PAGI-SBY')->firstOrFail();
+    $businessDayOffset = 0;
+    do {
+        $businessDate = now()->addDays($businessDayOffset)->toDateString();
+        $businessDayOffset++;
+    } while (ShiftSession::query()
+        ->where('branch_id', $branch->id)
+        ->where('shift_id', $shift->id)
+        ->whereDate('shift_date', $businessDate)
+        ->exists());
 
     $personaMap = [
         'Purchasing' => $purchasing->email,
