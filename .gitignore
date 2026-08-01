@@ -4,8 +4,9 @@
 /public/build
 /public/hot
 /public/storage
-storage/greenfield-certification/
+/storage/greenfield-certification/
 /storage/evidence
+/storage/**/backups/
 /storage/*.key
 /storage/pail
 /tmp
