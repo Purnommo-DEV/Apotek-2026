@@ -2,6 +2,39 @@
 
 All notable official changes to this project are documented here. Do not delete historical entries.
 
+## [v2.2 / ERP-V22-009 Exploratory Chaos Simulation] - 2026-07-29
+
+### Validated
+
+- Preserved the live greenfield business database and completed 109 adversarial
+  application scenarios covering repeated actions, session interruption,
+  navigation, invalid workflow, extreme values, dashboard, reporting, and
+  integrity reconciliation.
+- Completed 5,111 isolated concurrency attempts across document numbering,
+  idempotency, POS, approval, receiving, return, inventory, payment, cash
+  closing, dashboard, reporting, backup/recovery, and regulatory documents.
+- Verified 29/29 final live integrity gates, PHP 8.3 full regression with
+  620 tests and 5,112 assertions, production build, security audits, and a
+  final recovery-set checksum.
+
+### Remediated
+
+- Closed a High-severity Cash Session stale-state race by moving close,
+  approve, and reject validation into row-locked database transactions.
+- Closed a Minor UX issue by changing the empty Return Status report filter
+  label from `Impact` to `Semua status`.
+- Added focused regression, live chaos, and concurrency harnesses for the
+  discovered defects and all mandatory paired workloads.
+
+### Decision
+
+- Enterprise Exploratory Simulation: PASS.
+- Enterprise Chaos, Edge Case, Concurrency, UX, Reliability, and Stability:
+  VERIFIED.
+- Enterprise ERP v2.2 software scope: COMPLETE.
+- Production GO-LIVE: NO pending the existing regulatory, human sign-off, and
+  production infrastructure gates.
+
 ## [v2.2.0-rc.1 / ERP-V22-RC1 Release Candidate] - 2026-07-28
 
 ### Prepared

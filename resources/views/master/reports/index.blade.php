@@ -165,7 +165,7 @@
                 <div>
                     <label for="report-return-status-filter" class="mb-1 block text-sm font-medium text-gray-700">Status Retur</label>
                     <select id="report-return-status-filter" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-                        <option value="">Impact</option>
+                        <option value="">Semua status</option>
                         @foreach ($returnStatuses as $status)
                             <option value="{{ $status->value }}">{{ $status->label() }}</option>
                         @endforeach

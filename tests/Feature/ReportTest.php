@@ -57,7 +57,10 @@ class ReportTest extends TestCase
         $this->actingAs($user)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('reports.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Status Retur')
+            ->assertSee('Semua status')
+            ->assertDontSee('>Impact<', false);
     }
 
     public function test_report_summary_returns_operational_totals(): void

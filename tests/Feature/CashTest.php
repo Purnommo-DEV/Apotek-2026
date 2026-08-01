@@ -10,9 +10,11 @@ use App\Models\Role;
 use App\Models\Shift;
 use App\Models\ShiftSession;
 use App\Models\User;
+use App\Services\Master\CashService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class CashTest extends TestCase
@@ -125,6 +127,41 @@ class CashTest extends TestCase
         $this->assertSame($actor->id, $cashSession->approved_by);
         $this->assertNotNull($cashSession->rejected_at);
         $this->assertSame('Perlu investigasi ulang.', $cashSession->approval_notes);
+    }
+
+    public function test_stale_cash_approval_cannot_overwrite_terminal_decision(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+        $cashSession = CashSession::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'shift_session_id' => $references['shift_session']->id,
+            'opened_by' => $references['cashier']->id,
+            'closed_by' => $references['cashier']->id,
+            'cash_date' => '2026-06-29',
+            'opening_cash' => 500000,
+            'expected_cash' => 700000,
+            'actual_cash' => 700000,
+            'variance' => 0,
+            'status' => CashSessionStatus::PendingApproval,
+            'opened_at' => now(),
+            'closed_at' => now(),
+        ]);
+        $approveTab = CashSession::query()->findOrFail($cashSession->id);
+        $rejectTab = CashSession::query()->findOrFail($cashSession->id);
+        $service = app(CashService::class);
+
+        $service->approve($approveTab, ['approval_notes' => 'Disetujui tab pertama.'], $actor);
+
+        try {
+            $service->reject($rejectTab, ['approval_notes' => 'Ditolak tab stale.'], $actor);
+            $this->fail('Tab stale tidak boleh menimpa keputusan terminal.');
+        } catch (ValidationException) {
+            $this->assertSame(
+                CashSessionStatus::Approved,
+                $cashSession->refresh()->status
+            );
+        }
     }
 
     public function test_cash_cannot_be_opened_twice_for_same_shift_session(): void

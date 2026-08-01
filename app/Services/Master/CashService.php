@@ -81,28 +81,31 @@ class CashService
      */
     public function close(CashSession $cashSession, array $data, User $actor): CashSession
     {
-        $actor->authorizeBranch($cashSession->branch_id);
+        return DB::transaction(function () use ($cashSession, $data, $actor): CashSession {
+            $cashSession = CashSession::query()->lockForUpdate()->findOrFail($cashSession->id);
+            $actor->authorizeBranch($cashSession->branch_id);
 
-        if (! $cashSession->isOpen()) {
-            throw ValidationException::withMessages([
-                'actual_cash' => 'Kas hanya bisa ditutup dari status aktif.',
-            ]);
-        }
+            if (! $cashSession->isOpen()) {
+                throw ValidationException::withMessages([
+                    'actual_cash' => 'Kas hanya bisa ditutup dari status aktif.',
+                ]);
+            }
 
-        $expectedCash = (float) $data['expected_cash'];
-        $actualCash = (float) $data['actual_cash'];
+            $expectedCash = (float) $data['expected_cash'];
+            $actualCash = (float) $data['actual_cash'];
 
-        $cashSession->fill([
-            'closed_by' => $actor->id,
-            'expected_cash' => $expectedCash,
-            'actual_cash' => $actualCash,
-            'variance' => $actualCash - $expectedCash,
-            'status' => CashSessionStatus::PendingApproval,
-            'closed_at' => now(),
-            'closing_notes' => $data['closing_notes'] ?? null,
-        ])->save();
+            $cashSession->fill([
+                'closed_by' => $actor->id,
+                'expected_cash' => $expectedCash,
+                'actual_cash' => $actualCash,
+                'variance' => $actualCash - $expectedCash,
+                'status' => CashSessionStatus::PendingApproval,
+                'closed_at' => now(),
+                'closing_notes' => $data['closing_notes'] ?? null,
+            ])->save();
 
-        return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+            return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+        });
     }
 
     /**
@@ -110,18 +113,21 @@ class CashService
      */
     public function approve(CashSession $cashSession, array $data, User $actor): CashSession
     {
-        $actor->authorizeBranch($cashSession->branch_id);
-        $this->ensurePendingApproval($cashSession);
+        return DB::transaction(function () use ($cashSession, $data, $actor): CashSession {
+            $cashSession = CashSession::query()->lockForUpdate()->findOrFail($cashSession->id);
+            $actor->authorizeBranch($cashSession->branch_id);
+            $this->ensurePendingApproval($cashSession);
 
-        $cashSession->fill([
-            'approved_by' => $actor->id,
-            'status' => CashSessionStatus::Approved,
-            'approved_at' => now(),
-            'rejected_at' => null,
-            'approval_notes' => $data['approval_notes'] ?? null,
-        ])->save();
+            $cashSession->fill([
+                'approved_by' => $actor->id,
+                'status' => CashSessionStatus::Approved,
+                'approved_at' => now(),
+                'rejected_at' => null,
+                'approval_notes' => $data['approval_notes'] ?? null,
+            ])->save();
 
-        return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+            return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+        });
     }
 
     /**
@@ -129,18 +135,21 @@ class CashService
      */
     public function reject(CashSession $cashSession, array $data, User $actor): CashSession
     {
-        $actor->authorizeBranch($cashSession->branch_id);
-        $this->ensurePendingApproval($cashSession);
+        return DB::transaction(function () use ($cashSession, $data, $actor): CashSession {
+            $cashSession = CashSession::query()->lockForUpdate()->findOrFail($cashSession->id);
+            $actor->authorizeBranch($cashSession->branch_id);
+            $this->ensurePendingApproval($cashSession);
 
-        $cashSession->fill([
-            'approved_by' => $actor->id,
-            'status' => CashSessionStatus::Rejected,
-            'approved_at' => null,
-            'rejected_at' => now(),
-            'approval_notes' => $data['approval_notes'] ?? null,
-        ])->save();
+            $cashSession->fill([
+                'approved_by' => $actor->id,
+                'status' => CashSessionStatus::Rejected,
+                'approved_at' => null,
+                'rejected_at' => now(),
+                'approval_notes' => $data['approval_notes'] ?? null,
+            ])->save();
 
-        return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+            return $cashSession->load(['branch', 'shiftSession.shift', 'shiftSession.user', 'opener', 'closer', 'approver']);
+        });
     }
 
     private function ensurePendingApproval(CashSession $cashSession): void

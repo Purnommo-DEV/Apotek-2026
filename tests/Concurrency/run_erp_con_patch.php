@@ -2,15 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Enums\CashSessionStatus;
 use App\Enums\PurchaseRequestPriority;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\ReturnOrderType;
 use App\Enums\SalePaymentMethod;
 use App\Enums\SaleStatus;
+use App\Enums\ShiftSessionStatus;
 use App\Enums\StockMovementType;
 use App\Enums\TaxClass;
 use App\Models\ApprovalRequest;
 use App\Models\Branch;
+use App\Models\CashSession;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLedger;
 use App\Models\DatabaseBackup;
@@ -23,12 +26,16 @@ use App\Models\ReturnOrder;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\Shift;
+use App\Models\ShiftSession;
+use App\Models\StockOpname;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Master\CreditNoteService;
 use App\Services\Master\PurchaseRequestService;
 use App\Services\Master\PurchaseService;
+use App\Services\Master\ReturnOrderService;
 use App\Services\System\DatabaseBackupService;
 use Database\Seeders\BusinessAdjustmentSeeder;
 use Database\Seeders\PermissionSeeder;
@@ -328,6 +335,15 @@ try {
         $report['failures'][] = 'Document sequence 1000 contains duplicate numbers.';
     }
 
+    $phase = executePhase('Document sequence 2000', $workerPath, $databaseName, $actor, 'sequence', 20, 100, [
+        'type' => 'stress-sequence-2000',
+        'date' => now()->toDateString(),
+    ]);
+    requirePhase($report, $phase, 2000, 2000);
+    if ($phase['unique_numbers'] !== 2000) {
+        $report['failures'][] = 'Document sequence 2000 contains duplicate numbers.';
+    }
+
     $phase = executePhase('Document sequence burst 20', $workerPath, $databaseName, $actor, 'sequence', 20, 1, [
         'type' => 'stress-sequence-burst-20',
         'date' => now()->toDateString(),
@@ -458,6 +474,49 @@ try {
         'approval_request_id' => $approval->id,
     ]);
     requirePhase($report, $phase, 4, 1, 3);
+
+    $shift = Shift::factory()->create([
+        'code' => 'CHAOS-CASH',
+        'name' => 'Chaos Cash Shift',
+    ]);
+    $shiftSession = ShiftSession::factory()->create([
+        'branch_id' => $branch->id,
+        'shift_id' => $shift->id,
+        'user_id' => $actor->id,
+        'shift_date' => now()->toDateString(),
+        'status' => ShiftSessionStatus::Closed,
+    ]);
+    $cashSession = CashSession::factory()->create([
+        'branch_id' => $branch->id,
+        'shift_session_id' => $shiftSession->id,
+        'opened_by' => $actor->id,
+        'closed_by' => $actor->id,
+        'cash_date' => now()->toDateString(),
+        'opening_cash' => 500000,
+        'expected_cash' => 750000,
+        'actual_cash' => 750000,
+        'variance' => 0,
+        'status' => CashSessionStatus::PendingApproval,
+        'opened_at' => now()->subHour(),
+        'closed_at' => now(),
+    ]);
+    $phase = executePhase('Cash approve/reject exact once', $workerPath, $databaseName, $actor, 'paired', 2, 1, [
+        'operations' => [
+            [
+                'scenario' => 'cash_approve',
+                'payload' => ['cash_session_id' => $cashSession->id],
+            ],
+            [
+                'scenario' => 'cash_reject',
+                'payload' => ['cash_session_id' => $cashSession->id],
+            ],
+        ],
+    ]);
+    requirePhase($report, $phase, 2, 1, 1);
+    $cashSession->refresh();
+    if (! in_array($cashSession->status, [CashSessionStatus::Approved, CashSessionStatus::Rejected], true)) {
+        $report['failures'][] = 'Cash approval race did not finish in exactly one terminal status.';
+    }
 
     $prForUpdate = app(PurchaseRequestService::class)->create([
         'idempotency_key' => 'pr-update-fixture',
@@ -780,13 +839,13 @@ try {
         ],
     ]);
     requirePhase($report, $phase, 2, 2);
-    $pairedOpname = \App\Models\StockOpname::query()->where('notes', 'Hitung fisik bersamaan dengan transaksi kasir.')->firstOrFail();
+    $pairedOpname = StockOpname::query()->where('notes', 'Hitung fisik bersamaan dengan transaksi kasir.')->firstOrFail();
     if ((float) $opnameStock->refresh()->quantity !== 9.0
         || Sale::query()->where('sale_number', 'PAIR-SALE-OPNAME-001')->count() !== 1) {
         $report['failures'][] = 'Paired sales and stock opname produced a stock mismatch.';
     }
     $pendingOpnameApproval = ApprovalRequest::query()
-        ->where('approvable_type', \App\Models\StockOpname::class)
+        ->where('approvable_type', StockOpname::class)
         ->where('approvable_id', $pairedOpname->id)
         ->where('status', 'pending')
         ->first();
@@ -884,7 +943,7 @@ try {
     ), $actor);
     $creditSourceReceipt = $creditSourcePurchase->goodsReceipts()->latest('id')->firstOrFail();
     $creditSourceReceiptItem = $creditSourceReceipt->items()->firstOrFail();
-    $creditSourceReturn = app(\App\Services\Master\ReturnOrderService::class)->create([
+    $creditSourceReturn = app(ReturnOrderService::class)->create([
         'idempotency_key' => 'paired-credit-source-return',
         'return_number' => null,
         'type' => ReturnOrderType::Purchase->value,
