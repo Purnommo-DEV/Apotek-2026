@@ -48,6 +48,8 @@ class SupplierDebtTest extends TestCase
 
     public function test_supplier_debt_can_be_created_updated_paid_and_preserves_settlement_history(): void
     {
+        $this->travelTo('2026-07-19 12:00:00');
+
         $actor = $this->superAdmin();
         $branch = Branch::factory()->create();
         $supplier = Supplier::factory()->create();

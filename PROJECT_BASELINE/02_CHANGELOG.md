@@ -2,6 +2,218 @@
 
 All notable official changes to this project are documented here. Do not delete historical entries.
 
+## [v2.3 / ERP-V23-004 Procurement Letter Type] - 2026-08-05
+
+### Implemented
+
+- Added the versioned `ProcurementLetterType` enum and additive nullable
+  `purchase_orders.procurement_letter_type` column with historical backfill.
+- Made the Purchase Order field the only template-resolution input for Regular,
+  Precursor, Alkes, and BMHP operational letters.
+- Preserved existing `procurement_letter_id` behavior for document numbering.
+- Added required form selection, submit/approve/print guardrails, nonblocking
+  product-composition warning, colored list badge, and detail visibility.
+
+### Verified
+
+- Purchase regression: 28 tests and 291 assertions PASS.
+- Full PHP 8.3 regression: 640 tests and 5,457 assertions PASS.
+- Desktop and mobile browser QA passed with zero console errors or warnings;
+  QA also corrected stale regulatory wording on the operational print panel.
+- Blade cache, PHP/JavaScript syntax, and Vite 88-module production build: PASS.
+- Additive migration ran successfully; 505 historical Purchase Orders were
+  backfilled and no `procurement_letter_type` remains empty.
+- Explicit Purchase Order selection wins over Procurement Letter category and
+  mixed Product Type composition.
+- Regulatory Rule/Assignment queries and package/instance mutations: ZERO.
+- Approval transition, financial, inventory, route, and API URL changes: NONE.
+
+### Decision
+
+- Procurement Letter Type: IMPLEMENTED.
+- Purchase Order Document Resolution: VERIFIED.
+- Operational Document Architecture and Enterprise Document Platform: VERIFIED.
+- ERP v2.3 Procurement Letter Type: COMPLETE.
+
+## [v2.3 / ERP-V23-003 Document Routing Refactor] - 2026-08-05
+
+### Implemented
+
+- Reclassified the four Atlas Farma Purchase Order letters as internal
+  operational documents based on the Product Owner decision.
+- Routed Purchase Order prepare/generate directly through an operational
+  snapshot adapter and the existing Document Platform Template Resolver.
+- Added deterministic routing for Regular, Precursor/Obat Tertentu, Alkes,
+  BMHP, and combined Alkes-BMHP Purchase Orders.
+- Removed frontend coupling to Regulatory blocker wording while preserving
+  existing route, response, permission, template, renderer, and audit contracts.
+
+### Verified
+
+- Four-template PDF, XLSX, and Print Friendly output with zero Regulatory Rules
+  and zero Product Assignments: 2 tests and 126 assertions PASS.
+- Document Platform, Purchase, Regulatory, operational routing, renderer, and
+  architecture regression: 88 tests and 832 assertions PASS.
+- PHP 8.3 full regression with a temporary clock pin limited to three known
+  July 2026 calendar-sensitive methods: 638 tests and 5,421 assertions PASS.
+  Temporary clock lines were removed before closing the change set.
+- PHP lint, JavaScript syntax, Blade cache, Vite 88-module production build,
+  and `git diff --check`: PASS.
+- Regulatory rules, assignments, product profiles, packages, and instances are
+  not queried by the Purchase Order operational route.
+- Regulatory package/instance mutation, business rule, workflow, database,
+  migration, API, financial, and inventory impact: NONE.
+
+### Decision
+
+- Operational Document Routing: VERIFIED.
+- Regulatory Platform: PRESERVED.
+- Purchase Order Printing: VERIFIED.
+- ERP v2.3 Document Routing: COMPLETE.
+
+## [v2.3 / ERP-V23-002 Regulatory Master Onboarding] - 2026-08-05
+
+### Implemented
+
+- Added permission-gated Master Data > Regulatory Assignment using the
+  existing RegulatoryAssignment entity and RegulatoryMasterService.
+- Added product readiness, search/filter, versioned Draft creation, evidence
+  capture, review, human activation, immutable active history, and reasoned
+  suspension without adding a schema or engine.
+- Aligned assignment readiness and default effective date with the existing
+  operational timezone, including an Indonesian day-boundary regression.
+- Translated Active Set and product-assignment reason codes into actionable
+  Indonesian Purchase Order messages while retaining technical log evidence.
+
+### Verified
+
+- Assignment UI permission, empty Active Set, direct-activation rejection,
+  Draft -> Under Review -> Active lifecycle, verification metadata, and
+  Purchase Order document unblocking: PASS.
+- Regulatory focused regression: 14 tests and 141 assertions PASS.
+- PHP 8.3 full regression with a temporary clock pin limited to three known
+  legacy calendar-sensitive methods: 636 tests and 5,287 assertions PASS.
+  Temporary clock lines were removed before closing the change set.
+- Desktop 1440 x 900 and mobile 390 x 844 browser QA, JavaScript syntax,
+  Vite 88-module production build, PHP lint, and formatting: PASS.
+
+### Decision
+
+- Enterprise Regulatory Master Onboarding: IMPLEMENTED.
+- Regulatory Assignment Management and Regulatory UX: VERIFIED.
+- Regulatory Resolver, Rules, Engine, Document Platform, Policy Engine,
+  workflow, business rule, database schema, migration, existing API,
+  financial recording, and inventory recording impact: NONE.
+- Local live legal onboarding remains HOLD because its 22 products and 505
+  Purchase Orders still have no verified Regulatory Master or Assignment data.
+
+## [v2.3 / ERP-V23-001A Official Template Refinement] - 2026-08-01
+
+### Refined
+
+- Regular, Alkes, dan BMHP sekarang memakai hanya formulir pertama dari master
+  Excel dua-up: satu PDF, satu halaman, satu surat pesanan resmi.
+- Prekursor tetap memakai satu formulir master dan seluruh empat tipe template
+  menggunakan layout immutable `atlas-farma-official-v1.1`.
+- Signature APJ PNG transparan diambil dari `DocumentSignature` dan public
+  storage existing, diikat ke canonical snapshot melalui hash dan effective
+  date, lalu dipakai bersama oleh XLSX, PDF, dan Print Friendly.
+- Signature invalid atau tidak tersedia tetap menghasilkan area signature
+  kosong, tanpa gambar dummy atau perubahan workflow.
+
+### Verified
+
+- Four-type artifact matrix: 4 PDF satu halaman, 4 XLSX satu sheet, content
+  hash parity PASS, dan signature evidence PASS.
+- Browser Document Platform preview dan Cetak Browser: PASS; browser log
+  error/warning: 0.
+- Focused regression: 83 test, 667 assertion PASS.
+- PHP 8.3 full regression dengan clock legacy selektif: 633 test, 5.256
+  assertion PASS. Clock pin sementara dihapus sebelum change set ditutup.
+- PHP lint, Blade cache, Vite production build, dan `git diff --check`: PASS.
+
+### Decision
+
+- Enterprise Regulatory Document Templates: IMPLEMENTED.
+- Official Template Compliance: VERIFIED.
+- Visual Compliance, Print Compliance, dan PDF Compliance: PASS.
+- Business rule, workflow, database, migration, API, route, dan Regulatory
+  Engine impact: NONE.
+
+## [v2.3 / ERP-V23-001A Official Document Platform UI Integration] - 2026-08-01
+
+### Integrated
+
+- Added a permission-gated `Cetak Surat Pesanan` entry point to Purchase Order
+  detail and list actions.
+- Reused the existing Regulatory Resolver and Document Platform endpoints to
+  render every automatically resolved package document in one modal.
+- Added Preview Surat, Download PDF, Download Excel, and authenticated Browser
+  Print actions without adding a route, API contract, engine, or workflow.
+
+### Remediated
+
+- Aligned Purchase Order UI adapter requests with the canonical snapshot
+  provider intent.
+- Preserved immutable document replay across repeated preview and generation
+  by reusing the stored canonical snapshot only for an identical source type,
+  source ID, and source version; changed sources remain fail-closed.
+
+### Verified
+
+- End-to-end lifecycle from Purchase Order through issue, official numbering,
+  PDF, XLSX, and Print: 1 test and 52 assertions PASS.
+- Purchase, Regulatory, Document Platform, architecture, and renderer focused
+  regression: 81 tests and 654 assertions PASS.
+- PHP 8.3 full regression with only three legacy calendar-sensitive methods
+  pinned to the repository's July 2026 baseline: 631 tests and 5,243
+  assertions PASS. The temporary clock hook is not part of this change set.
+- Browser visual QA, one-page PDF render, OpenXML workbook, automatic mixed-PO
+  split, permission gates, and no Purchase/Inventory/Financial mutation PASS.
+
+### Decision
+
+- Document Platform UI and Purchase Order Integration: VERIFIED.
+- End-to-End Official Regulatory Printing: READY.
+- Database, migration, route, API, workflow, business rule, financial,
+  inventory, and Regulatory Engine impact: NONE.
+
+## [v2.3 / ERP-V23-001 Official Regulatory Document Templates] - 2026-08-01
+
+### Implemented
+
+- Replicated the two official Apotek Atlas Farma Excel masters for Regular Drug,
+  Medical Device, BMHP, and Precursor order documents.
+- Added immutable effective-dated template version `2.3.0` while preserving
+  historical template versions and existing automatic resolution.
+- Reused the canonical projection, PhpSpreadsheet XLSX/PDF adapters, TCPDF,
+  Print Friendly renderer, numbering, registry, storage, and audit lifecycle.
+
+### Remediated
+
+- Closed PDF overflow and blank-page defects caused by Excel cell overflow,
+  vertical merged headers, and TCPDF line-height behavior.
+- Added exact page-count, layout, mapping, pagination, registry, and
+  compatibility regression coverage.
+
+### Verified
+
+- Document Platform, Regulatory, Registry, and Import/Export focused
+  regression: 80 tests and 528 assertions PASS.
+- PHP 8.3 full regression with only three legacy calendar-sensitive methods
+  pinned to the repository's July 2026 baseline: 630 tests and 5,182
+  assertions PASS. The temporary clock hook is not part of this change set.
+- Blade compile, PHP formatting, and the 88-module Vite production build PASS.
+- Visual evidence confirms one-page Folio Regular and one-page Letter
+  Precursor output without a blank trailing page.
+
+### Decision
+
+- Enterprise Regulatory Document Templates: IMPLEMENTED.
+- Official Template, Visual, Print, and PDF Compliance: PASS.
+- Workflow, business rule, database, API, route, controller, and Regulatory
+  Engine impact: NONE.
+
 ## [v2.2 / ERP-V22-009 Exploratory Chaos Simulation] - 2026-07-29
 
 ### Validated

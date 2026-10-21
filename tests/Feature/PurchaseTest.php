@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\FinancialRecordType;
+use App\Enums\ProcurementLetterType;
 use App\Enums\ProductType;
 use App\Enums\PurchaseRequestPriority;
 use App\Enums\PurchaseRequestStatus;
@@ -64,7 +65,30 @@ class PurchaseTest extends TestCase
         $this->actingAs($user)
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->get(route('purchases.index'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Cetak Surat Pesanan')
+            ->assertSee('data-purchase-document-modal', false)
+            ->assertSee('documentPlatformPrepareUrl', false)
+            ->assertSee('canPrepareOperationalDocument', false)
+            ->assertSee('Jenis Surat Pesanan')
+            ->assertSee('Menentukan template Surat Pesanan yang akan digunakan saat proses cetak.')
+            ->assertSee('Surat Pesanan Operasional')
+            ->assertSee('Jenis surat mengikuti pilihan pada Purchase Order dan langsung menentukan template dokumen operasional.')
+            ->assertSee('overflow-x-hidden overflow-y-auto', false)
+            ->assertSee('lg:overflow-hidden', false);
+
+        $purchaseScript = file_get_contents(public_path('js/modules/purchase.js'));
+        $this->assertIsString($purchaseScript);
+        $this->assertStringContainsString('Download PDF', $purchaseScript);
+        $this->assertStringContainsString('Download Excel', $purchaseScript);
+        $this->assertStringContainsString('Cetak Browser', $purchaseScript);
+        $this->assertStringContainsString('documentPlatformPrepareUrl', $purchaseScript);
+        $this->assertStringContainsString('data-purchase-source-number=', $purchaseScript);
+        $this->assertStringContainsString(".data('purchase-source-number')", $purchaseScript);
+        $this->assertStringNotContainsString("data-purchase-document-number=\"' + escapeHtml(row.purchase_number", $purchaseScript);
+        $this->assertStringContainsString("function resetForm() {\n        setLoading(\$form, false);", $purchaseScript);
+        $this->assertStringContainsString("\$button.attr('data-original-text', originalText);", $purchaseScript);
+        $this->assertStringContainsString('$button.text(originalText);', $purchaseScript);
     }
 
     public function test_approved_purchase_request_can_be_converted_to_purchase_order_additively(): void
@@ -759,6 +783,61 @@ class PurchaseTest extends TestCase
             ->count());
     }
 
+    public function test_procurement_letter_type_is_required_for_workflow_and_mismatch_is_warning_only(): void
+    {
+        $actor = $this->superAdmin();
+        $references = $this->references();
+
+        $draftWithoutType = PurchaseOrder::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'supplier_id' => $references['supplier']->id,
+            'procurement_letter_type' => null,
+            'status' => PurchaseStatus::Draft,
+        ]);
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.submit', $draftWithoutType))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('procurement_letter_type')
+            ->assertJsonPath('errors.procurement_letter_type.0', 'Silakan pilih Jenis Surat Pesanan terlebih dahulu.');
+
+        $submittedWithoutType = PurchaseOrder::factory()->create([
+            'branch_id' => $references['branch']->id,
+            'supplier_id' => $references['supplier']->id,
+            'procurement_letter_type' => null,
+            'status' => PurchaseStatus::Submitted,
+        ]);
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.approve', $submittedWithoutType))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('procurement_letter_type');
+
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.store'), $this->purchasePayload($references, [
+                'purchase_number' => 'PO-LETTER-WARNING',
+                'procurement_letter_type' => ProcurementLetterType::MedicalDevice->value,
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.procurement_letter_type', ProcurementLetterType::MedicalDevice->value)
+            ->assertJsonPath(
+                'data.procurement_letter_type_warning',
+                'Produk pada Purchase Order didominasi kategori Obat. Pastikan Jenis Surat Pesanan yang dipilih sudah benar.'
+            );
+
+        $warningPurchase = PurchaseOrder::query()->where('purchase_number', 'PO-LETTER-WARNING')->firstOrFail();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.submit', $warningPurchase))
+            ->assertOk();
+        $this->actingAs($actor)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('purchases.approve', $warningPurchase))
+            ->assertOk()
+            ->assertJsonPath('data.status', PurchaseStatus::Approved->value);
+    }
+
     public function test_supervisor_can_approve_submitted_purchase_without_edit_permission(): void
     {
         $this->seed([PermissionSeeder::class, RoleSeeder::class, BusinessAdjustmentSeeder::class]);
@@ -1235,7 +1314,10 @@ class PurchaseTest extends TestCase
             ->withSession(['auth_last_activity' => now()->timestamp])
             ->getJson(route('purchases.datatable', ['draw' => 1, 'start' => 0, 'length' => 10]))
             ->assertOk()
-            ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+            ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data'])
+            ->assertJsonPath('data.0.procurement_letter_type', ProcurementLetterType::Regular->value)
+            ->assertJsonPath('data.0.procurement_letter_type_label', 'REGULER')
+            ->assertJsonPath('data.0.procurement_letter_type_tone', 'blue');
     }
 
     private function superAdmin(): User
@@ -1274,6 +1356,7 @@ class PurchaseTest extends TestCase
         return array_replace([
             'branch_id' => $references['branch']->id,
             'supplier_id' => $references['supplier']->id,
+            'procurement_letter_type' => ProcurementLetterType::Regular->value,
             'purchase_number' => 'PO-000001',
             'purchase_date' => '2026-06-29',
             'notes' => 'Draft pembelian.',

@@ -45,9 +45,18 @@ final readonly class SpreadsheetPdfDocumentRenderer implements DocumentRendererP
                 $footerLabel,
                 $projection->label('page', 'Halaman'),
                 $projection->label('of', 'dari')
+            )->configureCellHeightRatio(
+                (float) ($template->layoutProfile['pdf_cell_height_ratio'] ?? 1.25)
             );
-            $writer->setSheetIndex(0);
-            $writer->setFont('dejavusans');
+            if (($template->layoutProfile['page_numbering'] ?? true) === false) {
+                $writer->disableFooter();
+            }
+            if (($template->layoutProfile['multi_sheet_pdf'] ?? false) === true) {
+                $writer->writeAllSheets();
+            } else {
+                $writer->setSheetIndex(0);
+            }
+            $writer->setFont((string) ($template->layoutProfile['pdf_font'] ?? 'dejavusans'));
             $writer->setPreCalculateFormulas(false);
             $writer->save($target);
             $contents = file_get_contents($target);

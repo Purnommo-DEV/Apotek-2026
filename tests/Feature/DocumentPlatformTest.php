@@ -6,13 +6,16 @@ use App\Enums\BranchStatus;
 use App\Enums\DocumentPlatformStatus;
 use App\Models\Branch;
 use App\Models\DocumentPlatformArtifact;
+use App\Models\DocumentPlatformActivity;
 use App\Models\DocumentPlatformBatch;
 use App\Models\DocumentPlatformDocument;
 use App\Models\DocumentPlatformTemplate;
 use App\Models\DocumentRegistry;
+use App\Models\DocumentRegistryActivity;
 use App\Models\DocumentRegistryArtifact;
 use App\Models\DocumentRegistryEvidence;
 use App\Models\DocumentType;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DocumentPlatform\Application\DocumentPlatformBatchService;
@@ -20,6 +23,7 @@ use App\Services\DocumentPlatform\Application\DocumentPlatformService;
 use App\Services\DocumentPlatform\Core\CanonicalDocumentProjectionBuilder;
 use App\Services\DocumentPlatform\Exceptions\DocumentPlatformException;
 use App\Services\DocumentPlatform\Ports\DocumentTemplateResolverPort;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DocumentPlatformSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RegulatoryMasterSeeder;
@@ -47,9 +51,9 @@ class DocumentPlatformTest extends TestCase
 
     public function test_template_registry_is_complete_idempotent_and_immutable(): void
     {
-        $this->assertSame(32, DocumentPlatformTemplate::query()->count());
+        $this->assertSame(40, DocumentPlatformTemplate::query()->count());
         $this->seed(DocumentPlatformSeeder::class);
-        $this->assertSame(32, DocumentPlatformTemplate::query()->count());
+        $this->assertSame(40, DocumentPlatformTemplate::query()->count());
         $this->assertSame(
             ['pdf', 'xlsx', 'print_html'],
             DocumentPlatformTemplate::query()
@@ -113,6 +117,29 @@ class DocumentPlatformTest extends TestCase
         } catch (DocumentPlatformException $exception) {
             $this->assertSame('DOC.TEMPLATE.NOT_FOUND', $exception->reasonCode);
         }
+    }
+
+    public function test_official_atlas_farma_template_is_effective_dated_and_resolved_automatically(): void
+    {
+        $documentType = DocumentType::query()->where('code', 'REGULAR_DRUG_ORDER')->firstOrFail();
+        $historical = $this->canonicalDocumentSnapshot(
+            documentTypeId: (int) $documentType->id
+        );
+        $current = $this->canonicalDocumentSnapshot(
+            documentTypeId: (int) $documentType->id,
+            documentUid: 'RDOC-OFFICIAL-EFFECTIVE',
+            capturedAt: CarbonImmutable::parse('2026-08-01 09:15:00')
+        );
+        $resolver = app(DocumentTemplateResolverPort::class);
+
+        $historicalProfile = $resolver->resolve($historical, $historical->documents[0], 'pdf');
+        $currentProfile = $resolver->resolve($current, $current->documents[0], 'pdf');
+
+        $this->assertSame('1.1', $historicalProfile->templateVersion);
+        $this->assertSame('2.3.1', $currentProfile->templateVersion);
+        $this->assertSame('atlas-farma-official-v1.1', $currentProfile->layoutVersion);
+        $this->assertSame('regular', $currentProfile->layoutProfile['variant']);
+        $this->assertSame('Folio', $currentProfile->paperSize);
     }
 
     public function test_document_lifecycle_preserves_preview_parity_and_publishes_registry(): void
@@ -241,14 +268,24 @@ class DocumentPlatformTest extends TestCase
             'pdf',
             $this->documentOperationContext($issuer->id, 'download')
         );
-        $platform->recordPrint(
+        $platform->recordPrintRequest(
             $archived,
             $this->documentOperationContext($issuer->id, 'print')
+        );
+        $platform->recordPrintRequest(
+            $archived,
+            $this->documentOperationContext($issuer->id, 'reprint'),
+            1,
+            true
         );
 
         $this->assertSame(DocumentPlatformStatus::Archived, $archived->status);
         $this->assertStringStartsWith('%PDF-', $download['contents']);
-        $this->assertDatabaseHas('document_registry_activities', ['action' => 'printed']);
+        $this->assertDatabaseHas('document_registry_activities', ['action' => 'print_requested']);
+        $this->assertDatabaseHas('document_registry_activities', ['action' => 'reprint_requested']);
+        $this->assertDatabaseMissing('document_registry_activities', ['action' => 'printed']);
+        $this->assertDatabaseMissing('document_registry_activities', ['action' => 'reprinted']);
+        $this->assertSame(0, $archived->registry()->firstOrFail()->print_count);
     }
 
     public function test_self_approval_is_rejected(): void
@@ -668,6 +705,191 @@ class DocumentPlatformTest extends TestCase
         $this->postJson(route('document-platform.review', $documents[0]))
             ->assertConflict()
             ->assertJsonPath('reason_code', 'DOC.LIFECYCLE.REVIEW_INVALID');
+    }
+
+    public function test_preview_permission_is_independent_from_download_permission(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $branch = Branch::factory()->create(['name' => 'Cabang Preview Contract']);
+        $actor = User::factory()->create();
+        $type = DocumentType::query()->where('code', 'REGULAR_DRUG_ORDER')->firstOrFail();
+        $platform = app(DocumentPlatformService::class);
+        $document = $platform->prepare(
+            $this->canonicalDocumentSnapshot(
+                documentTypeId: (int) $type->id,
+                documentUid: 'RDOC-PREVIEW-PERMISSION',
+                branchId: (int) $branch->id
+            ),
+            'RDOC-PREVIEW-PERMISSION',
+            $this->documentOperationContext($actor->id, 'preview-permission-prepare')
+        );
+        $platform->preview(
+            $document,
+            $this->documentOperationContext($actor->id, 'preview-permission-render', 'preview'),
+            ['print_html']
+        );
+
+        $resolveOnly = $this->userWithDocumentPermissions($branch, ['regulatory.resolve']);
+        $this->actingAs($resolveOnly)->withSession(['auth_last_activity' => now()->timestamp]);
+        $this->get(route('document-platform.preview', $document).'?format=print_html', [
+            'Accept' => 'text/html',
+        ])->assertOk()
+            ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
+            ->assertHeader('Content-Disposition', 'inline')
+            ->assertSee('Paracetamol 500 mg Tablet', false);
+        $this->get(route('document-platform.download', [$document, 'print_html']))
+            ->assertForbidden();
+
+        $downloadOnly = $this->userWithDocumentPermissions($branch, ['regulatory.download']);
+        $this->actingAs($downloadOnly)->withSession(['auth_last_activity' => now()->timestamp]);
+        $this->get(route('document-platform.preview', $document).'?format=print_html', [
+            'Accept' => 'text/html',
+        ])->assertForbidden();
+
+        $resolveAndDownload = $this->userWithDocumentPermissions($branch, [
+            'regulatory.resolve',
+            'regulatory.download',
+        ]);
+        $this->actingAs($resolveAndDownload)->withSession(['auth_last_activity' => now()->timestamp]);
+        $this->get(route('document-platform.preview', $document).'?format=print_html', [
+            'Accept' => 'text/html',
+        ])->assertOk()
+            ->assertHeader('Content-Disposition', 'inline');
+        $this->get(route('document-platform.download', [$document, 'print_html']))
+            ->assertOk()
+            ->assertHeader('Content-Disposition');
+    }
+
+    public function test_print_endpoint_records_requests_without_claiming_physical_print_success(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $branch = Branch::factory()->create(['name' => 'Cabang Print Request']);
+        $actor = User::factory()->create();
+        $type = DocumentType::query()->where('code', 'REGULAR_DRUG_ORDER')->firstOrFail();
+        $platform = app(DocumentPlatformService::class);
+        $document = $platform->prepare(
+            $this->canonicalDocumentSnapshot(
+                documentTypeId: (int) $type->id,
+                documentUid: 'RDOC-PRINT-REQUEST',
+                branchId: (int) $branch->id
+            ),
+            'RDOC-PRINT-REQUEST',
+            $this->documentOperationContext($actor->id, 'print-request-prepare')
+        );
+        $platform->preview(
+            $document,
+            $this->documentOperationContext($actor->id, 'print-request-render', 'preview'),
+            ['print_html']
+        );
+        $printer = $this->userWithDocumentPermissions($branch, [
+            'regulatory.resolve',
+            'regulatory.print',
+            'regulatory.reprint',
+        ]);
+        $this->actingAs($printer)->withSession(['auth_last_activity' => now()->timestamp]);
+
+        $this->get(route('document-platform.print', $document))->assertOk();
+        $this->get(route('document-platform.print', $document).'?reprint=1')->assertOk();
+
+        $activities = DocumentPlatformActivity::query()
+            ->where('document_platform_document_id', $document->id)
+            ->whereIn('action', [
+                'print_requested',
+                'reprint_requested',
+                'printed',
+                'reprinted',
+            ])
+            ->pluck('action')
+            ->all();
+        $this->assertSame(['print_requested', 'reprint_requested'], $activities);
+        $this->assertDatabaseMissing('document_platform_activities', ['action' => 'printed']);
+        $this->assertDatabaseMissing('document_platform_activities', ['action' => 'reprinted']);
+    }
+
+    public function test_document_platform_pagination_preserves_filters_and_applies_them_on_next_page(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $branch = Branch::factory()->create(['name' => 'Cabang Pagination']);
+        $otherBranch = Branch::factory()->create(['name' => 'Cabang Pagination Lain']);
+        $type = DocumentType::query()->where('code', 'REGULAR_DRUG_ORDER')->firstOrFail();
+        $actor = User::factory()->create();
+        $platform = app(DocumentPlatformService::class);
+
+        foreach ([1, 2, 3] as $index) {
+            $uid = 'RDOC-PAGINATION-'.$index;
+            $document = $platform->prepare(
+                $this->canonicalDocumentSnapshot(
+                    documentTypeId: (int) $type->id,
+                    documentUid: $uid,
+                    branchId: (int) $branch->id
+                ),
+                $uid,
+                $this->documentOperationContext($actor->id, 'pagination-prepare-'.$index)
+            );
+            $platform->preview(
+                $document,
+                $this->documentOperationContext($actor->id, 'pagination-preview-'.$index, 'preview'),
+                ['print_html']
+            );
+        }
+        $otherUid = 'RDOC-PAGINATION-OTHER';
+        $platform->prepare(
+            $this->canonicalDocumentSnapshot(
+                documentTypeId: (int) $type->id,
+                documentUid: $otherUid,
+                branchId: (int) $otherBranch->id
+            ),
+            $otherUid,
+            $this->documentOperationContext($actor->id, 'pagination-other')
+        );
+
+        $viewer = User::factory()->create();
+        $viewer->roles()->attach(Role::query()->where('name', 'super-admin')->firstOrFail());
+        $this->actingAs($viewer)->withSession(['auth_last_activity' => now()->timestamp]);
+        $query = [
+            'status' => 'previewed',
+            'document_type_code' => 'REGULAR_DRUG_ORDER',
+            'branch_id' => $branch->id,
+            'per_page' => 2,
+        ];
+        $firstPage = $this->getJson(route('document-platform.index', $query))
+            ->assertOk()
+            ->assertJsonCount(2, 'data.data')
+            ->assertJsonPath('data.per_page', 2);
+        $nextPageUrl = $firstPage->json('data.next_page_url');
+        $this->assertIsString($nextPageUrl);
+        parse_str((string) parse_url($nextPageUrl, PHP_URL_QUERY), $nextQuery);
+        $this->assertSame('previewed', $nextQuery['status'] ?? null);
+        $this->assertSame('REGULAR_DRUG_ORDER', $nextQuery['document_type_code'] ?? null);
+        $this->assertSame((string) $branch->id, $nextQuery['branch_id'] ?? null);
+        $this->assertSame('2', $nextQuery['per_page'] ?? null);
+        $this->assertSame('2', $nextQuery['page'] ?? null);
+
+        $secondPage = $this->getJson($nextPageUrl)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data');
+        $secondPage->assertJsonPath('data.data.0.status', 'previewed')
+            ->assertJsonPath('data.data.0.document_type_code', 'REGULAR_DRUG_ORDER')
+            ->assertJsonPath('data.data.0.branch_id', $branch->id);
+    }
+
+    private function userWithDocumentPermissions(Branch $branch, array $permissions): User
+    {
+        $role = Role::factory()->create([
+            'name' => 'document-contract-'.str()->lower(str()->random(10)),
+            'is_system' => false,
+        ]);
+        $role->permissions()->attach(
+            Permission::query()->whereIn('name', $permissions)->pluck('id')->all()
+        );
+        $user = User::factory()->create();
+        $user->roles()->attach($role);
+        $user->branches()->attach($branch->id, [
+            'is_primary' => true,
+            'status' => BranchStatus::Active->value,
+        ]);
+
+        return $user;
     }
 
     private function storageChecksum(string $path): string

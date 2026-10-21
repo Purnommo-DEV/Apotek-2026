@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ProcurementLetterType;
 use App\Enums\PurchaseStatus;
 use App\Models\Concerns\BelongsToAccessibleBranch;
 use Database\Factories\PurchaseOrderFactory;
@@ -21,6 +22,7 @@ class PurchaseOrder extends Model
         'branch_id',
         'supplier_id',
         'procurement_letter_id',
+        'procurement_letter_type',
         'created_by',
         'received_by',
         'purchase_number',
@@ -70,6 +72,7 @@ class PurchaseOrder extends Model
             'credit_note_usage' => 'array',
             'admin_fee' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
+            'procurement_letter_type' => ProcurementLetterType::class,
             'status' => PurchaseStatus::class,
         ];
     }

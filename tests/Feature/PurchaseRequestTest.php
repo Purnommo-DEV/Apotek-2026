@@ -82,6 +82,8 @@ class PurchaseRequestTest extends TestCase
 
     public function test_purchase_request_draft_is_additive_and_does_not_create_purchase_transaction(): void
     {
+        $this->travelTo('2026-07-19 12:00:00');
+
         Storage::fake('local');
         $actor = $this->superAdmin();
         $references = $this->references();

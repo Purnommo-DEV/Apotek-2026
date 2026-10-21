@@ -18,10 +18,33 @@ trait DocumentPlatformFixture
         string $documentUid = 'RDOC-TEST-001',
         ?int $branchId = null,
         string $locale = 'id-ID',
-        ?int $authorityUserId = null
+        ?int $authorityUserId = null,
+        ?CarbonImmutable $capturedAt = null,
+        bool $withDigitalSignature = true
     ): CanonicalRegulatorySnapshot {
-        $capturedAt = CarbonImmutable::parse('2026-07-25 09:15:00');
+        $capturedAt ??= CarbonImmutable::parse('2026-07-25 09:15:00');
         $categoryCode = $this->categoryCode($documentTypeCode);
+        $authority = [
+            'assignment_id' => 501,
+            'assignment_version' => '1.0',
+            'pharmacist_id' => 601,
+            'user_id' => $authorityUserId,
+            'name' => 'Apt. Siti Enterprise, S.Farm.',
+            'role' => 'APJ',
+            'authority_role' => 'APJ',
+            'license_number' => 'SIPA-TEST-001',
+            'str_number' => 'STRA-TEST-001',
+            'verified' => true,
+            'verified_at' => '2026-07-24T08:00:00+00:00',
+            'effective_from' => '2026-07-24',
+            'effective_until' => null,
+            'evidence_reference' => 'AUTHORITY-EVIDENCE-TEST-001',
+            'authority_hash' => hash('sha256', 'AUTHORITY-TEST-001'),
+        ];
+        if ($withDigitalSignature) {
+            $authority['digital_signature'] = $this->digitalSignatureFixture();
+        }
+
         $document = [
             'document_uid' => $documentUid,
             'document_type_id' => $documentTypeId,
@@ -41,6 +64,7 @@ trait DocumentPlatformFixture
                         'id' => 101,
                         'code' => 'MED-001',
                         'name' => 'Paracetamol 500 mg Tablet',
+                        'generic_name' => 'Paracetamol',
                     ],
                     'regulatory_category_code' => $categoryCode,
                     'regulatory_identity' => 'NIE-DBL1234567890A1',
@@ -56,6 +80,7 @@ trait DocumentPlatformFixture
                         'id' => 102,
                         'code' => 'MED-002',
                         'name' => 'Vitamin C 500 mg',
+                        'generic_name' => 'Ascorbic Acid',
                     ],
                     'regulatory_category_code' => $categoryCode,
                     'regulatory_identity' => 'NIE-SD987654321A1',
@@ -84,22 +109,7 @@ trait DocumentPlatformFixture
                 'legal_address' => 'Jl. Distributor No. 2, Jakarta',
                 'license_number' => 'PBF-TEST-001',
             ],
-            'authority' => [
-                'assignment_id' => 501,
-                'assignment_version' => '1.0',
-                'pharmacist_id' => 601,
-                'user_id' => $authorityUserId,
-                'name' => 'Apt. Siti Enterprise, S.Farm.',
-                'role' => 'APJ',
-                'authority_role' => 'APJ',
-                'license_number' => 'SIPA-TEST-001',
-                'verified' => true,
-                'verified_at' => '2026-07-24T08:00:00+00:00',
-                'effective_from' => '2026-07-24',
-                'effective_until' => null,
-                'evidence_reference' => 'AUTHORITY-EVIDENCE-TEST-001',
-                'authority_hash' => hash('sha256', 'AUTHORITY-TEST-001'),
-            ],
+            'authority' => $authority,
         ];
         $document['content_hash'] = RegulatoryPayloadHasher::hash($document);
 
@@ -152,6 +162,25 @@ trait DocumentPlatformFixture
         );
     }
 
+    /** @return array<string, mixed> */
+    private function digitalSignatureFixture(): array
+    {
+        $base64 = 'iVBORw0KGgoAAAANSUhEUgAAANwAAABGCAYAAACnp/qkAAAACXBIWXMAAA7EAAAOxAGVKw4bAAACxklEQVR4nO3dQXKjMBRFUTuVLbD/BbIIZ6QURWEbCen998U9s+5BQLZuJNRO+vl6vR4ANH6ibwC4E4IDhAgOECI4QIjgACGCA4QIDhAiOECI4AAhggOECA4QIjhAiOAAIYIDhAgOECI4QIjgAKHf6Bu4o2VZ/n/Mfl3XZ+S9QIsVTmwb29GfMTeCEyIupAxuhom73UrOMB6cky64MjmzTdKj5zaiu580wS3L8sr6/MMhCYoUwe3DyrQyfIst01hwnX1wn2Jzd3ZlI7r7sA1uv4Vc1/W5nZjuk5RtJI5YBnd2VXOPrsZMYynfLLOPY4Sn2/8t0LKFdFtNWu/HbRy1vgWWcUy92QR39VnNZbJevQ+XcdRoXcmyjK8ni+B6HYxET9Ze148ex1nvQmvZHjuPs6fwDy9nPoXcyhJJD2dCO/q7T/Hd5fULW+FGhRb1xvW+ruMErAntytfr8bVdhQQ3elVTT9ZR13OJrndoNdcYec0I8uBUW0jVZB15nejgFKHVXFd9HyPIgot4Vhs9YRVBREQXFVrNvexliU8SXOTByAzbPXXYe06TOftz3/BTyllOIWeVJbTizKmn85wbtsI5DXqGE8SRY9hzmqBnZdl6DgnOKbZihn+U7nFtp+ezUZzj6x6cY2xF9o9dXbn+HUJ7x+m5r1twzqFtZf9gce193Dm0I9GrX5dDkyyxtXKJrQahHYv+qNnlFS5jbFdWCYfxfbofQmuj2nY2B5cxtK2zEbnFVuzvi9D6Ono9w4LLHlvxLSbX2B4PfthTqbzWIcHNElvxLirn2IpR34UxTnNwM72xn7Zn7uOc8f2YWdMpJW+uD96LXCx+xYIDtmdQsPw1eRH2cREbRmCFA4RY4QAhggOECA4QIjhAiOAAIYIDhAgOECI4QIjgACGCA4QIDhAiOECI4AAhggOECA4QIjhAiOAAIYIDhP4AEVBXk+ec+acAAAAASUVORK5CYII=';
+        $contents = base64_decode($base64, true);
+
+        return [
+            'signature_id' => 701,
+            'mime_type' => 'image/png',
+            'content_hash' => hash('sha256', $contents === false ? '' : $contents),
+            'content_data_uri' => 'data:image/png;base64,'.$base64,
+            'width' => 220,
+            'height' => 70,
+            'valid_from' => '2026-07-24',
+            'valid_until' => null,
+            'source_updated_at' => '2026-07-24T08:00:00+00:00',
+        ];
+    }
+
     protected function documentTemplateProfile(
         int $id = 1,
         ?int $documentTypeId = null
@@ -179,6 +208,49 @@ trait DocumentPlatformFixture
             mapping: ['source' => 'canonical_regulatory_snapshot'],
             templateHash: hash('sha256', 'document-template-fixture-1.0'),
             metadata: ['locales' => ['id-ID']]
+        );
+    }
+
+    protected function atlasFarmaOfficialTemplateProfile(
+        string $documentTypeCode = 'REGULAR_DRUG_ORDER',
+        int $id = 230
+    ): DocumentTemplateProfile {
+        $precursor = $documentTypeCode === 'PRECURSOR_ORDER';
+
+        return new DocumentTemplateProfile(
+            id: $id,
+            documentTypeId: null,
+            templateCode: 'ERP.'.$documentTypeCode.'.DEFAULT',
+            templateName: 'Template Resmi Apotek Atlas Farma',
+            templateVersion: '2.3.1',
+            templateType: 'builtin',
+            active: true,
+            effectiveFrom: CarbonImmutable::parse('2026-08-01'),
+            effectiveUntil: null,
+            branchScope: null,
+            distributorScope: null,
+            regulatoryScope: null,
+            layoutVersion: 'atlas-farma-official-v1.1',
+            supportedFormats: ['pdf', 'xlsx', 'print_html'],
+            paperSize: $precursor ? 'Letter' : 'Folio',
+            orientation: $precursor ? 'landscape' : 'portrait',
+            layoutProfile: [
+                'profile' => 'atlas-farma-official-v1',
+                'variant' => $precursor ? 'precursor' : 'regular',
+                'two_copies_per_page' => false,
+                'single_official_document' => true,
+                'digital_apj_signature' => true,
+                'multi_sheet_pdf' => true,
+                'page_numbering' => false,
+                'qr_evidence' => false,
+                'pdf_font' => 'times',
+                'pdf_cell_height_ratio' => 0.8,
+            ],
+            existingTemplateKey: null,
+            existingTemplateId: null,
+            mapping: ['source' => 'canonical_regulatory_snapshot'],
+            templateHash: hash('sha256', 'atlas-farma-'.$documentTypeCode.'-2.3.1'),
+            metadata: ['locales' => ['id-ID'], 'priority' => 231]
         );
     }
 

@@ -48,7 +48,14 @@ final readonly class SpreadsheetDocumentRenderer implements DocumentRendererPort
                 );
             }
 
-            return $this->result($projection, $template, $context, $contents, $startedAt, 1);
+            return $this->result(
+                $projection,
+                $template,
+                $context,
+                $contents,
+                $startedAt,
+                $spreadsheet->getSheetCount()
+            );
         } finally {
             @unlink($target);
             $spreadsheet->disconnectWorksheets();

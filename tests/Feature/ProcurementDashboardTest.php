@@ -53,6 +53,8 @@ class ProcurementDashboardTest extends TestCase
 
     public function test_dashboard_exposes_readonly_executive_summary_for_complete_procurement_flow(): void
     {
+        $this->travelTo('2026-07-19 12:00:00');
+
         $actor = $this->superAdmin();
         $fixture = $this->procurementFixture($actor);
         $financialBefore = FinancialRecord::query()->count();

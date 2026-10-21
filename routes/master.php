@@ -32,6 +32,7 @@ use App\Http\Controllers\Master\ProcurementLetterController;
 use App\Http\Controllers\Master\PromotionController;
 use App\Http\Controllers\Master\PurchaseController;
 use App\Http\Controllers\Master\PurchaseRequestController;
+use App\Http\Controllers\Master\RegulatoryAssignmentController;
 use App\Http\Controllers\Master\ReportController;
 use App\Http\Controllers\Master\ReturnOrderController;
 use App\Http\Controllers\Master\ReturnReasonController;
@@ -83,6 +84,20 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed',
     Route::post('documents/{documentRegistry}/archive', [DocumentRegistryController::class, 'archive'])
         ->middleware('permission:documents.delete')
         ->name('documents.archive');
+
+    Route::prefix('regulatory-assignments')
+        ->name('regulatory-assignments.')
+        ->middleware('permission:regulatory.rules.manage')
+        ->group(function (): void {
+            Route::get('/', [RegulatoryAssignmentController::class, 'index'])->name('index');
+            Route::post('/', [RegulatoryAssignmentController::class, 'store'])->name('store');
+            Route::post('{regulatoryAssignment}/review', [RegulatoryAssignmentController::class, 'submitForReview'])
+                ->name('review');
+            Route::post('{regulatoryAssignment}/activate', [RegulatoryAssignmentController::class, 'activate'])
+                ->name('activate');
+            Route::post('{regulatoryAssignment}/suspend', [RegulatoryAssignmentController::class, 'suspend'])
+                ->name('suspend');
+        });
 
     Route::prefix('document-platform')->name('document-platform.')->group(function (): void {
         Route::get('/', [DocumentPlatformController::class, 'index'])

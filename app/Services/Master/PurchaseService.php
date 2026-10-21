@@ -3,6 +3,7 @@
 namespace App\Services\Master;
 
 use App\Enums\MedicineStatus;
+use App\Enums\ProcurementLetterType;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
 use App\Enums\StockMovementType;
@@ -104,6 +105,7 @@ class PurchaseService
                     'branch_id' => $data['branch_id'],
                     'supplier_id' => $data['supplier_id'],
                     'procurement_letter_id' => $procurementLetter->id,
+                    'procurement_letter_type' => $data['procurement_letter_type'] ?? null,
                     'created_by' => $actor->id,
                     'purchase_number' => $purchaseNumber,
                     'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
@@ -182,6 +184,7 @@ class PurchaseService
                 'branch_id' => $data['branch_id'],
                 'supplier_id' => $data['supplier_id'],
                 'procurement_letter_id' => $procurementLetter->id,
+                'procurement_letter_type' => $data['procurement_letter_type'] ?? null,
                 'purchase_number' => $purchaseNumber,
                 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
                 'delivery_note_number' => $data['delivery_note_number'] ?? null,
@@ -220,6 +223,7 @@ class PurchaseService
 
         return DB::transaction(function () use ($purchase, $actor, $notes): PurchaseOrder {
             $purchase = PurchaseOrder::query()->lockForUpdate()->findOrFail($purchase->id);
+            $this->assertProcurementLetterTypeSelected($purchase);
             $this->transition($purchase, PurchaseStatus::Submitted, $actor, $notes, 'submitted');
 
             return $purchase->load(['branch', 'supplier', 'procurementLetter', 'creator', 'receiver', 'items.medicine.unit', 'items.unit', 'statusHistories.user']);
@@ -240,6 +244,7 @@ class PurchaseService
 
         return DB::transaction(function () use ($purchase, $actor, $notes): PurchaseOrder {
             $purchase = PurchaseOrder::query()->lockForUpdate()->findOrFail($purchase->id);
+            $this->assertProcurementLetterTypeSelected($purchase);
             $this->transition($purchase, PurchaseStatus::Approved, $actor, $notes, 'approved');
 
             return $purchase->load(['branch', 'supplier', 'procurementLetter', 'creator', 'receiver', 'items.medicine.unit', 'items.unit', 'statusHistories.user']);
@@ -665,6 +670,17 @@ class PurchaseService
             ['status' => PurchaseStatus::Draft->value],
             'Purchase '.$purchase->purchase_number.' initialized as Draft'
         );
+    }
+
+    private function assertProcurementLetterTypeSelected(PurchaseOrder $purchase): void
+    {
+        if ($purchase->procurement_letter_type instanceof ProcurementLetterType) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'procurement_letter_type' => 'Silakan pilih Jenis Surat Pesanan terlebih dahulu.',
+        ]);
     }
 
     private function transition(PurchaseOrder $purchase, PurchaseStatus $target, ?User $actor, ?string $notes, string $action): void

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ProcurementLetterType;
 use App\Enums\PurchaseStatus;
 use App\Models\Branch;
 use App\Models\PurchaseOrder;
@@ -25,6 +26,7 @@ class PurchaseOrderFactory extends Factory
             'branch_id' => Branch::factory(),
             'supplier_id' => Supplier::factory(),
             'procurement_letter_id' => null,
+            'procurement_letter_type' => ProcurementLetterType::Regular,
             'created_by' => User::factory(),
             'received_by' => null,
             'purchase_number' => strtoupper(fake()->unique()->bothify('PO-######')),

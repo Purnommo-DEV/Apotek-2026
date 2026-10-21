@@ -14,12 +14,17 @@ class BusinessAdjustmentSeeder extends Seeder
     /**
      * Run the database seeds.
      */
-    public function run(): void
+    public function run(bool $includeBusinessData = true): void
     {
         app(SystemSettingService::class)->seedDefaults();
+        $this->approvalMatrices();
+
+        if (! $includeBusinessData) {
+            return;
+        }
+
         $this->customerTypes();
         $this->returnReasons();
-        $this->approvalMatrices();
     }
 
     private function customerTypes(): void

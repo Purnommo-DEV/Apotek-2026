@@ -167,6 +167,9 @@ final readonly class DocumentPlatformBatchService
                         'duration_ms' => $durationMs,
                         'error' => $message,
                     ];
+                } finally {
+                    unset($result, $artifact, $artifactIds);
+                    gc_collect_cycles();
                 }
             }
 

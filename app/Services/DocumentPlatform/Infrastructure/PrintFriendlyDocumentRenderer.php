@@ -11,6 +11,10 @@ use App\Services\DocumentPlatform\Ports\DocumentRendererPort;
 
 final readonly class PrintFriendlyDocumentRenderer implements DocumentRendererPort
 {
+    public function __construct(
+        private ?AtlasFarmaOfficialTemplatePresenter $officialPresenter = null
+    ) {}
+
     public function supports(string $format): bool
     {
         return $format === DocumentOutputFormat::PrintHtml->value;
@@ -56,6 +60,14 @@ final readonly class PrintFriendlyDocumentRenderer implements DocumentRendererPo
         DocumentTemplateProfile $template,
         DocumentRenderContext $context
     ): string {
+        $officialPresenter = $this->officialPresenter ?? new AtlasFarmaOfficialTemplatePresenter;
+        if ($officialPresenter->supports($template)) {
+            return view(
+                $officialPresenter->viewName($template),
+                ['document' => $officialPresenter->present($projection, $template, $context)]
+            )->render();
+        }
+
         $esc = static fn (mixed $value): string => htmlspecialchars(
             $value === null ? '-' : (string) $value,
             ENT_QUOTES | ENT_SUBSTITUTE,

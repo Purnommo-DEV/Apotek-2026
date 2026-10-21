@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CreditNoteLedgerType;
 use App\Enums\FinancialAccountType;
 use App\Enums\FinancialRecordType;
+use App\Enums\ProcurementLetterType;
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
@@ -109,6 +110,7 @@ class EnterpriseProcurementFinancialConsistencyTest extends TestCase
                 'purchase_number' => 'PO-BIZ-002-001',
                 'purchase_date' => now()->toDateString(),
                 'due_date' => now()->addDays(30)->toDateString(),
+                'procurement_letter_type' => ProcurementLetterType::Regular->value,
                 'order_method' => 'email',
                 'payment_method' => 'credit',
                 'items' => [[

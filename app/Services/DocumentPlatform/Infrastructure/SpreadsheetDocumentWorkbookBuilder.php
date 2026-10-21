@@ -18,11 +18,20 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 final class SpreadsheetDocumentWorkbookBuilder
 {
+    public function __construct(
+        private readonly ?AtlasFarmaOfficialWorkbookLayout $officialLayout = null
+    ) {}
+
     public function build(
         DocumentProjection $projection,
         DocumentTemplateProfile $template,
         DocumentRenderContext $context
     ): Spreadsheet {
+        $officialLayout = $this->officialLayout ?? new AtlasFarmaOfficialWorkbookLayout;
+        if ($officialLayout->supports($template)) {
+            return $officialLayout->build($projection, $template, $context);
+        }
+
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()
             ->setCreator(config('app.name', 'Enterprise ERP'))

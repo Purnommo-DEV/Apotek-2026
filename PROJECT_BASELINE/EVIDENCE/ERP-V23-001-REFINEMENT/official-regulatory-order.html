@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SURAT PESANAN OBAT REGULER</title>
+    <style>
+        @page { size: 216mm 330mm; margin: 0; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body { background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 9pt; }
+        .official-sheet { min-height: 330mm; position: relative; width: 216mm; }
+        .official-sheet:not(:last-child) { break-after: page; page-break-after: always; }
+        .copy { margin: 0 auto; min-width: 0; position: relative; width: 148mm; }
+        .letterhead { height: 26mm; line-height: 1.1; padding-top: 0.5mm; position: relative; text-align: center; }
+        .logo { height: 18mm; left: 1mm; object-fit: contain; position: absolute; top: 0; width: 18mm; }
+        .brand { font-size: 11pt; font-weight: 700; }
+        .letterhead-line { font-size: 10pt; white-space: nowrap; }
+        .letterhead-rule { border-bottom: 1.2pt solid #000; bottom: 0; left: 0; position: absolute; right: 0; }
+        .identity, .supplier { line-height: 1.25; }
+        .identity { height: 20mm; padding-top: 1.2mm; }
+        .supplier { height: 19mm; padding-top: 1mm; }
+        .spacer { height: 2mm; }
+        .field { display: grid; grid-template-columns: 31mm 3mm minmax(0, 1fr); white-space: nowrap; }
+        .supplier .field { font-size: 8.5pt; grid-template-columns: 29mm 3mm minmax(0, 1fr); }
+        .value { min-width: 0; overflow: hidden; text-overflow: clip; }
+        .order-kind { height: 4.5mm; }
+        .document-title { font-size: 11pt; font-weight: 700; height: 5.5mm; text-align: center; }
+        .document-number { font-size: 10pt; font-weight: 700; height: 5.5mm; text-align: center; }
+        .items { border-collapse: collapse; table-layout: fixed; width: 100%; }
+        .items col.no { width: 8%; }
+        .items col.name { width: 49%; }
+        .items col.unit { width: 15%; }
+        .items col.quantity { width: 11%; }
+        .items col.words { width: 17%; }
+        .items th, .items td { border: 0.6pt solid #000; padding: 0 1mm; }
+        .items th { font-size: 9pt; font-weight: 700; height: 9mm; text-align: center; vertical-align: middle; }
+        .items td { font-size: 8.5pt; height: 5.3mm; line-height: 1; vertical-align: middle; }
+        .items td.no, .items td.unit, .items td.quantity, .items td.words { text-align: center; }
+        .closing { font-size: 8.5pt; line-height: 1.25; padding-top: 1mm; }
+        .closing-address { display: grid; grid-template-columns: 23mm minmax(0, 1fr); }
+        .signature { margin-left: auto; padding-top: 1mm; text-align: center; width: 48%; }
+        .signature-date { display: grid; grid-template-columns: auto 1fr; gap: 2mm; text-align: left; white-space: nowrap; }
+        .signature-space { align-items: center; display: flex; height: 16mm; justify-content: center; }
+        .signature-image { height: auto; max-height: 15mm; max-width: 38mm; object-fit: contain; width: auto; }
+        .signature-name { font-weight: 700; text-decoration: underline; }
+        .sandbox { align-items: center; color: rgba(150, 0, 0, 0.18); display: flex; font: 700 30pt Arial, sans-serif; inset: 0; justify-content: center; pointer-events: none; position: absolute; transform: rotate(-24deg); z-index: 5; }
+        @media screen {
+            body { background: #d7d7d7; }
+            .official-sheet { background: #fff; margin: 8px auto; }
+        }
+    </style>
+</head>
+<body data-document-uid="RDI-01A59664F55D1920F62BFB71" data-snapshot-hash="60c1fbba5005b7e473efa160aab0aa28dae7286c03259e34f0969f1da5df0dca">
+    <section class="official-sheet">
+                <article class="copy">
+                <header class="letterhead">
+                    <img class="logo" src="data:image/jpeg;base64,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" alt="Logo Apotek Atlas Farma">
+                    <div class="brand">APOTEK “ATLAS FARMA”</div>
+                    <div class="letterhead-line">Jl. Karya Wisata No. 18</div>
+                    <div class="letterhead-line">Medan, Telp. (061) 7788 9900</div>
+                    <div class="letterhead-line">Apoteker : apt. Maya Puspitasari, S.Farm.</div>
+                    <div class="letterhead-line">SIPA : SIPA/ATLAS/2026/001</div>
+                    <div class="letterhead-rule"></div>
+                </header>
+
+                <section class="identity">
+                    <div>Yang bertanda tangan di bawah ini :</div>
+                    <div class="field"><span>Nama</span><span>:</span><span class="value">apt. Maya Puspitasari, S.Farm.</span></div>
+                    <div class="field"><span>Jabatan</span><span>:</span><span class="value">Apoteker Pengelola Apotek</span></div>
+                    <div class="field"><span>Telp</span><span>:</span><span class="value">0812-3456-7890</span></div>
+                </section>
+
+                <div class="spacer"></div>
+                <section class="supplier">
+                    <div>Mengajukan Pesanan obat kepada :</div>
+                    <div class="field"><span>Nama Distributor</span><span>:</span><span class="value">PT SEHAT DISTRIBUSI NUSANTARA</span></div>
+                    <div class="field"><span>Alamat</span><span>:</span><span class="value">Jl. Gatot Subroto No. 210</span></div>
+                    <div class="field"><span>Telp</span><span>:</span><span class="value">(061) 6655 4433</span></div>
+                </section>
+
+                <div class="order-kind">Jenis Pesanan Obat Adalah :</div>
+                <div class="document-title">SURAT PESANAN OBAT REGULER</div>
+                <div class="document-number">No : SP-OBT-202608-000001</div>
+
+                <table class="items">
+                    <colgroup>
+                        <col class="no"><col class="name"><col class="unit"><col class="quantity"><col class="words">
+                    </colgroup>
+                    <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Nama Obat</th>
+                        <th>Satuan</th>
+                        <th>Jumlah</th>
+                        <th>Terbilang</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                                                                    <tr>
+                            <td class="no">1</td>
+                            <td>Paracetamol 500 mg Tablet</td>
+                            <td class="unit">PAP</td>
+                            <td class="quantity">25</td>
+                            <td class="words">Dua puluh lima</td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                                                    <tr>
+                            <td class="no"></td>
+                            <td></td>
+                            <td class="unit"></td>
+                            <td class="quantity"></td>
+                            <td class="words"></td>
+                        </tr>
+                                        </tbody>
+                </table>
+
+                <section class="closing">
+                    <div>Obat tersebut akan dipergunakan untuk memenuhi kekurangan kebutuhan :</div>
+                    <div>Nama Sarana&nbsp; : APOTEK ATLAS FARMA</div>
+                    <div class="closing-address"><span>Alamat&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;:</span><span>Jl. Karya Wisata No. 18</span></div>
+                    <div class="closing-address"><span></span><span></span></div>
+                    <div class="signature">
+                        <div class="signature-date"><span>Medan,</span><span>1 Agustus 2026</span></div>
+                        <div>Homat saya,</div>
+                        <div class="signature-space">
+                                                            <img class="signature-image" src="data:image/png;base64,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" alt="Tanda tangan digital APJ">
+                                                    </div>
+                        <div class="signature-name">apt. Maya Puspitasari, S.Farm.</div>
+                        <div>SIPA/ATLAS/2026/001</div>
+                    </div>
+                </section>
+        </article>
+    </section>
+</body>
+</html>

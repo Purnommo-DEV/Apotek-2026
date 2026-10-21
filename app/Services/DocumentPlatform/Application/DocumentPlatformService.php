@@ -154,6 +154,60 @@ final class DocumentPlatformService
         return $platformDocument->refresh();
     }
 
+    public function ensureOperationalDocumentNumber(
+        DocumentPlatformDocument $document,
+        RegulatoryOperationContext $context
+    ): DocumentPlatformDocument {
+        $this->authorization->authorize(
+            $context,
+            (string) config('document_platform.permissions.resolve'),
+            $document->branch_id
+        );
+
+        return DB::transaction(function () use ($document, $context): DocumentPlatformDocument {
+            $locked = DocumentPlatformDocument::query()
+                ->lockForUpdate()
+                ->findOrFail($document->getKey());
+            $classification = (string) (
+                data_get($locked->document_payload, 'document_classification')
+                ?? data_get($locked->snapshot_payload, 'source_lineage.document_classification', '')
+            );
+            if ($classification !== 'operational') {
+                throw new DocumentPlatformException(
+                    'DOC.OPERATIONAL.NUMBERING_FORBIDDEN',
+                    'Nomor saat persiapan cetak hanya dapat dialokasikan untuk dokumen operasional.'
+                );
+            }
+            if ($locked->official_document_number !== null) {
+                return $locked;
+            }
+
+            $number = $this->numbering->allocate(
+                (string) $locked->document_type_code,
+                $context->effectiveAt,
+                $locked->branch_id
+            );
+            $locked->forceFill([
+                'official_document_number' => $number,
+                'metadata' => [
+                    ...($locked->metadata ?? []),
+                    'operational_numbered_at' => $context->requestedAt->toIso8601String(),
+                    'operational_numbered_by' => $context->actorIdentifier(),
+                ],
+            ])->save();
+            $this->activity($locked, 'operational_number_allocated', 'success', null, $context, [
+                'document_number' => $number,
+            ]);
+            $this->audit->record('document_platform.operational_number_allocated', 'numbered', $context, [
+                'platform_document_id' => $locked->id,
+                'document_uid' => $locked->document_uid,
+                'document_number' => $number,
+            ]);
+
+            return $locked->refresh();
+        });
+    }
+
     /**
      * @param  list<string>|null  $formats
      * @return array{document: DocumentPlatformDocument, projection: DocumentProjection, artifacts: array<string, DocumentPlatformArtifact>}
@@ -640,7 +694,7 @@ final class DocumentPlatformService
         ];
     }
 
-    public function recordPrint(
+    public function recordPrintRequest(
         DocumentPlatformDocument $document,
         RegulatoryOperationContext $context,
         int $copyCount = 1,
@@ -658,7 +712,7 @@ final class DocumentPlatformService
         );
         $activity = $this->activity(
             $document,
-            $reprint ? 'reprinted' : 'printed',
+            $reprint ? 'reprint_requested' : 'print_requested',
             'success',
             DocumentOutputFormat::PrintHtml->value,
             $context,
@@ -671,7 +725,7 @@ final class DocumentPlatformService
         if ($document->document_registry_id !== null && $this->hasOfficialArtifact($document)) {
             $this->registry->recordActivity(
                 (int) $document->document_registry_id,
-                $reprint ? 'reprinted' : 'printed',
+                $reprint ? 'reprint_requested' : 'print_requested',
                 DocumentOutputFormat::PrintHtml->value,
                 $context,
                 [
@@ -682,6 +736,19 @@ final class DocumentPlatformService
         }
 
         return $activity;
+    }
+
+    /**
+     * Backward-compatible entry point. This records a browser print request,
+     * not confirmation that a physical printer produced output.
+     */
+    public function recordPrint(
+        DocumentPlatformDocument $document,
+        RegulatoryOperationContext $context,
+        int $copyCount = 1,
+        bool $reprint = false
+    ): DocumentPlatformActivity {
+        return $this->recordPrintRequest($document, $context, $copyCount, $reprint);
     }
 
     /** @return array<string, mixed> */
@@ -1030,6 +1097,13 @@ final class DocumentPlatformService
         $snapshotPayload = is_array($document->snapshot_payload)
             ? $document->snapshot_payload
             : [];
+        $classification = (string) (
+            $documentPayload['document_classification']
+            ?? data_get($snapshotPayload, 'source_lineage.document_classification', '')
+        );
+        if ($classification === 'operational') {
+            return;
+        }
         $authority = is_array($documentPayload['authority'] ?? null)
             ? $documentPayload['authority']
             : ($snapshotPayload['authority'] ?? null);

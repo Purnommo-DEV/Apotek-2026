@@ -93,6 +93,7 @@
                     <div>
                         <label for="signature-file" class="mb-1 block text-sm font-medium text-slate-700">Upload Signature</label>
                         <input id="signature-file" name="signature_file" type="file" accept="image/png,image/jpeg,image/webp" class="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none file:mr-3 file:rounded file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-sm file:font-medium file:text-emerald-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100">
+                        <p class="mt-1 text-xs text-slate-500">Dokumen regulatory resmi menggunakan PNG dengan latar transparan. Format lain tetap tersedia untuk kompatibilitas dokumen existing.</p>
                         <p class="mt-1 hidden text-sm text-rose-600" data-error-for="signature_file"></p>
                         <div class="mt-2 hidden rounded border border-slate-200 bg-slate-50 p-2" data-signature-preview-wrap>
                             <img src="" alt="Signature preview" class="h-16 max-w-full object-contain" data-signature-preview>

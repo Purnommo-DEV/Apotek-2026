@@ -22,10 +22,19 @@
             canViewSupplierPayments: @json(auth()->user()?->hasPermission('supplier-payments.view') ?? false),
             universalExportBaseUrl: @json(url('import-export/export')),
             canUniversalExport: @json(auth()->user()?->hasPermission('import-export.export') ?? false),
+            documentPlatformPrepareUrl: @json(route('document-platform.purchase-orders.prepare', ['purchaseOrder' => '__PURCHASE__'])),
+            documentPlatformPreviewUrl: @json(route('document-platform.preview', ['documentPlatformDocument' => '__DOCUMENT__'])),
+            documentPlatformDownloadUrl: @json(route('document-platform.download', ['documentPlatformDocument' => '__DOCUMENT__', 'format' => '__FORMAT__'])),
+            documentPlatformPrintUrl: @json(route('document-platform.print', ['documentPlatformDocument' => '__DOCUMENT__'])),
+            canPrepareOperationalDocument: @json(auth()->user()?->hasPermission('regulatory.resolve') ?? false),
+            canDownloadOperationalDocument: @json(auth()->user()?->hasPermission('regulatory.download') ?? false),
+            canPrintOperationalDocument: @json(auth()->user()?->hasPermission('regulatory.print') ?? false),
             today: @json(now()->toDateString()),
             purchaseTax: @json($purchaseTaxConfig),
             procurementLetters: @json($procurementLetterOptions),
             procurementLetterDefaults: @json($procurementLetterDefaultMap),
+            procurementLetterTypes: @json($procurementLetterTypes),
+            productTypeLabels: @json($productTypeLabels),
             orderMethods: @json($orderMethodOptions),
             workflowTimeline: @json($workflowTimelineOptions),
             purchaseRequests: @json($purchaseRequestOptions),
@@ -109,7 +118,7 @@
                     <thead>
                         <tr class="border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="px-3 py-3">No. PO</th>
-                            <th class="px-3 py-3">Surat</th>
+                            <th class="px-3 py-3">Jenis Surat</th>
                             <th class="px-3 py-3">Metode Order</th>
                             <th class="px-3 py-3">No. Faktur</th>
                             <th class="px-3 py-3">Tanggal PO</th>
@@ -286,6 +295,18 @@
                         </div>
 
                         <div>
+                            <label for="purchase-procurement-letter-type" class="mb-1 block text-sm font-medium text-gray-700">Jenis Surat Pesanan</label>
+                            <select id="purchase-procurement-letter-type" name="procurement_letter_type" required class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                                <option value="">Pilih jenis surat</option>
+                                @foreach ($procurementLetterTypes as $letterType)
+                                    <option value="{{ $letterType['value'] }}">{{ $letterType['label'] }}</option>
+                                @endforeach
+                            </select>
+                            <p class="mt-1 text-xs leading-5 text-gray-500">Menentukan template Surat Pesanan yang akan digunakan saat proses cetak.</p>
+                            <p class="mt-1 hidden text-sm text-red-600" data-error-for="procurement_letter_type"></p>
+                        </div>
+
+                        <div>
                             <label for="purchase-procurement-letter-id" class="mb-1 block text-sm font-medium text-gray-700">Procurement Letter</label>
                             <select id="purchase-procurement-letter-id" name="procurement_letter_id" class="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
                                 <option value="">Otomatis sesuai kategori produk</option>
@@ -293,7 +314,13 @@
                                     <option value="{{ $letter->id }}">{{ $letter->code }} - {{ $letter->name }}</option>
                                 @endforeach
                             </select>
+                            <p class="mt-1 text-xs leading-5 text-gray-500">Mengatur penomoran Purchase Order existing; tidak menentukan template cetak.</p>
                             <p class="mt-1 hidden text-sm text-red-600" data-error-for="procurement_letter_id"></p>
+                        </div>
+
+                        <div data-purchase-letter-type-warning class="hidden md:col-span-2 xl:col-span-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                            <p class="font-semibold">Periksa Jenis Surat Pesanan</p>
+                            <p class="mt-1" data-purchase-letter-type-warning-text></p>
                         </div>
 
                         <div>
@@ -698,6 +725,18 @@
                     </div>
                 </section>
 
+                @can('permission', 'regulatory.resolve')
+                    <section class="flex flex-col gap-3 border-y border-teal-200 bg-teal-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between" data-purchase-document-entry>
+                        <div>
+                            <p class="text-sm font-semibold text-teal-950">Surat Pesanan Operasional</p>
+                            <p class="mt-1 text-xs text-teal-800">Jenis surat mengikuti pilihan pada Purchase Order dan langsung menentukan template dokumen operasional.</p>
+                        </div>
+                        <button type="button" data-purchase-document-open class="shrink-0 rounded bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60">
+                            Cetak Surat Pesanan
+                        </button>
+                    </section>
+                @endcan
+
                 <div class="grid gap-4 lg:grid-cols-2">
                     <section class="rounded border border-slate-200 bg-slate-50/60 p-4">
                         <div class="mb-4 flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
@@ -711,7 +750,12 @@
                             <div><p class="text-xs text-slate-500">Tanggal PO</p><p class="mt-1 text-sm font-semibold text-slate-900" data-purchase-detail-date>-</p></div>
                             <div><p class="text-xs text-slate-500">Cabang</p><p class="mt-1 text-sm font-semibold text-slate-900" data-purchase-detail-branch>-</p></div>
                             <div><p class="text-xs text-slate-500">Metode Order</p><p class="mt-1 text-sm font-semibold text-slate-900" data-purchase-detail-order-method>-</p></div>
-                            <div><p class="text-xs text-slate-500">Procurement Letter</p><p class="mt-1 text-sm font-semibold text-slate-900" data-purchase-detail-procurement-letter>-</p></div>
+                            <div><p class="text-xs text-slate-500">Jenis Surat Pesanan</p><div class="mt-1" data-purchase-detail-letter-type>-</div></div>
+                            <div><p class="text-xs text-slate-500">Procurement Letter / Penomoran</p><p class="mt-1 text-sm font-semibold text-slate-900" data-purchase-detail-procurement-letter>-</p></div>
+                            <div data-purchase-detail-letter-warning class="hidden sm:col-span-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                <p class="font-semibold">Perlu diverifikasi</p>
+                                <p class="mt-1" data-purchase-detail-letter-warning-text></p>
+                            </div>
                             <div class="sm:col-span-2"><p class="text-xs text-slate-500">Total Pembelian</p><p class="mt-1 text-2xl font-bold text-emerald-700" data-purchase-detail-total>-</p></div>
                         </div>
                     </section>
@@ -1032,6 +1076,49 @@
             </div>
         </div>
     </div>
+
+    @can('permission', 'regulatory.resolve')
+        <div data-purchase-document-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-950/60 px-3 py-4 sm:px-5">
+            <div class="flex max-h-[94vh] w-full max-w-7xl flex-col overflow-x-hidden overflow-y-auto rounded border border-gray-200 bg-white shadow-xl lg:overflow-hidden">
+                <div class="flex flex-col gap-3 border-b border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-semibold text-gray-950">Surat Pesanan Purchase Order</h3>
+                        <p class="mt-1 truncate text-xs text-gray-500" data-purchase-document-source>Purchase Order belum dipilih.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-semibold text-gray-600" data-purchase-document-count>0 dokumen</span>
+                        <button type="button" data-purchase-document-close class="rounded border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">Tutup</button>
+                    </div>
+                </div>
+
+                <div class="hidden border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900" data-purchase-document-error></div>
+                <div class="flex min-h-[420px] flex-1 items-center justify-center p-6 text-sm text-gray-500" data-purchase-document-loading>
+                    Menyiapkan dokumen dari Purchase Order...
+                </div>
+
+                <div class="hidden min-h-0 flex-1 grid-cols-1 lg:grid lg:grid-cols-[320px_minmax(0,1fr)]" data-purchase-document-content>
+                    <aside class="max-h-[76vh] overflow-y-auto border-b border-gray-200 bg-gray-50 p-4 lg:border-b-0 lg:border-r">
+                        <p class="mb-3 text-xs font-semibold uppercase text-gray-500">Dokumen Hasil Resolver</p>
+                        <div class="space-y-2" data-purchase-document-list></div>
+                    </aside>
+
+                    <section class="flex min-h-0 flex-col bg-white">
+                        <div class="flex flex-col gap-3 border-b border-gray-200 px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-gray-950" data-purchase-document-title>Pilih dokumen</p>
+                                <p class="mt-1 text-xs text-gray-500" data-purchase-document-number>Nomor: -</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2" data-purchase-document-actions></div>
+                        </div>
+                        <div class="relative min-h-[440px] flex-1 bg-gray-200 p-2 sm:p-3">
+                            <div class="absolute inset-0 flex items-center justify-center text-sm text-gray-500" data-purchase-document-preview-loading>Memuat preview...</div>
+                            <iframe data-purchase-document-preview title="Preview Surat Pesanan" sandbox="allow-same-origin" class="relative z-10 hidden h-full min-h-[440px] w-full border border-gray-300 bg-white shadow-sm lg:min-h-[68vh]"></iframe>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    @endcan
 
     <div data-purchase-supplier-comparison-modal class="fixed inset-0 z-50 hidden items-center justify-center bg-gray-900/50 px-4 py-6">
         <div class="max-h-[88vh] w-full max-w-6xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">

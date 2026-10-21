@@ -1,0 +1,74 @@
+{
+    "regular": {
+        "document_type": "REGULAR_DRUG_ORDER",
+        "document_number": "001/SP/REGULER/VIII/2026",
+        "template_version": "2.3.1",
+        "layout_version": "atlas-farma-official-v1.1",
+        "pdf_pages": 1,
+        "xlsx_sheets": 1,
+        "pdf_bytes": 23254,
+        "xlsx_bytes": 18611,
+        "html_bytes": 25078,
+        "content_hash_match": true,
+        "snapshot_hash": "5894e935d55498ba2d7d08953b8b0cb1de6eac9195bfbb2dec13c4de7e78386b",
+        "digital_signature": {
+            "available": true,
+            "content_hash": "1f57afc405c45b6b6107d274febb6e54cf4f9abcca1730da3ef1a52d25cbe351",
+            "mime_type": "image/png"
+        }
+    },
+    "precursor": {
+        "document_type": "PRECURSOR_ORDER",
+        "document_number": "001/SP/PREKURSOR/VIII/2026",
+        "template_version": "2.3.1",
+        "layout_version": "atlas-farma-official-v1.1",
+        "pdf_pages": 1,
+        "xlsx_sheets": 1,
+        "pdf_bytes": 21612,
+        "xlsx_bytes": 18592,
+        "html_bytes": 20526,
+        "content_hash_match": true,
+        "snapshot_hash": "923eee7b8720b9833c02e896a6da43ff607eedd779a740324859f6a82654825a",
+        "digital_signature": {
+            "available": true,
+            "content_hash": "1f57afc405c45b6b6107d274febb6e54cf4f9abcca1730da3ef1a52d25cbe351",
+            "mime_type": "image/png"
+        }
+    },
+    "medical-device": {
+        "document_type": "MEDICAL_DEVICE_ORDER",
+        "document_number": "001/SP/ALKES/VIII/2026",
+        "template_version": "2.3.1",
+        "layout_version": "atlas-farma-official-v1.1",
+        "pdf_pages": 1,
+        "xlsx_sheets": 1,
+        "pdf_bytes": 23288,
+        "xlsx_bytes": 18627,
+        "html_bytes": 25127,
+        "content_hash_match": true,
+        "snapshot_hash": "a40c0d5926506137d278caae0e3ddfe76ae7230f2d18265d921726e982444949",
+        "digital_signature": {
+            "available": true,
+            "content_hash": "1f57afc405c45b6b6107d274febb6e54cf4f9abcca1730da3ef1a52d25cbe351",
+            "mime_type": "image/png"
+        }
+    },
+    "bmhp": {
+        "document_type": "BMHP_ORDER",
+        "document_number": "001/SP/BMHP/VIII/2026",
+        "template_version": "2.3.1",
+        "layout_version": "atlas-farma-official-v1.1",
+        "pdf_pages": 1,
+        "xlsx_sheets": 1,
+        "pdf_bytes": 23221,
+        "xlsx_bytes": 18600,
+        "html_bytes": 25056,
+        "content_hash_match": true,
+        "snapshot_hash": "3ea4e19393c4ea2ebae907409d544bd253ca8bcc17a7bf6d0be6b9fca1dbb7e2",
+        "digital_signature": {
+            "available": true,
+            "content_hash": "1f57afc405c45b6b6107d274febb6e54cf4f9abcca1730da3ef1a52d25cbe351",
+            "mime_type": "image/png"
+        }
+    }
+}

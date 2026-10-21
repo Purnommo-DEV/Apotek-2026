@@ -3,6 +3,7 @@
 namespace App\Services\Regulatory\Infrastructure;
 
 use App\Enums\RegulatoryMasterStatus;
+use App\Models\DocumentSignature;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\PurchaseOrderStatusHistory;
@@ -19,6 +20,7 @@ use App\Services\Regulatory\Ports\RegulatorySourceSnapshotProvider;
 use App\Services\Regulatory\Support\RegulatoryPayloadHasher;
 use App\Services\Regulatory\Support\RegulatorySandboxMarker;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 
 final readonly class PurchaseOrderSnapshotProvider implements RegulatorySourceSnapshotProvider
 {
@@ -198,7 +200,7 @@ final readonly class PurchaseOrderSnapshotProvider implements RegulatorySourceSn
             'parties' => [
                 'facility' => $this->facility($purchaseOrder),
                 'supplier' => $this->supplier($purchaseOrder),
-                'responsible_professional' => $this->authority($authority),
+                'responsible_professional' => $this->authority($authority, $effectiveDate),
             ],
             'lines' => $purchaseOrder->items
                 ->map(fn (PurchaseOrderItem $item): array => $this->line($item))
@@ -425,28 +427,131 @@ final readonly class PurchaseOrderSnapshotProvider implements RegulatorySourceSn
     /**
      * @return array<string, mixed>|null
      */
-    private function authority(?RegulatoryAuthorityAssignment $authority): ?array
+    private function authority(?RegulatoryAuthorityAssignment $authority, string $effectiveDate): ?array
     {
         if ($authority === null) {
             return null;
         }
+
+        $userId = $authority->pharmacist?->user_id;
 
         return [
             'assignment_id' => (int) $authority->id,
             'assignment_version' => $authority->version,
             'authority_role' => $authority->authority_role,
             'pharmacist_id' => $authority->pharmacist_id,
-            'user_id' => $authority->pharmacist?->user_id,
+            'user_id' => $userId,
             'name' => $authority->pharmacist?->name,
             'license_number' => $authority->license_number,
             'str_number' => $authority->pharmacist?->str_number,
+            'phone' => $authority->pharmacist?->phone,
             'verified' => $authority->verified_at !== null,
             'verified_at' => $authority->verified_at?->toIso8601String(),
             'effective_from' => $authority->effective_from?->toDateString(),
             'effective_until' => $authority->effective_until?->toDateString(),
             'evidence_reference' => $authority->evidence_reference,
             'authority_hash' => $authority->authority_hash,
+            'digital_signature' => $this->digitalSignature($userId, $effectiveDate),
         ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function digitalSignature(?int $userId, string $effectiveDate): ?array
+    {
+        if ($userId === null) {
+            return null;
+        }
+
+        $signature = DocumentSignature::query()
+            ->where('user_id', $userId)
+            ->where('is_active', true)
+            ->whereNotNull('signature_path')
+            ->where(function (Builder $query) use ($effectiveDate): void {
+                $query->whereNull('valid_from')
+                    ->orWhereDate('valid_from', '<=', $effectiveDate);
+            })
+            ->where(function (Builder $query) use ($effectiveDate): void {
+                $query->whereNull('valid_until')
+                    ->orWhereDate('valid_until', '>=', $effectiveDate);
+            })
+            ->orderByDesc('valid_from')
+            ->orderByDesc('id')
+            ->first();
+
+        $path = $signature?->signature_path;
+        if (! is_string($path) || $path === '') {
+            return null;
+        }
+
+        try {
+            $disk = Storage::disk('public');
+            if (! $disk->exists($path)) {
+                return null;
+            }
+            $contents = $disk->get($path);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $image = @getimagesizefromstring($contents);
+        if (! is_array($image)
+            || ($image[2] ?? null) !== IMAGETYPE_PNG
+            || strtolower((string) ($image['mime'] ?? '')) !== 'image/png'
+            || ! $this->hasTransparentBackground($contents)) {
+            return null;
+        }
+
+        return [
+            'signature_id' => (int) $signature->id,
+            'mime_type' => 'image/png',
+            'content_hash' => hash('sha256', $contents),
+            'content_data_uri' => 'data:image/png;base64,'.base64_encode($contents),
+            'width' => (int) $image[0],
+            'height' => (int) $image[1],
+            'valid_from' => $signature->valid_from?->toDateString(),
+            'valid_until' => $signature->valid_until?->toDateString(),
+            'source_updated_at' => $signature->updated_at?->toIso8601String(),
+        ];
+    }
+
+    private function hasTransparentBackground(string $contents): bool
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return false;
+        }
+
+        $image = @imagecreatefromstring($contents);
+        if ($image === false) {
+            return false;
+        }
+
+        try {
+            if (imagecolortransparent($image) >= 0) {
+                return true;
+            }
+
+            $width = imagesx($image);
+            $height = imagesy($image);
+            $stepX = max(1, intdiv(max(1, $width - 1), 16));
+            $stepY = max(1, intdiv(max(1, $height - 1), 16));
+            for ($y = 0; $y < $height; $y += $stepY) {
+                for ($x = 0; $x < $width; $x += $stepX) {
+                    $color = imagecolorsforindex($image, imagecolorat($image, $x, $y));
+                    if (($color['alpha'] ?? 0) > 0) {
+                        return true;
+                    }
+                }
+            }
+
+            $lastColor = imagecolorsforindex(
+                $image,
+                imagecolorat($image, max(0, $width - 1), max(0, $height - 1))
+            );
+
+            return ($lastColor['alpha'] ?? 0) > 0;
+        } finally {
+            imagedestroy($image);
+        }
     }
 
     /**

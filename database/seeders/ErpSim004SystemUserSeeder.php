@@ -21,8 +21,8 @@ class ErpSim004SystemUserSeeder extends Seeder
         $email = strtolower(trim((string) env('ERP_SIM_ADMIN_EMAIL', 'admin.simulasi@apotek.local')));
         $password = (string) env('ERP_SIM_ADMIN_PASSWORD');
 
-        if ($name === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($password) < 12) {
-            throw new RuntimeException('ERP_SIM_ADMIN_NAME, ERP_SIM_ADMIN_EMAIL, dan ERP_SIM_ADMIN_PASSWORD minimal 12 karakter wajib tersedia.');
+        if ($name === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($password) < 6) {
+            throw new RuntimeException('ERP_SIM_ADMIN_NAME, ERP_SIM_ADMIN_EMAIL, dan ERP_SIM_ADMIN_PASSWORD minimal 6 karakter wajib tersedia.');
         }
 
         $user = User::query()->updateOrCreate([

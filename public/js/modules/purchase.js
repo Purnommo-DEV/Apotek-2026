@@ -20,6 +20,8 @@
     const csrfToken = $('meta[name="csrf-token"]').attr('content');
     const $modal = $('[data-purchase-modal]');
     const $detailModal = $('[data-purchase-detail-modal]');
+    const $documentModal = $('[data-purchase-document-modal]');
+    const $documentPreview = $('[data-purchase-document-preview]');
     const $supplierComparisonModal = $('[data-purchase-supplier-comparison-modal]');
     const $receiveModal = $('[data-purchase-receive-modal]');
     const $form = $('[data-purchase-form]');
@@ -28,6 +30,7 @@
     const $items = $('[data-purchase-items]');
     const itemTemplate = $('[data-purchase-item-template]').html();
     const $procurementLetter = $('#purchase-procurement-letter-id');
+    const $procurementLetterType = $('#purchase-procurement-letter-type');
 
     let table = null;
     let filterTimer = null;
@@ -37,6 +40,10 @@
     let procurementLetterTouched = false;
     let activeDetailPurchaseId = null;
     let activeSupplierInvoices = [];
+    let documentPrepareRequest = null;
+    let documentPreviewRequest = null;
+    let preparedDocuments = [];
+    let activePreparedDocumentId = null;
     const supplierComparisonCache = {};
 
     function newCommandKey() {
@@ -76,6 +83,35 @@
 
     function universalExportUrl(target, id, format) {
         return [String(config.universalExportBaseUrl || '').replace(/\/$/, ''), encodeURIComponent(target), encodeURIComponent(id), encodeURIComponent(format)].join('/');
+    }
+
+    function documentPlatformUrl(template, replacements) {
+        let url = String(template || '');
+
+        Object.entries(replacements || {}).forEach(function ([placeholder, value]) {
+            url = url.replace(placeholder, encodeURIComponent(String(value)));
+        });
+
+        return url;
+    }
+
+    function documentPrepareUrl(purchaseId) {
+        return documentPlatformUrl(config.documentPlatformPrepareUrl, { __PURCHASE__: purchaseId });
+    }
+
+    function documentDownloadUrl(documentId, format) {
+        return documentPlatformUrl(config.documentPlatformDownloadUrl, {
+            __DOCUMENT__: documentId,
+            __FORMAT__: format,
+        });
+    }
+
+    function documentPreviewUrl(documentId) {
+        return documentPlatformUrl(config.documentPlatformPreviewUrl, { __DOCUMENT__: documentId }) + '?format=print_html';
+    }
+
+    function documentPrintUrl(documentId) {
+        return documentPlatformUrl(config.documentPlatformPrintUrl, { __DOCUMENT__: documentId });
     }
 
     function exportActionLinks(target, id) {
@@ -148,6 +184,50 @@
         });
 
         return types;
+    }
+
+    function procurementLetterTypeDefinition(value) {
+        return (config.procurementLetterTypes || []).find(function (type) {
+            return type.value === value;
+        }) || null;
+    }
+
+    function dominantSelectedProductType() {
+        const totals = {};
+
+        $items.find('[data-purchase-item-row]').each(function () {
+            const $row = $(this);
+            const productType = $row.find('select[name$="[medicine_id]"] option:selected').data('product-type');
+            if (!productType) {
+                return;
+            }
+
+            const quantity = Math.max(numericValue($row.find('input[name$="[quantity]"]')), 0.01);
+            totals[productType] = Number(totals[productType] || 0) + quantity;
+        });
+
+        return Object.keys(totals).sort(function (left, right) {
+            return totals[right] - totals[left];
+        })[0] || null;
+    }
+
+    function syncProcurementLetterTypeWarning() {
+        const definition = procurementLetterTypeDefinition($procurementLetterType.val());
+        const dominantType = dominantSelectedProductType();
+        const expectedTypes = definition?.expected_product_types || [];
+        const $warning = $('[data-purchase-letter-type-warning]');
+
+        if (!definition || !dominantType || expectedTypes.includes(dominantType)) {
+            $warning.addClass('hidden');
+            $('[data-purchase-letter-type-warning-text]').text('');
+            return;
+        }
+
+        const productLabel = (config.productTypeLabels || {})[dominantType] || dominantType;
+        $('[data-purchase-letter-type-warning-text]').text(
+            'Produk pada Purchase Order didominasi kategori ' + productLabel + '. Pastikan Jenis Surat Pesanan yang dipilih sudah benar.'
+        );
+        $warning.removeClass('hidden');
     }
 
     function letterSupportsTypes(letter, types) {
@@ -235,13 +315,13 @@
     function setLoading($targetForm, isLoading) {
         const $button = $targetForm.find('[type="submit"]');
         const originalText = $button.attr('data-original-text') || $button.text().trim();
+        $button.attr('data-original-text', originalText);
         if (isLoading) {
-            $button.attr('data-original-text', originalText);
             $button.text($button.data('loading-text') || 'Menyimpan...');
             $button.prop('disabled', true);
             return;
         }
-        $button.text($button.attr('data-original-text') || 'Simpan');
+        $button.text(originalText);
         $button.prop('disabled', false);
     }
 
@@ -493,6 +573,18 @@
         return '<span class="inline-flex rounded border px-2 py-1 text-xs font-medium ' + classes + '">' + value + '</span>';
     }
 
+    function procurementLetterTypeBadge(value, label, tone) {
+        const classes = {
+            blue: 'border-blue-200 bg-blue-50 text-blue-700',
+            violet: 'border-violet-200 bg-violet-50 text-violet-700',
+            cyan: 'border-cyan-200 bg-cyan-50 text-cyan-700',
+            emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+            gray: 'border-gray-200 bg-gray-50 text-gray-700',
+        }[tone] || 'border-gray-200 bg-gray-50 text-gray-700';
+
+        return '<span data-letter-type="' + escapeHtml(value || '') + '" class="inline-flex rounded border px-2 py-1 text-xs font-semibold ' + classes + '">' + escapeHtml(label || 'BELUM DIPILIH') + '</span>';
+    }
+
     function renderWorkflowTimeline($target, timeline) {
         const items = timeline?.length ? timeline : (config.workflowTimeline || []);
 
@@ -725,6 +817,10 @@
             '<button type="button" data-purchase-detail="' + row.id + '" class="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">Detail</button>',
         ];
 
+        if (config.canPrepareOperationalDocument && config.documentPlatformPrepareUrl) {
+            buttons.push('<button type="button" data-purchase-documents="' + row.id + '" data-purchase-source-number="' + escapeHtml(row.purchase_number || '') + '" class="rounded border border-teal-200 px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50">Surat Pesanan</button>');
+        }
+
         if (config.canUniversalExport && config.universalExportBaseUrl) {
             buttons.push('<a href="' + universalExportUrl('purchases', row.id, 'excel') + '" class="rounded border border-emerald-200 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50">Excel</a>');
             buttons.push('<a href="' + universalExportUrl('purchases', row.id, 'pdf') + '" class="rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50">PDF</a>');
@@ -797,7 +893,9 @@
             order: [[0, 'desc']],
             columns: [
                 { data: 'purchase_number', name: 'purchase_number' },
-                { data: 'procurement_letter_label', name: 'procurementLetter.name', orderable: false },
+                { data: 'procurement_letter_type_label', name: 'procurement_letter_type', render: function (_data, _type, row) {
+                    return procurementLetterTypeBadge(row.procurement_letter_type, row.procurement_letter_type_label, row.procurement_letter_type_tone);
+                } },
                 { data: 'order_method_label', name: 'order_method', orderable: false },
                 { data: 'supplier_invoice_number_label', name: 'supplier_invoice_number', orderable: false },
                 { data: 'purchase_date_label', name: 'purchase_date' },
@@ -1119,6 +1217,7 @@
         syncInventoryPolicyFields($row);
         syncDefaultProcurementLetter();
         itemIndex += 1;
+        syncProcurementLetterTypeWarning();
         updatePurchaseSummary();
     }
 
@@ -1155,10 +1254,12 @@
         syncInventoryPolicyFields($row);
         loadMedicineInsights($row, $select.val());
         syncDefaultProcurementLetter();
+        syncProcurementLetterTypeWarning();
         updatePurchaseSummary();
     }
 
     function resetForm() {
+        setLoading($form, false);
         clearErrors($form);
         $form[0].reset();
         $('[data-purchase-idempotency-key]').val(newCommandKey());
@@ -1173,6 +1274,7 @@
         $form.find('[name="received_date"], [name="due_date"]').val('');
         $form.find('[name="supplier_invoice_number"], [name="delivery_note_number"], [name="salesman_name"]').val('');
         $form.find('[name="order_method"]').val('sales_visit');
+        $procurementLetterType.val('');
         $form.find('[name="payment_method"]').val('credit');
         procurementLetterTouched = false;
         setNumericValue($form.find('[name="paid_amount"], [name="cash_amount"], [name="bank_amount"], [name="credit_note_usage_amount"], [name="admin_fee"], [name="shipping_cost"]'), 0);
@@ -1185,6 +1287,7 @@
         setPurchaseRequestStructureLocked(false);
         syncSourceMode(false);
         syncDefaultProcurementLetter(true);
+        syncProcurementLetterTypeWarning();
         renderWorkflowTimeline($('[data-purchase-form-timeline]'), config.workflowTimeline || []);
         updateSupplierTaxInfo();
         renderSupplierCreditBalance({ balance: 0, credit_notes: [] });
@@ -1212,6 +1315,252 @@
         });
     }
 
+    function documentArtifact(entry, format) {
+        return (entry?.artifacts || []).find(function (artifact) {
+            return artifact.format === format;
+        }) || null;
+    }
+
+    function preparedDocument(documentId) {
+        return preparedDocuments.find(function (entry) {
+            return Number(entry?.document?.id) === Number(documentId);
+        }) || null;
+    }
+
+    function documentNumberLabel(document) {
+        return document?.official_document_number || 'Belum bernomor';
+    }
+
+    function documentStatusClasses(status) {
+        return {
+            previewed: 'border-sky-200 bg-sky-50 text-sky-700',
+            generated: 'border-blue-200 bg-blue-50 text-blue-700',
+            in_review: 'border-amber-200 bg-amber-50 text-amber-700',
+            approved: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+            issued: 'border-teal-200 bg-teal-50 text-teal-700',
+            archived: 'border-gray-300 bg-gray-100 text-gray-700',
+        }[status] || 'border-gray-200 bg-gray-50 text-gray-600';
+    }
+
+    function documentFailureMessage(xhr) {
+        const response = xhr.responseJSON || {};
+        const details = Object.values(response.errors || {}).flat().filter(Boolean);
+        const reason = response.reason_code ? 'Kode: ' + response.reason_code : '';
+
+        return [response.message || 'Surat Pesanan belum dapat disiapkan.', ...details, reason]
+            .filter(Boolean)
+            .join(' ');
+    }
+
+    function resetDocumentModal(purchaseNumber) {
+        preparedDocuments = [];
+        activePreparedDocumentId = null;
+        $('[data-purchase-document-source]').text('Purchase Order ' + (purchaseNumber || '-'));
+        $('[data-purchase-document-count]').text('0 dokumen');
+        $('[data-purchase-document-error]').addClass('hidden').text('');
+        $('[data-purchase-document-loading]').removeClass('hidden').addClass('flex').text('Menyiapkan dokumen dari Purchase Order...');
+        $('[data-purchase-document-content]').addClass('hidden');
+        $('[data-purchase-document-list], [data-purchase-document-actions]').empty();
+        $('[data-purchase-document-title]').text('Pilih dokumen');
+        $('[data-purchase-document-number]').text('Nomor: -');
+        $('[data-purchase-document-preview-loading]').removeClass('hidden').text('Memuat preview...');
+        $documentPreview.addClass('hidden').removeAttr('srcdoc');
+    }
+
+    function renderPreparedDocumentList() {
+        const rows = preparedDocuments.map(function (entry) {
+            const document = entry.document || {};
+            const active = Number(document.id) === Number(activePreparedDocumentId);
+            const activeClasses = active
+                ? 'border-teal-300 bg-white shadow-sm'
+                : 'border-gray-200 bg-gray-50 hover:border-teal-200 hover:bg-white';
+
+            return '<article class="rounded border p-3 ' + activeClasses + '">' +
+                '<div class="flex items-start justify-between gap-2">' +
+                    '<div class="min-w-0"><p class="text-sm font-semibold text-gray-950">' + escapeHtml(document.document_type_name || document.document_type_code || 'Surat Pesanan') + '</p>' +
+                    '<p class="mt-1 truncate text-xs text-gray-500">' + escapeHtml(documentNumberLabel(document)) + '</p></div>' +
+                    '<span class="shrink-0 rounded border px-2 py-1 text-[11px] font-semibold ' + documentStatusClasses(document.status) + '">' + escapeHtml(document.status_label || 'Preview') + '</span>' +
+                '</div>' +
+                '<button type="button" data-purchase-document-preview="' + escapeHtml(document.id) + '" class="mt-3 w-full rounded border border-teal-200 px-3 py-2 text-xs font-semibold text-teal-700 hover:bg-teal-50">Preview Surat</button>' +
+            '</article>';
+        });
+
+        $('[data-purchase-document-list]').html(rows.join(''));
+    }
+
+    function renderPreparedDocumentActions(entry) {
+        const document = entry?.document || {};
+        const actions = [
+            '<button type="button" data-purchase-document-refresh="' + escapeHtml(document.id) + '" class="rounded border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50">Preview Surat</button>',
+        ];
+        const pdf = documentArtifact(entry, 'pdf');
+        const excel = documentArtifact(entry, 'xlsx');
+        const print = documentArtifact(entry, 'print_html');
+
+        if (config.canDownloadOperationalDocument && pdf) {
+            actions.push('<a href="' + escapeHtml(pdf.download_url || documentDownloadUrl(document.id, 'pdf')) + '" class="rounded border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Download PDF</a>');
+        }
+        if (config.canDownloadOperationalDocument && excel) {
+            actions.push('<a href="' + escapeHtml(excel.download_url || documentDownloadUrl(document.id, 'xlsx')) + '" class="rounded border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Download Excel</a>');
+        }
+        if (config.canPrintOperationalDocument && print) {
+            actions.push('<button type="button" data-purchase-document-print="' + escapeHtml(document.id) + '" class="rounded bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800">Cetak Browser</button>');
+        }
+
+        $('[data-purchase-document-actions]').html(actions.join(''));
+    }
+
+    function selectPreparedDocument(documentId) {
+        const entry = preparedDocument(documentId);
+        if (!entry) {
+            return;
+        }
+        const document = entry.document || {};
+        const printArtifact = documentArtifact(entry, 'print_html');
+        activePreparedDocumentId = document.id;
+        renderPreparedDocumentList();
+        renderPreparedDocumentActions(entry);
+        $('[data-purchase-document-title]').text(document.document_type_name || document.document_type_code || 'Surat Pesanan');
+        $('[data-purchase-document-number]').text('Nomor: ' + documentNumberLabel(document));
+        $('[data-purchase-document-preview-loading]').removeClass('hidden').text('Memuat preview...');
+        $documentPreview.addClass('hidden').removeAttr('srcdoc');
+
+        if (!config.canPrepareOperationalDocument || !printArtifact) {
+            $('[data-purchase-document-preview-loading]').text('Preview tidak tersedia untuk hak akses ini.');
+            return;
+        }
+        if (documentPreviewRequest) {
+            documentPreviewRequest.abort();
+        }
+
+        documentPreviewRequest = $.ajax({
+            url: documentPreviewUrl(document.id),
+            method: 'GET',
+            dataType: 'html',
+            headers: { Accept: 'text/html' },
+            success: function (html) {
+                $documentPreview
+                    .off('load.purchaseDocument')
+                    .one('load.purchaseDocument', function () {
+                        $('[data-purchase-document-preview-loading]').addClass('hidden');
+                        $documentPreview.removeClass('hidden');
+                    })
+                    .attr('srcdoc', html);
+            },
+            error: function (xhr, status) {
+                if (status !== 'abort') {
+                    $('[data-purchase-document-preview-loading]').text(documentFailureMessage(xhr));
+                }
+            },
+            complete: function () {
+                documentPreviewRequest = null;
+            },
+        });
+    }
+
+    function renderPreparedDocuments(documents) {
+        preparedDocuments = Array.isArray(documents) ? documents : [];
+        $('[data-purchase-document-loading]').addClass('hidden').removeClass('flex');
+        $('[data-purchase-document-count]').text(preparedDocuments.length + ' dokumen');
+
+        if (!preparedDocuments.length) {
+            $('[data-purchase-document-error]').removeClass('hidden').text('Template Resolver tidak menghasilkan dokumen untuk Purchase Order ini.');
+            return;
+        }
+
+        $('[data-purchase-document-content]').removeClass('hidden');
+        selectPreparedDocument(preparedDocuments[0].document.id);
+    }
+
+    function openPurchaseDocuments(purchaseId, purchaseNumber) {
+        if (!config.canPrepareOperationalDocument || !purchaseId) {
+            notifyError('Anda tidak memiliki akses untuk menyiapkan Surat Pesanan.');
+            return;
+        }
+        if (documentPrepareRequest) {
+            documentPrepareRequest.abort();
+        }
+        resetDocumentModal(purchaseNumber);
+        $documentModal.removeClass('hidden').addClass('flex');
+
+        documentPrepareRequest = $.ajax({
+            url: documentPrepareUrl(purchaseId),
+            method: 'POST',
+            data: { formats: ['pdf', 'xlsx', 'print_html'] },
+            headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            success: function (response) {
+                renderPreparedDocuments(response.data?.documents || []);
+            },
+            error: function (xhr, status) {
+                if (status === 'abort') {
+                    return;
+                }
+                const message = documentFailureMessage(xhr);
+                $('[data-purchase-document-loading]').addClass('hidden').removeClass('flex');
+                $('[data-purchase-document-error]').removeClass('hidden').text(message);
+                notifyError(message);
+            },
+            complete: function () {
+                documentPrepareRequest = null;
+            },
+        });
+    }
+
+    function closePurchaseDocuments() {
+        if (documentPrepareRequest) {
+            documentPrepareRequest.abort();
+        }
+        if (documentPreviewRequest) {
+            documentPreviewRequest.abort();
+        }
+        documentPrepareRequest = null;
+        documentPreviewRequest = null;
+        $documentPreview.removeAttr('srcdoc').addClass('hidden');
+        $documentModal.addClass('hidden').removeClass('flex');
+    }
+
+    function printPreparedDocument(documentId) {
+        const entry = preparedDocument(documentId);
+        if (!entry || !config.canPrintOperationalDocument) {
+            notifyError('Dokumen tidak tersedia untuk dicetak.');
+            return;
+        }
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            notifyError('Browser memblokir jendela cetak. Izinkan pop-up untuk ERP ini.');
+            return;
+        }
+        printWindow.document.write('<!doctype html><title>Menyiapkan cetak...</title><p style="font-family:Arial,sans-serif;padding:24px">Menyiapkan Surat Pesanan...</p>');
+        printWindow.document.close();
+
+        $.ajax({
+            url: documentPrintUrl(entry.document.id),
+            method: 'GET',
+            dataType: 'html',
+            headers: { Accept: 'text/html' },
+            success: function (html) {
+                let printStarted = false;
+                const startPrint = function () {
+                    if (printStarted || printWindow.closed) {
+                        return;
+                    }
+                    printStarted = true;
+                    printWindow.focus();
+                    printWindow.print();
+                };
+                printWindow.onload = function () { window.setTimeout(startPrint, 250); };
+                printWindow.document.open();
+                printWindow.document.write(html);
+                printWindow.document.close();
+                window.setTimeout(startPrint, 1000);
+            },
+            error: function (xhr) {
+                printWindow.close();
+                notifyError(documentFailureMessage(xhr));
+            },
+        });
+    }
+
     function fillForm(purchase) {
         $form.find('[name="purchase_number"]').val(purchase.purchase_number);
         $form.find('[name="supplier_invoice_number"]').val(purchase.supplier_invoice_number || '');
@@ -1224,6 +1573,7 @@
         $form.find('[name="order_method"]').val(purchase.order_method || 'sales_visit');
         $form.find('[name="branch_id"]').val(purchase.branch_id);
         $form.find('[name="supplier_id"]').val(purchase.supplier_id);
+        $procurementLetterType.val(purchase.procurement_letter_type || '');
         procurementLetterTouched = Boolean(purchase.procurement_letter_id);
         $procurementLetter.val(purchase.procurement_letter_id || purchase.default_procurement_letter_id || '');
         $form.find('[name="payment_method"]').val(purchase.payment_method || 'credit');
@@ -1252,6 +1602,7 @@
             setPurchaseRequestStructureLocked(false);
         }
         syncDefaultProcurementLetter(!procurementLetterTouched);
+        syncProcurementLetterTypeWarning();
         renderWorkflowTimeline($('[data-purchase-form-timeline]'), purchase.workflow_timeline || config.workflowTimeline || []);
         updateSupplierTaxInfo();
         loadSupplierCreditBalance();
@@ -1291,6 +1642,13 @@
         activeDetailPurchaseId = purchase.id;
         $('[data-purchase-detail-number]').text(purchase.purchase_number || '-');
         $('[data-purchase-detail-procurement-letter]').text(purchase.procurement_letter_label || '-');
+        $('[data-purchase-detail-letter-type]').html(procurementLetterTypeBadge(
+            purchase.procurement_letter_type,
+            purchase.procurement_letter_type_short_label,
+            purchase.procurement_letter_type_tone
+        ));
+        $('[data-purchase-detail-letter-warning]').toggleClass('hidden', !purchase.procurement_letter_type_warning);
+        $('[data-purchase-detail-letter-warning-text]').text(purchase.procurement_letter_type_warning || '');
         $('[data-purchase-detail-order-method]').text(purchase.order_method_label || '-');
         const hasSupplierInvoice = Boolean(String(purchase.supplier_invoice_number || '').trim());
         $('[data-purchase-detail-invoice]').text(hasSupplierInvoice ? purchase.supplier_invoice_number : 'Belum Diregistrasi');
@@ -1810,6 +2168,16 @@
             activeDetailPurchaseId = null;
             $detailModal.addClass('hidden').removeClass('flex');
         });
+        $('[data-purchase-document-open]').on('click', function () {
+            openPurchaseDocuments(activeDetailPurchaseId, $('[data-purchase-detail-number]').first().text());
+        });
+        $('[data-purchase-document-close]').on('click', closePurchaseDocuments);
+        $documentModal.on('click', '[data-purchase-document-preview], [data-purchase-document-refresh]', function () {
+            selectPreparedDocument($(this).data('purchase-document-preview') || $(this).data('purchase-document-refresh'));
+        });
+        $documentModal.on('click', '[data-purchase-document-print]', function () {
+            printPreparedDocument($(this).data('purchase-document-print'));
+        });
         $('[data-purchase-receive-close]').on('click', closeReceiveModal);
         $('[data-purchase-reconciliation-verify]').on('click', verifyReconciliation);
         $('[data-purchase-supplier-return-shortcut]').on('click', supplierReturnShortcut);
@@ -1835,10 +2203,15 @@
                 $(this).closest('[data-purchase-item-row]').remove();
             }
             syncDefaultProcurementLetter();
+            syncProcurementLetterTypeWarning();
             updatePurchaseSummary();
         });
         $items.on('change', 'select[name$="[medicine_id]"]', function () { applySelectedMedicine($(this)); });
-        $items.on('input change', 'input[name$="[quantity]"], input[name$="[unit_price]"], input[name$="[discount_percent]"]', updatePurchaseSummary);
+        $items.on('input change', 'input[name$="[quantity]"]', function () {
+            syncProcurementLetterTypeWarning();
+            updatePurchaseSummary();
+        });
+        $items.on('input change', 'input[name$="[unit_price]"], input[name$="[discount_percent]"]', updatePurchaseSummary);
         $form.on('input change', '[name="payment_method"], [name="paid_amount"], [name="cash_amount"], [name="bank_amount"], [name="credit_note_usage_amount"], [name="admin_fee"], [name="shipping_cost"]', updatePurchaseSummary);
         $form.on('change', '[name="credit_note_usage_mode"]', function () {
             if ($(this).val() === 'none') {
@@ -1848,6 +2221,7 @@
             updatePurchaseSummary();
         });
         $procurementLetter.on('change', function () { procurementLetterTouched = true; });
+        $procurementLetterType.on('change', syncProcurementLetterTypeWarning);
         $('#purchase-supplier-id').on('change', function () {
             updateSupplierTaxInfo();
             loadSupplierCreditBalance();
@@ -1872,6 +2246,9 @@
 
         $('#purchases-table').on('click', '[data-purchase-detail]', function () {
             loadPurchase($(this).data('purchase-detail'), showDetail);
+        });
+        $('#purchases-table').on('click', '[data-purchase-documents]', function () {
+            openPurchaseDocuments($(this).data('purchase-documents'), $(this).data('purchase-source-number'));
         });
         $('#purchases-table').on('click', '[data-purchase-edit]', function () {
             const id = $(this).data('purchase-edit');

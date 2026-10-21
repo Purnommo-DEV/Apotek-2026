@@ -247,7 +247,7 @@ final readonly class RegulatorySandboxSimulationService
                         $formatChecks[$format]++;
                         $formatBytes[$format] += strlen((string) $download['contents']);
                     }
-                    $this->documentPlatform->recordPrint(
+                    $this->documentPlatform->recordPrintRequest(
                         $issuedDocument,
                         $this->context(
                             $personas['purchasing'],

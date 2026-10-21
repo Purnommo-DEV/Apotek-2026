@@ -11,6 +11,16 @@ Route::middleware(['auth', 'user.active', 'session.timeout', 'password.changed']
     Route::post('settings', [SystemSettingController::class, 'update'])
         ->middleware('permission:settings.edit')
         ->name('settings.update');
+    Route::get('settings/documents', [SystemSettingController::class, 'documentConfiguration'])
+        ->middleware('permission:settings.view')
+        ->name('settings.documents.index');
+    Route::post('settings/company-profile', [SystemSettingController::class, 'updateCompanyProfile'])
+        ->middleware('permission:settings.edit')
+        ->name('settings.company-profile.update');
+    Route::post('settings/documents/numbering/{letterType}', [SystemSettingController::class, 'updateDocumentNumbering'])
+        ->middleware('permission:settings.edit')
+        ->where('letterType', 'regular|precursor|alkes|bmhp')
+        ->name('settings.documents.numbering.update');
     Route::post('settings/backups', [SystemSettingController::class, 'backup'])
         ->middleware('permission:settings.export')
         ->name('settings.backups.store');

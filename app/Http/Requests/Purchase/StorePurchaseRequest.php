@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Purchase;
 
 use App\Enums\MedicineStatus;
+use App\Enums\ProcurementLetterType;
 use App\Enums\SupplierStatus;
 use App\Support\ProductGenericSupport;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,6 +43,7 @@ class StorePurchaseRequest extends FormRequest
                     ->whereNull('deleted_at'),
             ],
             'procurement_letter_id' => ['nullable', 'integer', Rule::exists('procurement_letters', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'procurement_letter_type' => ['nullable', Rule::enum(ProcurementLetterType::class)],
             'purchase_number' => ['nullable', 'string', 'max:100', Rule::unique('purchase_orders', 'purchase_number')],
             'supplier_invoice_number' => ['nullable', 'string', 'max:120', Rule::unique('purchase_orders', 'supplier_invoice_number')->whereNull('deleted_at')],
             'delivery_note_number' => ['nullable', 'string', 'max:120'],
@@ -96,6 +98,7 @@ class StorePurchaseRequest extends FormRequest
                 ? str($this->input('delivery_note_number'))->upper()->replace(' ', '-')->toString()
                 : null,
             'procurement_letter_id' => $this->input('procurement_letter_id') ?: null,
+            'procurement_letter_type' => $this->input('procurement_letter_type') ?: null,
             'invoice_date' => $this->input('invoice_date') ?: $this->input('purchase_date'),
             'received_date' => $this->input('received_date') ?: null,
             'due_date' => $this->input('due_date') ?: null,
@@ -157,6 +160,7 @@ class StorePurchaseRequest extends FormRequest
             'branch_id' => 'Cabang',
             'supplier_id' => 'Supplier',
             'procurement_letter_id' => 'Surat pemesanan',
+            'procurement_letter_type' => 'Jenis Surat Pesanan',
             'purchase_number' => 'Nomor Purchase Order',
             'supplier_invoice_number' => 'Nomor faktur supplier',
             'delivery_note_number' => 'Nomor surat jalan',

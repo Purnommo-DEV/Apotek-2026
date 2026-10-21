@@ -6,10 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\DocumentPlatformBatch;
 use App\Models\DocumentPlatformDocument;
 use App\Models\PurchaseOrder;
-use App\Models\RegulatoryDocumentInstance;
 use App\Services\DocumentPlatform\Application\DocumentPlatformBatchService;
 use App\Services\DocumentPlatform\Application\DocumentPlatformService;
-use App\Services\Regulatory\Application\EnterpriseRegulatoryGateway;
+use App\Services\DocumentPlatform\Infrastructure\OperationalPurchaseOrderDocumentAdapter;
 use App\Services\Regulatory\Application\RegulatoryOperationContextFactory;
 use App\Services\Regulatory\Contracts\CanonicalRegulatorySnapshot;
 use Illuminate\Http\JsonResponse;
@@ -37,14 +36,16 @@ class DocumentPlatformController extends Controller
         }
 
         return response()->json([
-            'data' => $query->paginate(min(100, max(1, (int) $request->input('per_page', 25)))),
+            'data' => $query
+                ->paginate(min(100, max(1, (int) $request->input('per_page', 25))))
+                ->withQueryString(),
         ]);
     }
 
     public function preparePurchaseOrder(
         Request $request,
         PurchaseOrder $purchaseOrder,
-        EnterpriseRegulatoryGateway $gateway,
+        OperationalPurchaseOrderDocumentAdapter $adapter,
         RegulatoryOperationContextFactory $contexts,
         DocumentPlatformService $platform
     ): JsonResponse {
@@ -54,27 +55,25 @@ class DocumentPlatformController extends Controller
         ]);
         $context = $contexts->make(
             mode: 'preview',
-            intent: 'document_platform.preview_purchase_order',
+            intent: OperationalPurchaseOrderDocumentAdapter::INTENT,
             idempotencyKey: 'document-platform-preview:po:'.$purchaseOrder->id,
             scope: ['branch_ids' => [$purchaseOrder->branch_id]],
             options: ['persist' => false]
         );
-        $planning = $gateway->planPurchaseOrder((int) $purchaseOrder->id, $context);
-        if ($planning->isBlocked() || ! $planning->canonicalSnapshot instanceof CanonicalRegulatorySnapshot) {
-            return response()->json([
-                'message' => 'Purchase Order belum memenuhi prasyarat Regulatory Engine.',
-                'blockers' => $planning->resolution->blockers,
-                'resolution' => $planning->resolution->toArray(),
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        $planning = $adapter->plan($purchaseOrder, $context);
 
         $documents = [];
-        foreach ($planning->canonicalSnapshot->documents as $snapshotDocument) {
+        foreach ($planning->snapshot->documents as $snapshotDocument) {
             $uid = (string) ($snapshotDocument['document_uid'] ?? '');
             if ($uid === '') {
                 continue;
             }
-            $platformDocument = $platform->prepare($planning->canonicalSnapshot, $uid, $context);
+            $platformDocument = $platform->prepare(
+                $this->canonicalSnapshotForExistingDocument($planning->snapshot, $uid),
+                $uid,
+                $context
+            );
+            $platformDocument = $platform->ensureOperationalDocumentNumber($platformDocument, $context);
             $preview = $platform->preview($platformDocument, $context, $validated['formats'] ?? null);
             $documents[] = [
                 'document' => $platform->payload($preview['document']),
@@ -98,7 +97,7 @@ class DocumentPlatformController extends Controller
         return response()->json([
             'data' => [
                 'purchase_order_id' => $purchaseOrder->id,
-                'resolution' => $planning->resolution->toArray(),
+                'resolution' => $planning->resolution,
                 'documents' => $documents,
             ],
         ]);
@@ -107,7 +106,7 @@ class DocumentPlatformController extends Controller
     public function generatePurchaseOrder(
         Request $request,
         PurchaseOrder $purchaseOrder,
-        EnterpriseRegulatoryGateway $gateway,
+        OperationalPurchaseOrderDocumentAdapter $adapter,
         RegulatoryOperationContextFactory $contexts,
         DocumentPlatformService $platform
     ): JsonResponse {
@@ -117,34 +116,22 @@ class DocumentPlatformController extends Controller
         ]);
         $context = $contexts->make(
             mode: 'generate',
-            intent: 'document_platform.generate_purchase_order',
+            intent: OperationalPurchaseOrderDocumentAdapter::INTENT,
             idempotencyKey: 'document-platform-generate:po:'.$purchaseOrder->id,
             scope: ['branch_ids' => [$purchaseOrder->branch_id]],
             options: ['persist' => true]
         );
-        $planning = $gateway->planPurchaseOrder((int) $purchaseOrder->id, $context);
-        if ($planning->isBlocked() || ! $planning->canonicalSnapshot instanceof CanonicalRegulatorySnapshot) {
-            return response()->json([
-                'message' => 'Purchase Order belum memenuhi prasyarat Regulatory Engine.',
-                'blockers' => $planning->resolution->blockers,
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
-
-        $instances = RegulatoryDocumentInstance::query()
-            ->whereIn('document_uid', array_column($planning->canonicalSnapshot->documents, 'document_uid'))
-            ->get()
-            ->keyBy('document_uid');
+        $planning = $adapter->plan($purchaseOrder, $context);
         $documents = [];
-        foreach ($planning->canonicalSnapshot->documents as $snapshotDocument) {
+        foreach ($planning->snapshot->documents as $snapshotDocument) {
             $uid = (string) ($snapshotDocument['document_uid'] ?? '');
             if ($uid === '') {
                 continue;
             }
             $platformDocument = $platform->prepare(
-                $planning->canonicalSnapshot,
+                $this->canonicalSnapshotForExistingDocument($planning->snapshot, $uid),
                 $uid,
-                $context,
-                $instances->get($uid)
+                $context
             );
             $generated = $platform->generate($platformDocument, $context, $validated['formats'] ?? null);
             $documents[] = [
@@ -170,17 +157,32 @@ class DocumentPlatformController extends Controller
         DocumentPlatformDocument $documentPlatformDocument,
         DocumentPlatformService $platform,
         RegulatoryOperationContextFactory $contexts
-    ): JsonResponse {
+    ): JsonResponse|Response {
         $validated = $request->validate([
             'formats' => ['nullable', 'array', 'min:1'],
             'formats.*' => ['string', 'in:pdf,xlsx,print_html'],
+            'format' => ['nullable', 'string', 'in:print_html'],
         ]);
         $context = $contexts->make(
             mode: 'preview',
             intent: 'document_platform.preview',
             idempotencyKey: 'document-platform-preview:'.$documentPlatformDocument->document_uid
         );
-        $result = $platform->preview($documentPlatformDocument, $context, $validated['formats'] ?? null);
+        $formats = isset($validated['format'])
+            ? [$validated['format']]
+            : ($validated['formats'] ?? null);
+        $result = $platform->preview($documentPlatformDocument, $context, $formats);
+
+        if (($validated['format'] ?? null) === 'print_html') {
+            $artifact = $result['artifacts']['print_html'];
+            $contents = Storage::disk($artifact->storage_disk ?: 'local')->get($artifact->storage_path);
+
+            return response($contents, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Content-Disposition' => 'inline',
+                'X-Document-Checksum' => $artifact->checksum,
+            ]);
+        }
 
         return response()->json([
             'data' => [
@@ -319,7 +321,7 @@ class DocumentPlatformController extends Controller
             'print_html',
             $context
         );
-        $platform->recordPrint(
+        $platform->recordPrintRequest(
             $documentPlatformDocument,
             $context,
             max(1, (int) $request->input('copies', 1)),
@@ -415,5 +417,26 @@ class DocumentPlatformController extends Controller
             ],
             $artifacts
         ));
+    }
+
+    private function canonicalSnapshotForExistingDocument(
+        CanonicalRegulatorySnapshot $current,
+        string $documentUid
+    ): CanonicalRegulatorySnapshot {
+        $existing = DocumentPlatformDocument::query()
+            ->where('document_uid', $documentUid)
+            ->first();
+        if (! $existing instanceof DocumentPlatformDocument) {
+            return $current;
+        }
+
+        $stored = CanonicalRegulatorySnapshot::fromArray((array) $existing->snapshot_payload);
+        $currentSource = $current->sourceLineage;
+        $storedSource = $stored->sourceLineage;
+        $sameSourceVersion = ($currentSource['source_type'] ?? null) === ($storedSource['source_type'] ?? null)
+            && (string) ($currentSource['source_id'] ?? '') === (string) ($storedSource['source_id'] ?? '')
+            && ($currentSource['source_version'] ?? null) === ($storedSource['source_version'] ?? null);
+
+        return $sameSourceVersion ? $stored : $current;
     }
 }

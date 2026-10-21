@@ -62,6 +62,7 @@
                     ['label' => 'Alasan Retur', 'route' => 'return-reasons.index', 'permission' => 'return-reasons.view', 'icon' => 'repeat', 'patterns' => ['return-reasons.*']],
                     ['label' => 'Pasien', 'route' => 'patients.index', 'permission' => 'patients.view', 'icon' => 'users', 'patterns' => ['patients.*']],
                     ['label' => 'Master Produk', 'route' => 'products.index', 'permission' => 'medicines.view', 'icon' => 'pill', 'patterns' => ['products.*', 'product-supports.*', 'medicines.*', 'medicine-supports.*']],
+                    ['label' => 'Regulatory Assignment', 'route' => 'regulatory-assignments.index', 'permission' => 'regulatory.rules.manage', 'icon' => 'shield', 'patterns' => ['regulatory-assignments.*']],
                     ['label' => 'Keanggotaan Pasien', 'route' => 'memberships.index', 'permission' => 'memberships.view', 'icon' => 'badge', 'patterns' => ['memberships.*']],
                     ['label' => 'Poin Loyalitas', 'route' => 'loyalty-points.index', 'permission' => 'loyalty-points.view', 'icon' => 'activity', 'patterns' => ['loyalty-points.*']],
                     ['label' => 'Promo', 'route' => 'promotions.index', 'permission' => 'promotions.view', 'icon' => 'badge-percent', 'patterns' => ['promotions.*']],
@@ -131,8 +132,6 @@
                 'items' => [
                     ['label' => 'Analitik', 'route' => 'analytics.index', 'permission' => 'analytics.view', 'icon' => 'analytics', 'patterns' => ['analytics.*']],
                     ['label' => 'Registri Dokumen', 'route' => 'documents.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['documents.*']],
-                    ['label' => 'Template Dokumen', 'route' => 'document-templates.index', 'permission' => 'documents.view', 'icon' => 'file-text', 'patterns' => ['document-templates.*']],
-                    ['label' => 'Master Tanda Tangan', 'route' => 'document-signatures.index', 'permission' => 'documents.view', 'icon' => 'badge', 'patterns' => ['document-signatures.*']],
                     ['label' => 'Rekening Koran Supplier', 'route' => 'supplier-account-statements.index', 'permission' => 'reports.view', 'icon' => 'receipt', 'patterns' => ['supplier-account-statements.*']],
                     ['label' => 'Laporan', 'route' => 'reports.index', 'permission' => 'reports.view', 'icon' => 'file-text', 'patterns' => ['reports.*']],
                     ['label' => 'Impor & Ekspor', 'route' => 'import-export.index', 'permission' => 'import-export.view', 'icon' => 'archive', 'patterns' => ['import-export.*']],
@@ -145,7 +144,8 @@
                 'items' => [
                     ['label' => 'Peran', 'route' => 'roles.index', 'permission' => 'roles.view', 'icon' => 'shield', 'patterns' => ['roles.*']],
                     ['label' => 'Hak Akses', 'route' => 'permissions.index', 'permission' => 'permissions.view', 'icon' => 'shield', 'patterns' => ['permissions.*']],
-                    ['label' => 'Pengaturan Sistem', 'route' => 'settings.index', 'permission' => 'settings.view', 'icon' => 'settings', 'patterns' => ['settings.*']],
+                    ['label' => 'Pengaturan Sistem', 'route' => 'settings.index', 'permission' => 'settings.view', 'icon' => 'settings', 'patterns' => ['settings.index', 'settings.update', 'settings.backups.*', 'settings.restore']],
+                    ['label' => 'Pengaturan Dokumen', 'route' => 'settings.documents.index', 'permission' => 'settings.view', 'icon' => 'file-text', 'patterns' => ['settings.documents.*', 'settings.company-profile.*']],
                     ['label' => 'Jenis Pelanggan', 'route' => 'customer-types.index', 'permission' => 'settings.view', 'icon' => 'users', 'patterns' => ['customer-types.*']],
                     ['label' => 'Jejak Audit', 'route' => 'audit-trails.index', 'permission' => 'audit-trails.view', 'icon' => 'activity', 'patterns' => ['audit-trails.*']],
                 ],
@@ -269,6 +269,18 @@
                 'note' => 'Kategori, golongan, bentuk sediaan, produsen, dan satuan berasal dari master terkait.',
                 'information' => 'Satuan dasar adalah satuan terkecil penyimpanan stok. Contoh: satu strip dapat dikonversi menjadi sepuluh tablet sebagai satuan dasar.',
                 'links' => [],
+            ],
+            'regulatory-assignments.index' => [
+                'description' => 'Kelola klasifikasi regulasi produk secara versioned, effective-dated, dan berbasis evidence.',
+                'purpose' => 'Pastikan setiap produk memiliki Regulatory Assignment terverifikasi sebelum digunakan oleh Regulatory Resolver.',
+                'steps' => ['Pilih produk.', 'Buat assignment sebagai Draf dengan rule dan evidence yang valid.', 'Ajukan untuk verifikasi lalu aktifkan setelah ditinjau.'],
+                'tip' => 'Kategori produk tidak menentukan kategori regulasi; gunakan evidence dan Regulatory Rule yang berlaku.',
+                'note' => 'Assignment aktif bersifat immutable. Tangguhkan versi aktif sebelum mengaktifkan versi pengganti yang periodenya bertumpang tindih.',
+                'information' => 'Regulatory Resolver tetap fail-closed apabila assignment, rule, evidence, atau master pendukung belum memenuhi syarat.',
+                'links' => [
+                    ['label' => 'Buka Master Produk', 'route' => 'products.index', 'permission' => 'medicines.view', 'icon' => 'pill'],
+                    ['label' => 'Buka Purchase Order', 'route' => 'purchases.index', 'permission' => 'purchases.view', 'icon' => 'shopping-cart'],
+                ],
             ],
             'credit-notes.index' => [
                 'description' => 'Kelola saldo Credit Note supplier yang dapat digunakan untuk mengurangi pembayaran pembelian.',

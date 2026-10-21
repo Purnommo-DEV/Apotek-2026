@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Master;
 
 use App\Enums\MedicineStatus;
+use App\Enums\ProcurementLetterType;
+use App\Enums\ProductType;
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\ReturnOrderStatus;
@@ -31,6 +33,7 @@ use App\Services\Foundation\PolicyEngine;
 use App\Services\Foundation\PricingEngine;
 use App\Services\Foundation\TaxEngine;
 use App\Services\Master\ProcurementLetterService;
+use App\Services\Master\ProcurementLetterTypeAdvisor;
 use App\Services\Master\PurchaseRequestService;
 use App\Services\Master\PurchaseService;
 use App\Services\Master\ReportService;
@@ -146,6 +149,22 @@ class PurchaseController extends Controller
                 ->values()
                 ->all(),
             'procurementLetterDefaultMap' => $procurementLetterService->defaultMap(),
+            'procurementLetterTypes' => collect(ProcurementLetterType::cases())
+                ->map(fn (ProcurementLetterType $type): array => [
+                    'value' => $type->value,
+                    'label' => $type->label(),
+                    'short_label' => $type->shortLabel(),
+                    'tone' => $type->badgeTone(),
+                    'expected_product_types' => array_map(
+                        static fn (ProductType $productType): string => $productType->value,
+                        $type->expectedProductTypes()
+                    ),
+                ])
+                ->values()
+                ->all(),
+            'productTypeLabels' => collect(ProductType::cases())
+                ->mapWithKeys(fn (ProductType $type): array => [$type->value => $type->label()])
+                ->all(),
             'orderMethodOptions' => $this->orderMethodOptions(),
             'workflowTimelineOptions' => collect(PurchaseStatus::workflowTimeline())
                 ->map(fn (PurchaseStatus $status): array => [
@@ -197,6 +216,9 @@ class PurchaseController extends Controller
             ->addColumn('branch_name', fn (PurchaseOrder $purchase): string => $purchase->branch?->name ?? '-')
             ->addColumn('supplier_name', fn (PurchaseOrder $purchase): string => $purchase->supplier?->name ?? '-')
             ->addColumn('procurement_letter_label', fn (PurchaseOrder $purchase): string => $this->procurementLetterLabel($purchase))
+            ->addColumn('procurement_letter_type', fn (PurchaseOrder $purchase): ?string => $purchase->procurement_letter_type?->value)
+            ->addColumn('procurement_letter_type_label', fn (PurchaseOrder $purchase): string => $purchase->procurement_letter_type?->shortLabel() ?? 'BELUM DIPILIH')
+            ->addColumn('procurement_letter_type_tone', fn (PurchaseOrder $purchase): string => $purchase->procurement_letter_type?->badgeTone() ?? 'gray')
             ->addColumn('order_method_label', fn (PurchaseOrder $purchase): string => $this->procurementOrderMethodLabel($purchase->order_method))
             ->addColumn('subtotal_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->subtotal))
             ->addColumn('discount_total_label', fn (PurchaseOrder $purchase): string => $this->money($purchase->discount_total))
@@ -646,6 +668,7 @@ class PurchaseController extends Controller
         $purchaseRequestPayload = $purchase->purchaseRequest instanceof PurchaseRequest
             ? $this->purchaseRequestOptionPayload($purchase->purchaseRequest)
             : null;
+        $procurementLetterType = $purchase->procurement_letter_type;
 
         return [
             'id' => $purchase->id,
@@ -663,6 +686,11 @@ class PurchaseController extends Controller
             'procurement_letter_label' => $effectiveProcurementLetter
                 ? $effectiveProcurementLetter->code.' - '.$effectiveProcurementLetter->name
                 : '-',
+            'procurement_letter_type' => $procurementLetterType?->value,
+            'procurement_letter_type_label' => $procurementLetterType?->label() ?? 'Belum dipilih',
+            'procurement_letter_type_short_label' => $procurementLetterType?->shortLabel() ?? 'BELUM DIPILIH',
+            'procurement_letter_type_tone' => $procurementLetterType?->badgeTone() ?? 'gray',
+            'procurement_letter_type_warning' => app(ProcurementLetterTypeAdvisor::class)->warning($purchase),
             'default_procurement_letter_id' => $defaultProcurementLetterId,
             'purchase_number' => $purchase->purchase_number,
             'supplier_invoice_number' => $purchase->supplier_invoice_number,

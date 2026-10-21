@@ -7,7 +7,9 @@ use App\Models\DatabaseBackup;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\Foundation\DocumentNumberService;
 use App\Services\System\SystemSettingService;
+use Carbon\CarbonImmutable;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\SystemSettingSeeder;
@@ -182,6 +184,90 @@ class SystemSettingTest extends TestCase
 
         $this->assertNotNull($logo->value);
         Storage::disk('public')->assertExists($logo->value);
+    }
+
+    public function test_super_admin_can_open_document_configuration_with_existing_components(): void
+    {
+        $user = $this->superAdmin();
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->get(route('settings.documents.index'))
+            ->assertOk()
+            ->assertSee('Pengaturan Dokumen')
+            ->assertSee('{seq}/SP/REGULER/{month_roman}/{year}', false)
+            ->assertSee('Stamp belum diaktifkan');
+    }
+
+    public function test_company_profile_can_be_refined_without_full_system_setting_payload(): void
+    {
+        $user = $this->superAdmin();
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('settings.company-profile.update'), [
+                'company_name' => 'PT Atlas Farma Sehat',
+                'pharmacy_clinic_name' => 'Apotek Atlas Farma',
+                'company_address' => 'Jl. Sehat No. 24',
+                'company_village' => 'Sukamaju',
+                'company_district' => 'Cendana',
+                'company_city' => 'Bandung',
+                'company_province' => 'Jawa Barat',
+                'company_postal_code' => '40123',
+                'company_phone' => '022-123456',
+                'company_email' => 'admin@atlas.test',
+                'company_website' => 'https://atlas.test',
+                'pharmacy_sia_number' => 'SIA-ATLAS-2026',
+                'operational_letter_header' => 'APOTEK ATLAS FARMA',
+                'operational_apj_degree' => 'S.Farm., Apt.',
+                'operational_apj_position' => 'Apoteker Penanggung Jawab',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'Profil apotek untuk dokumen operasional berhasil disimpan.');
+
+        foreach ([
+            'company_village' => 'Sukamaju',
+            'company_district' => 'Cendana',
+            'pharmacy_sia_number' => 'SIA-ATLAS-2026',
+            'operational_letter_header' => 'APOTEK ATLAS FARMA',
+            'operational_apj_degree' => 'S.Farm., Apt.',
+            'operational_apj_position' => 'Apoteker Penanggung Jawab',
+        ] as $key => $value) {
+            $this->assertDatabaseHas('system_settings', ['key' => $key, 'value' => $value]);
+        }
+    }
+
+    public function test_operational_letter_numbering_uses_separate_existing_sequences_and_never_moves_back(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-08-08 10:00:00'));
+        $user = $this->superAdmin();
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('settings.documents.numbering.update', ['letterType' => 'regular']), [
+                'format' => '{seq}/SP/REGULER/{month_roman}/{year}',
+                'number_length' => 1,
+                'reset_period' => 'never',
+                'last_number' => 10,
+                'reason' => 'Migrasi nomor surat lama',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.next_preview', '11/SP/REGULER/VIII/2026');
+
+        $service = app(DocumentNumberService::class);
+        $this->assertSame('11/SP/REGULER/VIII/2026', $service->generate('regulatory.regular-drug-order'));
+        $this->assertSame('1/SP/PREKURSOR/VIII/2026', $service->preview('regulatory.precursor-order'));
+
+        $this->actingAs($user)
+            ->withSession(['auth_last_activity' => now()->timestamp])
+            ->postJson(route('settings.documents.numbering.update', ['letterType' => 'regular']), [
+                'format' => '{seq}/SP/REGULER/{month_roman}/{year}',
+                'number_length' => 1,
+                'reset_period' => 'never',
+                'last_number' => 10,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('last_number');
     }
 
     public function test_database_backup_can_be_created(): void

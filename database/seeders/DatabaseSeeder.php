@@ -29,15 +29,18 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
-            BusinessAdjustmentSeeder::class,
+        ]);
+
+        $this->callWith(BusinessAdjustmentSeeder::class, [
+            'includeBusinessData' => false,
         ]);
 
         $name = trim((string) config('production.bootstrap_admin.name'));
         $email = trim((string) config('production.bootstrap_admin.email'));
         $password = (string) config('production.bootstrap_admin.password');
-        if ($name === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($password) < 12) {
+        if ($name === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($password) < 6) {
             throw new RuntimeException(
-                'INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, dan INITIAL_ADMIN_PASSWORD minimal 12 karakter wajib dikonfigurasi sebelum DatabaseSeeder dijalankan.'
+                'INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, dan INITIAL_ADMIN_PASSWORD minimal 6 karakter wajib dikonfigurasi sebelum DatabaseSeeder dijalankan.'
             );
         }
 
@@ -56,26 +59,10 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call([
-            BranchSeeder::class,
             SystemSettingSeeder::class,
             DocumentNumberSettingSeeder::class,
             RegulatoryMasterSeeder::class,
             DocumentPlatformSeeder::class,
-            DoctorSeeder::class,
-            PharmacistSeeder::class,
-            SupplierSeeder::class,
-            MedicineSeeder::class,
-            ShiftSeeder::class,
-            StockSeeder::class,
-            PatientSeeder::class,
-            PurchaseSeeder::class,
-            PrescriptionSeeder::class,
-            SaleSeeder::class,
-            PatientQueueSeeder::class,
-            MedicalExaminationSeeder::class,
-            MedicalRecordSeeder::class,
-            AttendanceSeeder::class,
-            AuditTrailSeeder::class,
         ]);
     }
 }

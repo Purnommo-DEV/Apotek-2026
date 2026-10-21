@@ -46,7 +46,7 @@ final class EloquentDocumentTemplateResolver implements DocumentTemplateResolver
         $supplierId = $this->intValue($supplier['id'] ?? null);
         $supplierCode = (string) ($supplier['code'] ?? '');
         $locale = $snapshot->locale;
-        $regulatoryCodes = $this->regulatoryCodes($document);
+        $templateScopeCodes = $this->templateScopeCodes($document);
         $scored = [];
 
         foreach ($candidates as $candidate) {
@@ -64,7 +64,7 @@ final class EloquentDocumentTemplateResolver implements DocumentTemplateResolver
             $localeMatch = $this->localeScopeMatch($candidate->metadata, $locale);
             $regulatoryMatch = $this->regulatoryScopeMatch(
                 $candidate->regulatory_scope,
-                $regulatoryCodes
+                $templateScopeCodes
             );
 
             if (! $branchMatch['eligible']
@@ -313,14 +313,14 @@ final class EloquentDocumentTemplateResolver implements DocumentTemplateResolver
     }
 
     /** @return list<string> */
-    private function regulatoryCodes(array $document): array
+    private function templateScopeCodes(array $document): array
     {
         $codes = [];
         foreach (($document['items'] ?? []) as $item) {
             if (! is_array($item)) {
                 continue;
             }
-            foreach (['regulatory_category_code', 'regulatory_identity'] as $key) {
+            foreach (['template_scope_code', 'regulatory_category_code', 'regulatory_identity'] as $key) {
                 if (filled($item[$key] ?? null)) {
                     $codes[] = (string) $item[$key];
                 }

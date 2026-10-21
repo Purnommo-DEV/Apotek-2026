@@ -11,6 +11,7 @@ use App\Models\DocumentRegistry;
 use App\Models\DocumentRegistryActivity;
 use App\Models\DocumentRegistryArtifact;
 use App\Models\DocumentRegistryEvidence;
+use App\Models\DocumentSignature;
 use App\Models\DocumentType;
 use App\Models\Medicine;
 use App\Models\Pharmacist;
@@ -26,6 +27,7 @@ use App\Models\RegulatoryOperationMetric;
 use App\Models\RegulatoryProductProfile;
 use App\Models\RegulatoryRule;
 use App\Models\RegulatorySupplierQualification;
+use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\DocumentPlatform\Application\DocumentPlatformService;
@@ -42,7 +44,9 @@ use App\Support\Audit\EnterpriseActor;
 use App\Support\Audit\EnterpriseActorContext;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DocumentPlatformSeeder;
+use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RegulatoryMasterSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -246,6 +250,53 @@ class RegulatoryEngineTest extends TestCase
         $this->assertSame('simulation', RegulatoryOperationMetric::query()->firstOrFail()->actor_type);
     }
 
+    public function test_purchase_snapshot_embeds_effective_transparent_png_signature_for_apj(): void
+    {
+        Storage::fake('public');
+        $this->seed(RegulatoryMasterSeeder::class);
+        $fixture = $this->verifiedPurchaseOrder();
+        $path = 'document-signatures/apj-regulatory.png';
+        $contents = $this->transparentSignaturePng();
+        Storage::disk('public')->put($path, $contents);
+        DocumentSignature::query()->create([
+            'user_id' => $fixture['authority_user']->id,
+            'name' => $fixture['authority_user']->name,
+            'role_label' => 'Apoteker Penanggung Jawab',
+            'signature_path' => $path,
+            'is_active' => true,
+            'valid_from' => '2026-07-24',
+        ]);
+
+        $result = app(EnterpriseActorContext::class)->run(
+            EnterpriseActor::simulation('REGULATORY-SIGNATURE', 'APJ signature snapshot regression'),
+            function () use ($fixture) {
+                $context = app(RegulatoryOperationContextFactory::class)->make(
+                    mode: 'preview',
+                    intent: PurchaseOrderSnapshotProvider::INTENT,
+                    idempotencyKey: 'regulatory-signature-'.$fixture['purchase_order']->id,
+                    effectiveAt: CarbonImmutable::parse('2026-07-25 09:00:00'),
+                    options: ['trusted_system_operation' => true, 'persist' => false]
+                );
+
+                return app(EnterpriseRegulatoryGateway::class)->planPurchaseOrder(
+                    (int) $fixture['purchase_order']->id,
+                    $context
+                );
+            }
+        );
+
+        $signature = data_get($result->canonicalSnapshot?->authority, 'digital_signature');
+        $this->assertIsArray($signature);
+        $this->assertSame('image/png', $signature['mime_type']);
+        $this->assertSame(hash('sha256', $contents), $signature['content_hash']);
+        $this->assertStringStartsWith('data:image/png;base64,', $signature['content_data_uri']);
+        $this->assertSame(
+            $signature['content_hash'],
+            data_get($result->canonicalSnapshot?->documents, '0.authority.digital_signature.content_hash')
+        );
+        $this->assertTrue($result->canonicalSnapshot?->verifyIntegrity());
+    }
+
     public function test_complete_sandbox_marker_propagates_to_snapshot_and_document_projection(): void
     {
         $this->seed(RegulatoryMasterSeeder::class);
@@ -396,7 +447,7 @@ class RegulatoryEngineTest extends TestCase
             'print_html',
             $this->platformContext((int) $issuer->id, 'download-print')
         );
-        $platform->recordPrint(
+        $platform->recordPrintRequest(
             $archived,
             $this->platformContext((int) $issuer->id, 'print')
         );
@@ -445,7 +496,7 @@ class RegulatoryEngineTest extends TestCase
             1,
             DocumentRegistryActivity::query()
                 ->where('document_registry_id', $archived->document_registry_id)
-                ->where('action', 'printed')
+                ->where('action', 'print_requested')
                 ->count()
         );
         $this->assertSame(1, DB::table('regulatory_document_packages')->count());
@@ -469,6 +520,274 @@ class RegulatoryEngineTest extends TestCase
         }
     }
 
+    public function test_purchase_order_ui_routes_complete_official_document_printing_workflow(): void
+    {
+        $this->travelTo('2026-08-01 10:00:00');
+        Storage::fake('local');
+        config(['document_platform.authoritative_enabled' => true]);
+        $this->seed([
+            RegulatoryMasterSeeder::class,
+            DocumentPlatformSeeder::class,
+            PermissionSeeder::class,
+            RoleSeeder::class,
+        ]);
+        $fixture = $this->verifiedPurchaseOrder();
+        $purchaseOrder = $fixture['purchase_order'];
+        $issuer = $fixture['authority_user'];
+        $operator = User::factory()->create();
+        $superAdmin = Role::query()->where('name', 'super-admin')->firstOrFail();
+        $operator->roles()->attach($superAdmin);
+        $issuer->roles()->attach($superAdmin);
+        $operator->load('roles.permissions');
+        $issuer->load('roles.permissions');
+        $before = $this->businessFingerprint($purchaseOrder);
+        $session = ['auth_last_activity' => now()->timestamp];
+
+        $this->actingAs($operator)
+            ->withSession($session)
+            ->get(route('purchases.index'))
+            ->assertOk()
+            ->assertSee('Cetak Surat Pesanan')
+            ->assertSee('data-purchase-document-modal', false);
+
+        $prepare = $this->actingAs($operator)
+            ->withSession($session)
+            ->postJson(route('document-platform.purchase-orders.prepare', $purchaseOrder), [
+                'formats' => ['pdf', 'xlsx', 'print_html'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.purchase_order_id', $purchaseOrder->id)
+            ->assertJsonPath('data.resolution.status', 'resolved')
+            ->assertJsonCount(1, 'data.documents')
+            ->assertJsonPath('data.documents.0.document.document_type_code', 'REGULAR_DRUG_ORDER')
+            ->assertJsonCount(3, 'data.documents.0.artifacts');
+
+        $document = DocumentPlatformDocument::query()
+            ->where('source_type', PurchaseOrder::class)
+            ->where('source_id', $purchaseOrder->id)
+            ->firstOrFail();
+        $formats = collect($prepare->json('data.documents.0.artifacts'))
+            ->pluck('format')
+            ->sort()
+            ->values()
+            ->all();
+        $this->assertSame(['pdf', 'print_html', 'xlsx'], $formats);
+        $this->assertNotNull($document->official_document_number);
+        $this->assertMatchesRegularExpression('/^SP-OBT-202608-\d{6}$/', $document->official_document_number);
+        $this->assertSame('2.3.1', data_get($document->template_pins, 'pdf.template_version'));
+        $this->assertSame('2.3.1', data_get($document->template_pins, 'xlsx.template_version'));
+        $this->assertSame('2.3.1', data_get($document->template_pins, 'print_html.template_version'));
+
+        $previewHtml = $this->actingAs($operator)
+            ->withSession($session)
+            ->get(route('document-platform.preview', $document).'?format=print_html', [
+                'Accept' => 'text/html',
+            ])
+            ->assertOk()
+            ->assertHeader('content-type', 'text/html; charset=UTF-8')
+            ->assertHeader('content-disposition', 'inline');
+        $this->assertStringContainsString('SURAT PESANAN OBAT REGULER', $previewHtml->getContent());
+        $this->assertStringContainsString($document->official_document_number, $previewHtml->getContent());
+        $this->assertStringNotContainsString('BELUM BERNOMOR', $previewHtml->getContent());
+        $this->assertStringContainsString($purchaseOrder->supplier->name, $previewHtml->getContent());
+        $this->assertStringContainsString($purchaseOrder->items->firstOrFail()->medicine->name, $previewHtml->getContent());
+
+        $this->actingAs($operator)
+            ->withSession($session)
+            ->postJson(route('document-platform.purchase-orders.prepare', $purchaseOrder), [
+                'formats' => ['pdf', 'xlsx', 'print_html'],
+            ])
+            ->assertOk();
+        $this->assertSame(1, DocumentPlatformDocument::query()
+            ->where('source_type', PurchaseOrder::class)
+            ->where('source_id', $purchaseOrder->id)
+            ->count());
+
+        $this->actingAs($operator)
+            ->withSession($session)
+            ->postJson(route('document-platform.purchase-orders.generate', $purchaseOrder), [
+                'formats' => ['pdf', 'xlsx', 'print_html'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.documents.0.document.status', 'generated');
+        $this->actingAs($operator)
+            ->withSession($session)
+            ->postJson(route('document-platform.review', $document), ['reason' => 'Isi Purchase Order diverifikasi.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_review');
+        $this->actingAs($issuer)
+            ->withSession($session)
+            ->postJson(route('document-platform.approve', $document), ['reason' => 'Format dan data disetujui.'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+        $issue = $this->actingAs($issuer)
+            ->withSession($session)
+            ->postJson(route('document-platform.issue', $document), [
+                'formats' => ['pdf', 'xlsx', 'print_html'],
+                'reason' => 'Diterbitkan oleh APJ untuk pengiriman ke distributor.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.document.status', 'issued');
+
+        $document->refresh();
+        $officialNumber = (string) $issue->json('data.document.official_document_number');
+        $this->assertNotSame('', $officialNumber);
+        $this->assertSame($officialNumber, $document->official_document_number);
+
+        $pdf = $this->actingAs($issuer)
+            ->withSession($session)
+            ->get(route('document-platform.download', [$document, 'pdf']))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+
+        $xlsx = $this->actingAs($issuer)
+            ->withSession($session)
+            ->get(route('document-platform.download', [$document, 'xlsx']))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringStartsWith('PK', $xlsx->getContent());
+
+        $print = $this->actingAs($issuer)
+            ->withSession($session)
+            ->get(route('document-platform.print', $document))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/html; charset=UTF-8');
+        $authority = RegulatoryAuthorityAssignment::query()
+            ->with('pharmacist')
+            ->where('branch_id', $purchaseOrder->branch_id)
+            ->firstOrFail();
+        $this->assertStringContainsString($officialNumber, $print->getContent());
+        $this->assertStringContainsString($authority->pharmacist->name, $print->getContent());
+        $this->assertStringContainsString($authority->license_number, $print->getContent());
+
+        $after = $this->businessFingerprint($purchaseOrder);
+        foreach ([
+            'purchase_order',
+            'purchase_items',
+            'stock_rows',
+            'stock_movements',
+            'financial_records',
+        ] as $businessKey) {
+            $this->assertSame($before[$businessKey], $after[$businessKey]);
+        }
+    }
+
+    public function test_regulatory_assignment_ui_explains_missing_active_set_and_is_permission_guarded(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $medicine = Medicine::factory()->create(['name' => 'Produk Tanpa Assignment']);
+        $session = ['auth_last_activity' => now()->timestamp];
+
+        $this->actingAs(User::factory()->create())
+            ->withSession($session)
+            ->get(route('regulatory-assignments.index'))
+            ->assertForbidden();
+
+        $administrator = User::factory()->create();
+        $administrator->roles()->attach(Role::query()->where('name', 'super-admin')->firstOrFail());
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->get(route('regulatory-assignments.index', ['product' => $medicine->id]))
+            ->assertOk()
+            ->assertSee('Belum terdapat Active Regulatory Rule.')
+            ->assertSee('Produk belum memiliki Regulatory Assignment.')
+            ->assertSee('Regulatory Assignment', false);
+    }
+
+    public function test_regulatory_assignment_ui_runs_governed_lifecycle_and_unblocks_regulatory_resolver(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-08-04 18:30:00', 'UTC'));
+        Storage::fake('local');
+        $this->seed([
+            RegulatoryMasterSeeder::class,
+            DocumentPlatformSeeder::class,
+            PermissionSeeder::class,
+            RoleSeeder::class,
+        ]);
+        $fixture = $this->verifiedPurchaseOrder(includeAssignment: false);
+        $purchaseOrder = $fixture['purchase_order'];
+        $medicine = $purchaseOrder->items()->firstOrFail()->medicine;
+        $rule = RegulatoryRule::query()
+            ->where('rule_code', 'REG.PURCHASE.REGULAR_DRUG.REGULAR_DRUG_ORDER')
+            ->firstOrFail();
+        $source = RegulatoryLegalSource::query()->where('code', 'PERBPOM_5_2026')->firstOrFail();
+        $administrator = User::factory()->create();
+        $administrator->roles()->attach(Role::query()->where('name', 'super-admin')->firstOrFail());
+        $session = ['auth_last_activity' => now()->timestamp];
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->get(route('regulatory-assignments.index', ['product' => $medicine->id]))
+            ->assertOk()
+            ->assertSee($rule->rule_code)
+            ->assertSee($medicine->name)
+            ->assertSee('value="2026-08-05"', false);
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->post(route('regulatory-assignments.store'), [
+                'medicine_id' => $medicine->id,
+                'regulatory_rule_id' => $rule->id,
+                'legal_source_id' => $source->id,
+                'version' => 'UI-1.0',
+                'effective_from' => '2026-07-24',
+                'effective_until' => null,
+                'evidence_reference' => 'EVIDENCE-UI-REG-001',
+                'regulatory_identity' => 'NIE-REG-001',
+                'priority' => 500,
+                'notes' => 'Assignment created through governed UI regression.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $assignment = RegulatoryAssignment::query()->where('medicine_id', $medicine->id)->firstOrFail();
+        $this->assertSame(RegulatoryMasterStatus::Draft, $assignment->status);
+        $this->assertNull($assignment->verified_at);
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->post(route('regulatory-assignments.activate', $assignment))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertSame(RegulatoryMasterStatus::Draft, $assignment->refresh()->status);
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->post(route('regulatory-assignments.review', $assignment))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame(RegulatoryMasterStatus::UnderReview, $assignment->refresh()->status);
+
+        $this->actingAs($administrator)
+            ->withSession($session)
+            ->post(route('regulatory-assignments.activate', $assignment))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame(RegulatoryMasterStatus::Active, $assignment->refresh()->status);
+        $this->assertSame($administrator->id, $assignment->verified_by);
+        $this->assertNotNull($assignment->verified_at);
+
+        $this->actingAs($administrator)->withSession($session);
+        $context = app(RegulatoryOperationContextFactory::class)->make(
+            mode: 'preview',
+            intent: PurchaseOrderSnapshotProvider::INTENT,
+            idempotencyKey: 'regulatory-assignment-ui-'.$purchaseOrder->id,
+            effectiveAt: now(),
+            scope: ['branch_ids' => [$purchaseOrder->branch_id]],
+            options: ['persist' => false]
+        );
+        $planning = app(EnterpriseRegulatoryGateway::class)->planPurchaseOrder(
+            (int) $purchaseOrder->id,
+            $context
+        );
+
+        $this->assertFalse($planning->isBlocked());
+        $this->assertSame('resolved', $planning->resolution->status);
+        $this->assertNotNull($planning->canonicalSnapshot);
+    }
+
     /**
      * @return array<string, int>
      */
@@ -485,7 +804,7 @@ class RegulatoryEngineTest extends TestCase
     /**
      * @return array{purchase_order: PurchaseOrder, authority_user: User}
      */
-    private function verifiedPurchaseOrder(): array
+    private function verifiedPurchaseOrder(bool $includeAssignment = true): array
     {
         $verifiedAt = CarbonImmutable::parse('2026-07-24 10:00:00');
         $effectiveFrom = '2026-07-24';
@@ -495,6 +814,10 @@ class RegulatoryEngineTest extends TestCase
         $medicine = Medicine::factory()->create(['code' => 'MED-REG-001']);
         $authorityUser = User::factory()->create();
         $pharmacist = Pharmacist::factory()->create(['user_id' => $authorityUser->id]);
+        $authorityUser->branches()->attach($branch->id, [
+            'is_primary' => true,
+            'status' => 'active',
+        ]);
         $source = RegulatoryLegalSource::query()->where('code', 'PERBPOM_5_2026')->firstOrFail();
         $category = RegulatoryCategory::query()->where('code', 'regular_drug')->firstOrFail();
         $documentType = DocumentType::query()->where('code', 'REGULAR_DRUG_ORDER')->firstOrFail();
@@ -532,23 +855,25 @@ class RegulatoryEngineTest extends TestCase
             'verified_at' => $verifiedAt,
             'profile_hash' => hash('sha256', 'PRODUCT-REG-001'),
         ]);
-        RegulatoryAssignment::query()->create([
-            'medicine_id' => $medicine->id,
-            'regulatory_category_id' => $category->id,
-            'expected_document_type_id' => $documentType->id,
-            'legal_source_id' => $source->id,
-            'version' => '1.0',
-            'effective_from' => $effectiveFrom,
-            'status' => RegulatoryMasterStatus::Active,
-            'evidence_reference' => 'ASSIGNMENT-EVIDENCE-001',
-            'regulatory_identity' => 'NIE-REG-001',
-            'priority' => 500,
-            'exclusivity_group' => 'purchase-regulatory-route',
-            'facts' => ['classification_basis' => 'verified_master'],
-            'verified_by' => $verifier->id,
-            'verified_at' => $verifiedAt,
-            'assignment_hash' => hash('sha256', 'ASSIGNMENT-REG-001'),
-        ]);
+        if ($includeAssignment) {
+            RegulatoryAssignment::query()->create([
+                'medicine_id' => $medicine->id,
+                'regulatory_category_id' => $category->id,
+                'expected_document_type_id' => $documentType->id,
+                'legal_source_id' => $source->id,
+                'version' => '1.0',
+                'effective_from' => $effectiveFrom,
+                'status' => RegulatoryMasterStatus::Active,
+                'evidence_reference' => 'ASSIGNMENT-EVIDENCE-001',
+                'regulatory_identity' => 'NIE-REG-001',
+                'priority' => 500,
+                'exclusivity_group' => 'purchase-regulatory-route',
+                'facts' => ['classification_basis' => 'verified_master'],
+                'verified_by' => $verifier->id,
+                'verified_at' => $verifiedAt,
+                'assignment_hash' => hash('sha256', 'ASSIGNMENT-REG-001'),
+            ]);
+        }
         RegulatorySupplierQualification::query()->create([
             'supplier_id' => $supplier->id,
             'regulatory_category_id' => $category->id,
@@ -666,6 +991,28 @@ class RegulatoryEngineTest extends TestCase
         DB::table('regulatory_authority_assignments')->where('branch_id', $branchId)->update([
             'metadata' => $encodedMarker,
         ]);
+    }
+
+    private function transparentSignaturePng(): string
+    {
+        $image = imagecreatetruecolor(180, 60);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        $transparent = imagecolorallocatealpha($image, 255, 255, 255, 127);
+        imagefill($image, 0, 0, $transparent);
+        imagealphablending($image, true);
+        $ink = imagecolorallocate($image, 20, 20, 20);
+        imagesetthickness($image, 3);
+        imageline($image, 10, 42, 48, 16, $ink);
+        imageline($image, 48, 16, 78, 44, $ink);
+        imageline($image, 78, 44, 120, 18, $ink);
+        imageline($image, 120, 18, 170, 39, $ink);
+        ob_start();
+        imagepng($image);
+        $contents = ob_get_clean();
+        imagedestroy($image);
+
+        return is_string($contents) ? $contents : '';
     }
 
     private function humanContext(int $userId, string $key): RegulatoryOperationContext

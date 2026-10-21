@@ -18,6 +18,14 @@ class UpdateSystemSettingRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->routeIs('settings.company-profile.update')) {
+            return $this->companyProfileRules();
+        }
+
+        if ($this->routeIs('settings.documents.numbering.update')) {
+            return $this->documentNumberingRules();
+        }
+
         return [
             'company_name' => ['required', 'string', 'max:150'],
             'pharmacy_clinic_name' => ['required', 'string', 'max:150'],
@@ -196,6 +204,41 @@ class UpdateSystemSettingRequest extends FormRequest
             'document_formats' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9,]+$/i'],
 
             'backup_retention_days' => ['required', 'integer', 'min:1', 'max:365'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function companyProfileRules(): array
+    {
+        return [
+            'company_name' => ['required', 'string', 'max:150'],
+            'pharmacy_clinic_name' => ['required', 'string', 'max:150'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'company_address' => ['nullable', 'string', 'max:1000'],
+            'company_village' => ['nullable', 'string', 'max:100'],
+            'company_district' => ['nullable', 'string', 'max:100'],
+            'company_city' => ['nullable', 'string', 'max:100'],
+            'company_province' => ['nullable', 'string', 'max:100'],
+            'company_postal_code' => ['nullable', 'string', 'max:20'],
+            'company_phone' => ['nullable', 'string', 'max:50'],
+            'company_email' => ['nullable', 'email', 'max:150'],
+            'company_website' => ['nullable', 'url', 'max:150'],
+            'pharmacy_sia_number' => ['nullable', 'string', 'max:100'],
+            'operational_letter_header' => ['nullable', 'string', 'max:250'],
+            'operational_apj_degree' => ['nullable', 'string', 'max:100'],
+            'operational_apj_position' => ['required', 'string', 'max:150'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function documentNumberingRules(): array
+    {
+        return [
+            'format' => ['required', 'string', 'min:8', 'max:50'],
+            'number_length' => ['required', 'integer', 'min:1', 'max:12'],
+            'reset_period' => ['required', Rule::in(['never', 'yearly'])],
+            'last_number' => ['required', 'integer', 'min:0', 'max:999999999999'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ];
     }
 

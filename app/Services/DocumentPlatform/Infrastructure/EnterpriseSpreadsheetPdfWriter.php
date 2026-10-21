@@ -13,6 +13,8 @@ final class EnterpriseSpreadsheetPdfWriter extends Tcpdf
 
     private string $ofLabel = 'dari';
 
+    private float $cellHeightRatio = 1.25;
+
     public function __construct(Spreadsheet $spreadsheet)
     {
         parent::__construct($spreadsheet);
@@ -28,6 +30,22 @@ final class EnterpriseSpreadsheetPdfWriter extends Tcpdf
         return $this;
     }
 
+    public function disableFooter(): self
+    {
+        $this->writeFooter = false;
+
+        return $this;
+    }
+
+    public function configureCellHeightRatio(float $ratio): self
+    {
+        if ($ratio > 0) {
+            $this->cellHeightRatio = $ratio;
+        }
+
+        return $this;
+    }
+
     /**
      * @param  array<int, float>|string  $paperSize
      */
@@ -36,7 +54,7 @@ final class EnterpriseSpreadsheetPdfWriter extends Tcpdf
         string $unit,
         $paperSize
     ): \TCPDF {
-        return new class($orientation, $unit, $paperSize, $this->footerLabel, $this->pageLabel, $this->ofLabel) extends \TCPDF
+        return new class($orientation, $unit, $paperSize, $this->footerLabel, $this->pageLabel, $this->ofLabel, $this->cellHeightRatio) extends \TCPDF
         {
             /**
              * @param  array<int, float>|string  $paperSize
@@ -47,9 +65,11 @@ final class EnterpriseSpreadsheetPdfWriter extends Tcpdf
                 array|string $paperSize,
                 private readonly string $footerLabel,
                 private readonly string $pageLabel,
-                private readonly string $ofLabel
+                private readonly string $ofLabel,
+                float $cellHeightRatio
             ) {
                 parent::__construct($orientation, $unit, $paperSize, true, 'UTF-8', false);
+                $this->setCellHeightRatio($cellHeightRatio);
             }
 
             public function Footer(): void
